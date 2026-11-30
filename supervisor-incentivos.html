@@ -212,12 +212,16 @@
   .sepdet[hidden]{display:none!important}
   .sepgt{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
   .sepgt b{color:var(--ink)}
-  .sepc{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:13.5px;color:var(--ink)}
+  .sepc{display:flex;flex-direction:column;gap:5px;padding:6px 0;font-size:13.5px;color:var(--ink);border-bottom:1px solid var(--line-2)}
+  .sepc:last-child{border-bottom:0}
+  .sepcrow{display:flex;align-items:center;gap:9px}
   .sepc small{color:var(--muted);font-variant-numeric:tabular-nums}
   .sepn{flex:1;min-width:0}
   .sepdot{width:8px;height:8px;border-radius:50%;flex:none}
   .sepc.si .sepdot{background:#64d6a6}
   .sepc.no .sepdot{background:#ffffff33}
+  .sepl{display:flex;flex-wrap:wrap;gap:5px;margin-left:17px}
+  .septag{font-size:11px;font-weight:600;color:var(--gold);background:var(--gold-soft);border:1px solid #e9b44c33;padding:2px 8px;border-radius:7px}
   .ochips{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 2px}
   .ochip{font-size:10.5px;font-weight:800;padding:2px 9px;border-radius:20px}
   .ochip.cerca{background:#f8efd6;color:#8a6a1e}
@@ -422,7 +426,10 @@
   // Lista de clientes (compraron / sin compra) para el detalle de un vendedor Séptima.
   function listaCli(titulo, arr, cls){
     if(!arr||!arr.length) return '';
-    const items = arr.map(c=>`<div class="sepc ${cls}"><span class="sepdot"></span><span class="sepn">${esc(c.nombre)}</span><small>#${esc(c.codigo)}</small></div>`).join('');
+    const items = arr.map(c=>{
+      const lins = (c.lineas&&c.lineas.length) ? `<div class="sepl">${c.lineas.map(l=>`<span class="septag">${esc(l)}</span>`).join('')}</div>` : '';
+      return `<div class="sepc ${cls}"><div class="sepcrow"><span class="sepdot"></span><span class="sepn">${esc(c.nombre)}</span><small>#${esc(c.codigo)}</small></div>${lins}</div>`;
+    }).join('');
     return `<div class="sepgrp"><div class="sepgt">${esc(titulo)} <b>(${arr.length})</b></div>${items}</div>`;
   }
   function planSeptimaHTML(p){

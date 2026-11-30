@@ -67,8 +67,14 @@ async function calcular() {
     if (vc && participantes.has(vc)) { cliVend.set(String(c.codigo_cliente), vc); cliNombre.set(String(c.codigo_cliente), c.nombre || ('Cliente ' + c.codigo_cliente)); }
   });
 
-  // ventas Séptima del período
+  // descripciones de las líneas Séptima (para mostrar QUÉ compró cada cliente)
   const skus = arts.map(a => pad8(a.sku));
+  const vals2 = [];
+  skus.forEach(s => { vals2.push('"' + s + '"'); const sc = s.replace(/^0+/, ''); if (sc !== s) vals2.push('"' + sc + '"'); });
+  const prods = await todo(man, 'productos_grandbar?select=codigo,descripcion&codigo=in.(' + vals2.join(',') + ')');
+  const skuDesc = new Map(); prods.forEach(p => skuDesc.set(norm(p.codigo), p.descripcion || ''));
+
+  // ventas Séptima del período
   const filas = [];
   const CH = 120;
   for (let i = 0; i < skus.length; i += CH) {
@@ -82,14 +88,18 @@ async function calcular() {
     filas.push(...lote);
   }
 
-  // neto por (vendedor, cliente)
+  // neto por (vendedor, cliente) + qué líneas compró cada uno
   const neto = new Map();
+  const lineasDe = new Map(); // `${vc}|${cli}` -> Set(descripcion)
   for (const f of filas) {
     if (!skuSet.has(norm(f.sku))) continue;
     const cli = String(f.cliente_codigo);
     const vc = cliVend.get(cli); if (!vc) continue;
     const k = vc + '|' + cli;
     neto.set(k, (neto.get(k) || 0) + (Number(f.unidades) || 0));
+    if ((Number(f.unidades) || 0) > 0) {
+      const d = skuDesc.get(norm(f.sku)); if (d) { if (!lineasDe.has(k)) lineasDe.set(k, new Set()); lineasDe.get(k).add(d); }
+    }
   }
   const compro = new Set();
   for (const [k, n] of neto) { if (n > 0.0001) compro.add(k); }
@@ -98,9 +108,13 @@ async function calcular() {
   const porVend = {};
   participantes.forEach(vc => { porVend[vc] = { codigo: vc, nombre: nombreOf[vc] || ('Vendedor ' + vc), objetivo: objDe[vc], compraron: [], pendientes: [] }; });
   for (const [cli, vc] of cliVend) {
-    const item = { codigo: cli, nombre: cliNombre.get(cli) || cli };
-    if (compro.has(vc + '|' + cli)) porVend[vc].compraron.push(item);
-    else porVend[vc].pendientes.push(item);
+    const k = vc + '|' + cli;
+    if (compro.has(k)) {
+      const lineas = [...(lineasDe.get(k) || [])].sort((a, b) => a.localeCompare(b));
+      porVend[vc].compraron.push({ codigo: cli, nombre: cliNombre.get(cli) || cli, lineas });
+    } else {
+      porVend[vc].pendientes.push({ codigo: cli, nombre: cliNombre.get(cli) || cli });
+    }
   }
   const porNombre = s => String(s || '').toLowerCase();
   const ordenar = a => a.sort((x, y) => porNombre(x.nombre).localeCompare(porNombre(y.nombre)));
