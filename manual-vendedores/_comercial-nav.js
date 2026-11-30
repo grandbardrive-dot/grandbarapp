@@ -101,7 +101,7 @@
       // Reporte diario (19/11/2026): unidades y clientes con compra de cada vendedor (embebido).
       { h: 'admin-reporte-diario.html', t: 'Reporte diario', s: 'Ventas por vendedor y equipo', i: 'reporte' },
     ]},
-    { titulo: 'Ejecuciones Campari', items: [
+    { titulo: 'Ejecuciones', items: [
       // Deck mensual que junta las ejecuciones de vendedores + KAF (26/11/2026).
       { h: 'admin-presentaciones.html', t: 'Presentaciones', s: 'Deck del mes · una página por ejecución', i: 'presentacion' },
     ]},
