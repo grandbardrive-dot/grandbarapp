@@ -4594,17 +4594,36 @@ body { background:transparent !important; }
     const lista = btn.closest('.mat-items-list');
     if (lista.children.length > 1) btn.closest('.mat-item').remove();
   }
-  function solicitarMateriales(secId) {
-    const fecha  = document.getElementById(`mat-fecha-${secId}`)?.value;
+  // Pedido de materiales (30/11/2026, revisión del manual): ya no va por WhatsApp. Queda
+  // guardado en el Portal y les llega a Josefina y Nahuel (panel de Diseño y Desarrollo) y al
+  // proveedor del material si tiene usuario en el portal (función pedidos-materiales).
+  async function solicitarMateriales(secId, btn) {
+    const fecha  = document.getElementById(`mat-fecha-${secId}`)?.value || null;
+    const obs    = document.getElementById(`mat-obs-${secId}`)?.value?.trim() || null;
     const items  = [...document.querySelectorAll(`#mat-items-${secId} .mat-item`)].map(row => {
       const n = row.querySelector('.mat-item-nombre')?.value?.trim();
       const c = row.querySelector('.mat-item-cant')?.value?.trim();
-      return n ? `• ${n}: ${c || '1'} u.` : null;
+      const mid = row.dataset.mid && row.querySelector('.mat-item-nombre')?.value?.trim() === row.dataset.mnom ? row.dataset.mid : null;
+      return n ? { nombre: n, cantidad: Number(c) || 1, material_id: mid } : null;
     }).filter(Boolean);
     if (!items.length) { showToast('Agregá al menos un material', 'error'); return; }
-    const msg = `📦 Solicitud de materiales — GrandBar\nVendedor: ${vendedor.nombre}\nCliente: ${cliente.nombre}\nFecha requerida: ${fecha || 'A confirmar'}\nMateriales:\n${items.join('\n')}\n¿Podés confirmar envío?`;
-    // WhatsApp de Josefina (Diseño): recibe los pedidos de materiales (confirmado 13/10/2026).
-    window.open(`https://wa.me/5492612123696?text=${encodeURIComponent(msg)}`, '_blank');
+    const token = await _hubToken();
+    if (!token) { showToast('Para mandar el pedido, entrá al manual desde el Portal con tu cuenta', 'error'); return; }
+    const txt = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Enviando…'; }
+    try {
+      const r = await fetch('/.netlify/functions/pedidos-materiales', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cliente_codigo: cliente.codigo_cliente, cliente_nombre: cliente.nombre, cliente_tipo: cliente.tipo, fecha_requerida: fecha, observaciones: obs, items }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'No se pudo enviar el pedido.');
+      showToast('📦 Pedido enviado a Diseño (Josefina y Nahuel)' + ((d.proveedores || []).length ? ' y a ' + d.proveedores.join(', ') : ''), 'success');
+      if (btn) { btn.textContent = '✓ Pedido enviado'; }
+    } catch (e) {
+      showToast(e.message || 'No se pudo enviar el pedido.', 'error');
+      if (btn) { btn.disabled = false; btn.textContent = txt; }
+    }
   }
 
   // ── Sistema de compromisos ────────────────────────────────────────────────────
@@ -7640,8 +7659,8 @@ body { background:transparent !important; }
           <input class="mat-input" type="text" id="mat-obs-${sec.id}" placeholder="Detalle del pedido (opcional)" style="margin-bottom:8px">
           <span class="mat-label">Fecha requerida</span>
           <input class="mat-input" type="date" id="mat-fecha-${sec.id}" style="margin-bottom:10px">
-          <button class="btn-wa" onclick="solicitarMateriales('${sec.id}')">
-            📦 Solicitar vía WhatsApp
+          <button class="btn-wa" onclick="solicitarMateriales('${sec.id}', this)">
+            📦 Enviar pedido
           </button>
         </div>
       </div>`;
@@ -7678,7 +7697,7 @@ body { background:transparent !important; }
           </div>
         </div>
         <div class="esp-ac-btns">
-          <button class="esp-ac-btn primary" onclick="addMatItemPrefill('${secId}','${escJs(m.name)}')">+ Solicitar</button>
+          <button class="esp-ac-btn primary" onclick="addMatItemPrefill('${secId}','${escJs(m.name)}','${escJs(m.id)}')">+ Solicitar</button>
         </div>
       </div>`);
   }
@@ -7707,19 +7726,23 @@ body { background:transparent !important; }
     document.removeEventListener('keydown', _imgGrandeEsc);
   }
   function _imgGrandeEsc(e) { if (e.key === 'Escape') cerrarImagenGrande(); }
-  function addMatItemPrefill(secId, nombre) {
+  function addMatItemPrefill(secId, nombre, mid) {
     const lista = document.getElementById(`mat-items-${secId}`);
     if (!lista) return;
     // Reusar la primera fila si está vacía
     const primera = lista.querySelector('.mat-item .mat-item-nombre');
-    if (primera && !primera.value.trim()) { primera.value = nombre; }
+    let fila;
+    if (primera && !primera.value.trim()) { primera.value = nombre; fila = primera.closest('.mat-item'); }
     else {
       const div = document.createElement('div');
       div.className = 'mat-item';
       div.innerHTML = `<input class="mat-item-nombre" type="text"><input class="mat-item-cant" placeholder="Cant." type="number" min="1"><button class="mat-item-rm" onclick="rmMatItem(this)">✕</button>`;
       div.querySelector('.mat-item-nombre').value = nombre;
       lista.appendChild(div);
+      fila = div;
     }
+    // El material del catálogo (para saber de qué proveedor es y avisarle): 30/11/2026
+    if (fila && mid) { fila.dataset.mid = mid; fila.dataset.mnom = nombre; }
     showToast('Agregado al pedido', 'success');
   }
 

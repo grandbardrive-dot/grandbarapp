@@ -27,6 +27,7 @@ const PANEL_HERRAMIENTAS = [
 const PANEL_VISTAS = [
   { k:'mapa',         i:'🗺️', n:'Mapa de pantallas' },
   { k:'pedidos',      i:'🎨', n:'Pedidos de diseño' },
+  { k:'materiales',   i:'📦', n:'Pedidos de materiales' },
   { k:'placas',       i:'📷', n:'Placas de evidencia' },
   { k:'portadas',     i:'📕', n:'Portadas del catálogo' },
   { k:'piezas',       i:'🖼️', n:'Biblioteca de piezas' },
@@ -96,6 +97,14 @@ function montarPanel(cfg) {
       <div class="vista" id="v-pedidos">
         <div class="pd-tabs" id="pd-tabs"></div>
         <div id="pd-lista"><div class="pv-vacio">Cargando pedidos…</div></div>
+      </div>
+
+      <div class="vista" id="v-materiales">
+        <div class="aviso"><span>📦</span><div>Los materiales que piden los vendedores desde la visita (Catálogo de Materiales del
+          manual). Antes llegaban por WhatsApp a Josefina; ahora quedan acá. Al proveedor del material, si tiene usuario en el
+          portal, también le llega el pedido.</div></div>
+        <div class="pd-tabs" id="pmat-tabs"></div>
+        <div id="pmat-lista"><div class="pv-vacio">Cargando pedidos…</div></div>
       </div>
 
       <div class="vista" id="v-placas">
@@ -169,6 +178,10 @@ function montarPanel(cfg) {
   poCargar();
   peCargar();
   pmCargar();
+  pmatCargar();
+  // Abrir una vista desde el link (ej. la campanita: panel-desarrollo.html#materiales)
+  const _vh = (location.hash || '').slice(1);
+  if (_vh) document.querySelector('.sb-item[data-v="' + _vh + '"]')?.click();
   document.getElementById('pe-q').addEventListener('input', e => { _peQ = e.target.value; peRender(); });
   usCargar();
 }
@@ -839,6 +852,72 @@ async function peCargar() {
 }
 
 function peFiltrar(k) { _peFiltro = k; document.getElementById('pe-ok').style.display = 'none'; peRender(); }
+
+/* ── Pedidos de materiales (30/11/2026, revisión del manual) ────────────────
+   Los manda el vendedor desde la visita; función pedidos-materiales (tabla privada).   */
+const PMAT_EST = { nuevo:'Nuevo', en_preparacion:'En preparación', entregado:'Entregado', cancelado:'Cancelado' };
+const PMAT_COLOR = { nuevo:'#b07b1e', en_preparacion:'#2b5aa3', entregado:'#2f6f5e', cancelado:'#8a929a' };
+let PMAT = [], _pmatFiltro = 'nuevo', _pmatPuede = false;
+async function _pmatToken() { try { const s = await hhSb().auth.getSession(); return s.data.session.access_token; } catch (e) { return null; } }
+async function pmatCargar() {
+  const cont = document.getElementById('pmat-lista');
+  if (!cont) return;
+  try {
+    const tok = await _pmatToken();
+    if (!tok) throw new Error('Volvé a entrar al Portal.');
+    const r = await fetch('/.netlify/functions/pedidos-materiales', { headers: { Authorization: 'Bearer ' + tok } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'No pude leer los pedidos.');
+    PMAT = d.pedidos || []; _pmatPuede = !!d.puede_atender;
+    pmatRender();
+  } catch (e) { cont.innerHTML = `<div class="aviso"><span>⚠️</span><div>${hhEsc(e.message || e)}</div></div>`; }
+}
+function pmatFiltrar(k) { _pmatFiltro = k; pmatRender(); }
+function pmatRender() {
+  const tabs = [
+    { k:'nuevo', n:'Nuevos', l: PMAT.filter(p => p.estado === 'nuevo') },
+    { k:'en_preparacion', n:'En preparación', l: PMAT.filter(p => p.estado === 'en_preparacion') },
+    { k:'entregado', n:'Entregados', l: PMAT.filter(p => p.estado === 'entregado') },
+    { k:'todos', n:'Todos', l: PMAT },
+  ];
+  document.getElementById('pmat-tabs').innerHTML = tabs.map(t =>
+    `<button class="pd-tab ${_pmatFiltro === t.k ? 'on' : ''}" onclick="pmatFiltrar('${t.k}')">${t.n} <span class="pv-n">${t.l.length}</span></button>`).join('');
+  const lista = (tabs.find(t => t.k === _pmatFiltro) || tabs[0]).l;
+  const cont = document.getElementById('pmat-lista');
+  if (!lista.length) { cont.innerHTML = `<div class="pv-vacio">${PMAT.length ? 'No hay pedidos en esta lista.' : 'Todavía no hay pedidos de materiales. Cuando un vendedor pida desde la visita, aparece acá y te llega el aviso.'}</div>`; return; }
+  const f = v => v ? new Date(String(v).length <= 10 ? v + 'T12:00:00' : v).toLocaleDateString('es-AR', { day:'2-digit', month:'2-digit', year:'2-digit' }) : '';
+  cont.innerHTML = lista.map(p => `<div class="pd-card">
+      <div class="pd-top">
+        <span class="pd-est" style="background:${PMAT_COLOR[p.estado] || '#888'}1f;color:${PMAT_COLOR[p.estado] || '#555'}">${hhEsc(PMAT_EST[p.estado] || p.estado)}</span>
+        <span class="pd-tipo">Materiales</span>
+        ${(p.proveedores || []).map(x => `<span class="pd-tipo">${hhEsc(x)}</span>`).join('')}
+        <span class="pd-cuando">${f(p.created_at)}</span>
+      </div>
+      <div class="pd-cliente">${hhEsc(p.cliente_nombre || p.cliente_codigo || 'Cliente')}</div>
+      <div class="pd-quien">${hhEsc(p.vendedor_nombre || 'Vendedor')}${p.vendedor_codigo ? ' (' + hhEsc(p.vendedor_codigo) + ')' : ''}${p.cliente_codigo ? ' · cliente ' + hhEsc(p.cliente_codigo) : ''}${p.fecha_requerida ? ' · lo necesita para el ' + f(p.fecha_requerida) : ''}</div>
+      <div class="pd-detalle">${(p.items || []).map(i => `<div>• <b>${hhEsc(i.cantidad)}</b> × ${hhEsc(i.nombre)}${i.proveedor || i.marca ? ` <span style="color:var(--muted)">· ${hhEsc([i.marca, i.proveedor].filter(Boolean).join(' / '))}</span>` : ''}</div>`).join('')}
+        ${p.observaciones ? `<div style="margin-top:6px;color:var(--muted)">“${hhEsc(p.observaciones)}”</div>` : ''}
+        ${p.atendido_por && p.estado !== 'nuevo' ? `<div style="margin-top:6px;font-size:12px;color:var(--muted)">${hhEsc(PMAT_EST[p.estado] || '')} · ${hhEsc(p.atendido_por)} · ${f(p.atendido_at)}</div>` : ''}</div>
+      ${_pmatPuede ? `<div class="pd-acts">
+        ${p.estado === 'nuevo' ? `<button class="pd-b" onclick="pmatEstado('${hhEsc(p.id)}','en_preparacion')">📦 En preparación</button>` : ''}
+        ${p.estado !== 'entregado' && p.estado !== 'cancelado' ? `<button class="pd-b ok" onclick="pmatEstado('${hhEsc(p.id)}','entregado')">✓ Entregado</button>` : ''}
+        ${p.estado !== 'cancelado' && p.estado !== 'entregado' ? `<button class="pd-b danger" onclick="pmatEstado('${hhEsc(p.id)}','cancelado')">✕ Cancelar</button>` : ''}
+        ${p.estado === 'entregado' || p.estado === 'cancelado' ? `<button class="pd-b" onclick="pmatEstado('${hhEsc(p.id)}','nuevo')">Volver a nuevo</button>` : ''}
+      </div>` : ''}
+    </div>`).join('');
+}
+async function pmatEstado(id, estado) {
+  if (estado === 'cancelado' && !confirm('¿Cancelar este pedido de materiales?')) return;
+  try {
+    const tok = await _pmatToken();
+    const r = await fetch('/.netlify/functions/pedidos-materiales', { method:'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type':'application/json' }, body: JSON.stringify({ accion:'estado', id, estado }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'No se pudo guardar.');
+    const p = PMAT.find(x => x.id === id);
+    if (p) { p.estado = estado; p.atendido_por = window._pdPersona || p.atendido_por; p.atendido_at = new Date().toISOString(); }
+    pmatRender();
+  } catch (e) { alert(e.message || e); }
+}
 
 /* ── Placas de las acciones del manual (30/11/2026, revisión del manual) ────
    "La placa de cada acción la hace Nahuel": las acciones de Luciana y de Trade que piden

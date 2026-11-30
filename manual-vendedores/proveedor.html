@@ -129,6 +129,9 @@
     <h2 id="materiales">Materiales en GrandBar</h2>
     <div id="mats"><div class="empty">Cargando…</div></div>
 
+    <h2 id="pedidos-materiales">Pedidos de materiales de tu marca</h2>
+    <div id="pmat"><div class="empty">Cargando…</div></div>
+
     <h2>Mis incentivos</h2>
     <div id="incList"><div class="empty">Cargando…</div></div>
 
@@ -327,6 +330,7 @@ async function cargarBanner(){
   cargarPropuestas();
   cargarEvidencias();
   cargarMateriales();
+  cargarPedidosMateriales();
   if(location.hash==='#materiales') setTimeout(()=>{ const h=$('materiales'); if(h) h.scrollIntoView({behavior:'smooth'}); },600);
   if(location.hash==='#evidencias') setTimeout(()=>{ const h=$('evidencias'); if(h) h.scrollIntoView({behavior:'smooth'}); },600);
 })();
@@ -537,6 +541,27 @@ async function cargarMateriales(){
     cont.innerHTML=`<div class="evi-res">${mats.length} ${mats.length===1?'material':'materiales'} con stock en el depósito de GrandBar, al día de hoy.</div>`
       +claves.map(k=>(conTitulos?`<div class="evi-sub">${esc(k||'Otros materiales')} · ${grupos.get(k).length}</div>`:'')+`<div class="mat-grid">${grupos.get(k).map(tarjeta).join('')}</div>`).join('');
   }catch(e){ cont.innerHTML='<div class="empty">No se pudieron cargar los materiales. Probá de nuevo en un rato.</div>'; }
+}
+
+// Pedidos de materiales de su marca que hacen los vendedores desde la visita (30/11/2026).
+async function cargarPedidosMateriales(){
+  const cont=$('pmat'); if(!cont) return;
+  const EST={ nuevo:'Nuevo', en_preparacion:'En preparación', entregado:'Entregado' };
+  try{
+    const { data:{ session } }=await hub.auth.getSession();
+    const r=await fetch('/.netlify/functions/pedidos-materiales',{headers:{Authorization:'Bearer '+(session&&session.access_token)}});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(d.error||'error');
+    const ped=d.pedidos||[];
+    if(!ped.length){ cont.innerHTML='<div class="empty">Todavía no hay pedidos de materiales de '+esc(PROV.empresa)+'.<br>Cuando un vendedor de GrandBar pida materiales de tu marca para un cliente, aparece acá y te llega el aviso.</div>'; return; }
+    cont.innerHTML='<div class="evi-res">'+ped.length+(ped.length===1?' pedido':' pedidos')+' en los últimos 4 meses.</div>'+ped.map(p=>`<div class="mat"><div class="mx">
+        <div class="mn">${esc(p.cliente_nombre||'Cliente')}</div>
+        <span class="ms">${esc(EST[p.estado]||p.estado)}</span>
+        <div class="mi">${fFecha(p.created_at)} · ${esc(p.vendedor_nombre||'Vendedor')}${p.fecha_requerida?' · lo necesita para el '+fFecha(p.fecha_requerida+'T12:00:00'):''}</div>
+        ${(p.items||[]).map(i=>`<div class="mi">• <b>${esc(i.cantidad)}</b> × ${esc(i.nombre)}</div>`).join('')}
+        ${p.observaciones?`<div class="mi">“${esc(p.observaciones)}”</div>`:''}
+      </div></div>`).join('');
+  }catch(e){ cont.innerHTML='<div class="empty">No se pudieron cargar los pedidos. Probá de nuevo en un rato.</div>'; }
 }
 
 async function cargarAccionesMensuales(){
