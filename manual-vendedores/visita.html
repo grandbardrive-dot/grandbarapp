@@ -203,6 +203,11 @@
 
   /* ── Subsecciones (acordeón anidado: madre → hijas) ── */
   .subsec-zone { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  /* Una subsección que adentro tiene otras dos (checklist_secciones.grupo, 30/11/2026) */
+  .subgrupo { background: var(--surface2); border: 1px solid var(--border); border-left: 3px solid var(--dorado); border-radius: var(--radius-sm); overflow: hidden; }
+  .subgrupo-body { display: none; padding: 8px 8px 10px 14px; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); background: var(--surface); }
+  .subgrupo-body.open { display: flex; }
+  .subgrupo-body > .subsec { border-left-color: var(--azul); }
   .subsec { background: var(--surface2); border: 1px solid var(--border); border-left: 3px solid var(--dorado); border-radius: var(--radius-sm); overflow: hidden; }
   .subsec.expanded { box-shadow: 0 2px 12px rgba(31,68,127,.08); }
   .subsec-header { display: flex; align-items: center; gap: 10px; padding: 11px 12px; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -1884,7 +1889,7 @@ body { background:transparent !important; }
 <script src="_config.js"></script>
 <script src="_avatar.js?v=2"></script>
 <script src="_sucursales.js"></script>
-<script src="_checklist-data.js?v=10"></script>
+<script src="_checklist-data.js?v=11"></script>
 <script src="_acciones-render.js?v=9"></script>
 <script src="_evidencia-accion.js?v=4"></script>
 <script src="_celebracion.js"></script>
@@ -3093,7 +3098,7 @@ body { background:transparent !important; }
         <div class="sec-body" id="sb-${sec.id}">
           ${ownHtml}
           <div class="subsec-zone">
-            ${sec.subsecciones.map(renderSubseccion).join('')}
+            ${renderSubsecciones(sec.subsecciones)}
           </div>
         </div>
       </div>`;
@@ -3115,6 +3120,34 @@ body { background:transparent !important; }
   }
 
   // Subsección hija: acordeón anidado dentro de la madre
+  // Las subsecciones seguidas con el mismo grupo van juntas, dentro de una subsección que se
+  // llama como el grupo y se abre igual que las demás (30/11/2026, revisión del manual OFF).
+  function renderSubsecciones(subs) {
+    let html = '';
+    for (let i = 0; i < subs.length; ) {
+      const g = subs[i].grupo;
+      if (!g) { html += renderSubseccion(subs[i]); i++; continue; }
+      const juntas = [];
+      while (i < subs.length && subs[i].grupo === g) juntas.push(subs[i++]);
+      const gid = 'grp-' + juntas[0].id;
+      html += `<div class="subgrupo" id="${gid}">
+        <div class="subsec-header" onclick="toggleSubgrupo('${gid}')">
+          <div class="subsec-icon" style="background:${juntas[0].iconoBg};color:${juntas[0].iconoColor}">${juntas[0].icono}</div>
+          <div class="subsec-info"><h4>${esc(g)}</h4><p>${esc(juntas.map(s => s.titulo).join(' · '))}</p></div>
+          <div class="sec-right"><span class="chevron" id="ch-${gid}">⌄</span></div>
+        </div>
+        <div class="subgrupo-body" id="sb-${gid}">${juntas.map(renderSubseccion).join('')}</div>
+      </div>`;
+    }
+    return html;
+  }
+  function toggleSubgrupo(gid) {
+    const b = document.getElementById('sb-' + gid), ch = document.getElementById('ch-' + gid);
+    if (!b) return;
+    const open = !b.classList.contains('open');
+    b.classList.toggle('open', open); if (ch) ch.classList.toggle('open', open);
+  }
+
   function renderSubseccion(sub) {
     return `<div class="subsec" id="sec-${sub.id}">
       <div class="subsec-header" onclick="toggleSec('${sub.id}')">
@@ -3341,6 +3374,9 @@ body { background:transparent !important; }
   function toggleSec(id) {
     const sb=document.getElementById(`sb-${id}`), ch=document.getElementById(`ch-${id}`), sec=document.getElementById(`sec-${id}`);
     const open=sb.classList.contains('open');
+    // Si está dentro de un grupo cerrado, se abre también el grupo.
+    const grp = sec && sec.parentElement && sec.parentElement.classList.contains('subgrupo-body') ? sec.parentElement : null;
+    if (!open && grp && !grp.classList.contains('open')) toggleSubgrupo(grp.id.replace(/^sb-/, ''));
     sb.classList.toggle('open',!open); ch.classList.toggle('open',!open); sec.classList.toggle('expanded',!open);
   }
   function togglePlan(id) {

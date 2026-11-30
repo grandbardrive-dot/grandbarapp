@@ -349,8 +349,10 @@ body { background:transparent !important; }
     vinoteca:'🍷', 'tienda de bebidas':'🏬', tienda_bebidas:'🏬', autoservicio:'🏪', kiosco:'🏪', mayorista:'🛒' };
   // Un cliente se considera activo salvo que activo === false (default: activo).
   // Los de tipo "otros" no aparecen por ahora: quedan pendientes de clasificación
-  // (revisión del manual 30/11/2026).
-  const esPendienteClasif = c => String(c.tipo || '').trim().toLowerCase() === 'otros';
+  // (revisión del manual 30/11/2026). Los mayoristas tampoco (no tienen manual; aclaración
+  // del 30/11), salvo para la tienda mayorista (031, Mza Distribución), que trabaja con ellos.
+  const esPendienteClasif = c => { const t = String(c.tipo || '').trim().toLowerCase();
+    return t === 'otros' || (t === 'mayorista' && String((vendedor && vendedor.codigo) || '') !== '031'); };
   const esActivo = c => c.activo !== false && !esPendienteClasif(c);
 
   function setVista(oc) {

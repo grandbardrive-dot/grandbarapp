@@ -194,6 +194,10 @@ async function getChecklistDynamic(tipo, zonaPedida) {
       intro:      sec.intro       || '',
       pdf_url:    sec.pdf_url      || null,   // PDF por sección (ej: propuestas de vidriera)
       soloFormato: sec.solo_formato || null,  // discos: 'con_previa' | 'sin_previa' | null = siempre
+      // Subsecciones hermanas con el mismo grupo se muestran DENTRO de una subsección con ese nombre
+      // (30/11/2026: "Acciones de Volumen y Exhibidores" > Volumen / Exhibidores; GRUPO PEÑAFLOR >
+      // "Incorporación" > Innovaciones / 11T).
+      grupo:      sec.grupo || null,
       items: (itemsPorSec[sec.id] || []).map(i => ({
         texto:   i.texto,
         detalle: i.descripcion || '',
