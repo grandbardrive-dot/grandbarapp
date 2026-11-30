@@ -50,12 +50,18 @@ async function calcular() {
   const desde = C.desde || '2026-10-01';
   const hasta = C.hasta || '2026-11-30';
   const corte = hoyAR() < hasta ? hoyAR() : hasta;
-  const nombreOf = {}; vends.forEach(v => { nombreOf[String(v.codigo)] = v.nombre; });
+  const nombreOf = {}; const equipoDe = {}; vends.forEach(v => { nombreOf[String(v.codigo)] = v.nombre; });
   const skuSet = new Set(arts.map(a => norm(a.sku)));
   // Solo vendedores participantes (no supervisores) tienen cartera de clientes.
   const partObj = obj.filter(o => !o.es_supervisor);
   const participantes = new Set(partObj.map(o => String(o.vendedor_codigo)));
-  const objDe = {}; partObj.forEach(o => { objDe[String(o.vendedor_codigo)] = (o.objetivo != null ? Number(o.objetivo) : null); });
+  const objDe = {}; partObj.forEach(o => { objDe[String(o.vendedor_codigo)] = (o.objetivo != null ? Number(o.objetivo) : null); equipoDe[String(o.vendedor_codigo)] = o.equipo; });
+  // SEGUIMIENTO: vendedores que se muestran aparte (sin objetivo, NO cuentan al incentivo)
+  // solo para ver a qué clientes les vendió. Emiliano Lopez (047), nuevo vendedor OFF.
+  const SEG = { '047': 'OFF' };
+  const seguimiento = new Set(Object.keys(SEG).filter(c => !participantes.has(c)));
+  // Para mapear la cartera necesitamos participantes + seguimiento.
+  const track = new Set([...participantes, ...seguimiento]);
 
   // cartera vigente: cliente -> vendedor actual, y cliente -> nombre
   const vendManual = await todo(man, 'vendedores?select=id,codigo');
@@ -64,7 +70,7 @@ async function calcular() {
   const cliVend = new Map(); const cliNombre = new Map();
   clientes.forEach(c => {
     const vc = codOf[c.vendedor_id];
-    if (vc && participantes.has(vc)) { cliVend.set(String(c.codigo_cliente), vc); cliNombre.set(String(c.codigo_cliente), c.nombre || ('Cliente ' + c.codigo_cliente)); }
+    if (vc && track.has(vc)) { cliVend.set(String(c.codigo_cliente), vc); cliNombre.set(String(c.codigo_cliente), c.nombre || ('Cliente ' + c.codigo_cliente)); }
   });
 
   // descripciones de las líneas Séptima (para mostrar QUÉ compró cada cliente)
@@ -104,9 +110,9 @@ async function calcular() {
   const compro = new Set();
   for (const [k, n] of neto) { if (n > 0.0001) compro.add(k); }
 
-  // armar listas por vendedor
+  // armar listas por vendedor (participantes + seguimiento)
   const porVend = {};
-  participantes.forEach(vc => { porVend[vc] = { codigo: vc, nombre: nombreOf[vc] || ('Vendedor ' + vc), objetivo: objDe[vc], compraron: [], pendientes: [] }; });
+  track.forEach(vc => { porVend[vc] = { codigo: vc, nombre: nombreOf[vc] || ('Vendedor ' + vc), equipo: equipoDe[vc] || SEG[vc] || null, objetivo: (objDe[vc] != null ? objDe[vc] : null), compraron: [], pendientes: [] }; });
   for (const [cli, vc] of cliVend) {
     const k = vc + '|' + cli;
     if (compro.has(k)) {
@@ -118,9 +124,12 @@ async function calcular() {
   }
   const porNombre = s => String(s || '').toLowerCase();
   const ordenar = a => a.sort((x, y) => porNombre(x.nombre).localeCompare(porNombre(y.nombre)));
-  const vendedores = Object.values(porVend).map(v => { ordenar(v.compraron); ordenar(v.pendientes); return v; });
+  Object.values(porVend).forEach(v => { ordenar(v.compraron); ordenar(v.pendientes); });
 
-  return { ok: true, desde, hasta, corte, vendedores };
+  const vendedores = [...participantes].map(vc => porVend[vc]).filter(Boolean);
+  const seguim = [...seguimiento].map(vc => porVend[vc]).filter(Boolean);
+
+  return { ok: true, desde, hasta, corte, vendedores, seguimiento: seguim };
 }
 
 exports.handler = async () => {

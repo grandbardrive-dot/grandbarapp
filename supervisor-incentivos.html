@@ -450,13 +450,25 @@
       return titulo + `<div class="vlist">${sup}${rows}</div>`;
     }).join('');
     const rango = (p.desde&&p.hasta) ? `${fFechaCorte(p.desde)} al ${fFechaCorte(p.hasta)}` : '';
+    // Seguimiento: vendedores nuevos sin objetivo (no cuentan al incentivo), solo para ver sus clientes.
+    const segArr = p._seguimiento||[];
+    const seg = segArr.length ? (`<div class="secT">Seguimiento · nuevos vendedores <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)">· no cuentan al incentivo</span></div><div class="vlist">`
+      + segArr.map(v=>{
+          const det = (v.compraron&&v.compraron.length)||(v.pendientes&&v.pendientes.length);
+          const head=`<div class="vr${det?' sephead':''}">
+              <div class="vn"><b>${esc(v.nombre)}</b><small>${(v.compraron||[]).length} clientes con compra · sin objetivo</small></div>
+              <div style="display:flex;align-items:center;gap:10px">${det?'<span class="sepexp">ver clientes ▾</span>':''}</div></div>`;
+          const detalle = det?`<div class="sepdet" hidden>${listaCli('Compraron',v.compraron,'si')}${listaCli('Sin compra todavía',v.pendientes,'no')}</div>`:'';
+          return head+detalle;
+        }).join('')
+      + `</div>`) : '';
     return `<div class="plan"><div class="body">
         ${p.corte?`<div class="corte">📅 ${esc(rango)} · al ${esc(fFechaCorte(p.corte))}</div>`:''}
         <div class="hero">${ring(p.pct)}<div class="heroR">
             <div class="stat"><span class="n">${p.avanceTotal}</span><span class="l">clientes con compra de ${p.targetTotal} · objetivo</span></div>
             <div class="obj">🏆 <b>${esc(p.detalle||'')}</b><br>Vendedor: cobra el ${p.umbralV}% del premio al llegar al ${p.umbralV}% del objetivo. Supervisor: 100% si su equipo llega al ${p.umbralS}% de los compradores.</div>
         </div></div>
-        ${grupos}</div></div>`;
+        ${grupos}${seg}</div></div>`;
   }
 
   // Plan Peñaflor (Volumen o CCC): anillo de cumplimiento + barra por línea/canal, y el
@@ -809,6 +821,10 @@
       const v = byName[stripA(f.nombre)];
       if(v) f.clientes = { compraron:v.compraron||[], pendientes:v.pendientes||[] };
     }));
+    // Seguimiento (vendedores sin objetivo, no cuentan): solo los del canal que ve este usuario.
+    const mapaC = { OFF:'off', SL:'sl' };
+    const todos = d.alcance==='todo' || d.canal==='ambos';
+    plan._seguimiento = (rep.seguimiento||[]).filter(v => todos || mapaC[v.equipo]===d.canal);
   }
 
   async function cargar(){
