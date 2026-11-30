@@ -1405,6 +1405,12 @@
   .cal-cell.hoy { border-color:var(--azul); font-weight:700; color:var(--azul); }
   .cal-cell.evento { cursor:pointer; }
   .cal-dot { width:5px; height:5px; border-radius:50%; margin-top:2px; }
+  /* Fechas del cliente en el calendario comercial (30/11/2026) */
+  .cal-dots { display:flex; gap:2px; }
+  .cal-dot.cli { background:var(--dorado,#c0912f); }
+  .cal-ev.cli { border-left-color:var(--dorado,#c0912f); cursor:default; align-items:center; }
+  .cal-ev.cli .cal-ev-fecha { color:#8a6a1f; }
+  .cal-ev-tag { font-size:9.5px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#8a6a1f; background:#f7efdc; border-radius:10px; padding:2px 7px; flex-shrink:0; }
   .cal-evlist { margin-top:10px; display:flex; flex-direction:column; gap:6px; }
   .cal-ev { display:flex; gap:9px; align-items:flex-start; background:#fff; border:1px solid var(--border); border-left:3px solid var(--accent); border-radius:8px; padding:9px 11px; cursor:pointer; }
   .cal-ev-fecha { font-family:'DM Mono',monospace; font-size:11px; font-weight:700; color:var(--accent); min-width:42px; }
@@ -5884,8 +5890,23 @@ body { background:transparent !important; }
     if (motivo === 'Baja salida'){
       iaSlot.innerHTML = `<button class="herr-btn" onclick="bajaSugerir('${sku}', this)">✨ Sugerir acción de rotación</button>`;
     } else {
-      iaSlot.innerHTML = `<div class="herr-note" style="margin-top:9px">Anotado: <b>${esc(motivo)}</b>. Es info comercial valiosa para GrandBar.</div>`;
+      iaSlot.innerHTML = `<div class="herr-note" style="margin-top:9px">Anotado: <b>${esc(motivo)}</b>. Le llega a Trade Marketing.</div>`;
     }
+    guardarBajaRotacion(sku, motivo);
+  }
+  // Baja rotación → Trade Marketing (30/11/2026): antes el motivo quedaba solo en pantalla.
+  async function guardarBajaRotacion(sku, motivo){
+    const p = (_histProductos || []).find(x => x.sku === sku); if (!p) return;
+    try {
+      const token = await _hubToken();
+      if (!token) { showToast('No se pudo enviar a Trade: entrá al Portal con tu usuario.', 'error'); return; }
+      const r = await fetch('/.netlify/functions/baja-rotacion', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cliente_codigo: cliente.codigo_cliente, cliente_nombre: cliente.nombre, cliente_tipo: cliente.tipo,
+          producto: p.nombre, sku: p.sku, categoria: p.cat || _herrCat, dias_sin_comprar: p.diasUlt, freq_dias: p.freqDias || null, motivo }),
+      });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); showToast(j.error || 'No se pudo enviar a Trade.', 'error'); }
+    } catch (e) { showToast('No se pudo enviar a Trade.', 'error'); }
   }
 
   async function bajaSugerir(sku, btn){
@@ -6798,6 +6819,14 @@ body { background:transparent !important; }
       }
     });
 
+    // Fechas del cliente (las que registra el vendedor en "Próximas fechas"): también van en
+    // este calendario, en dorado (30/11/2026, revisión del manual).
+    const cliMes = (typeof _fbFechas !== 'undefined' ? _fbFechas : []).filter(f => {
+      if (!f || !f.fecha) return false;
+      const d = new Date(String(f.fecha).slice(0, 10) + 'T12:00:00');
+      return d.getFullYear() === y && d.getMonth() === m;
+    });
+    const diasCli = new Set(cliMes.map(f => Number(String(f.fecha).slice(8, 10))));
     const dows = ['D','L','M','M','J','V','S'];
     let celdas = '';
     for (let i = 0; i < primerDia; i++) celdas += `<div class="cal-cell empty"></div>`;
@@ -6805,8 +6834,9 @@ body { background:transparent !important; }
       const esHoy = hoy.getFullYear()===y && hoy.getMonth()===m && hoy.getDate()===d;
       const tieneEv = diasConEvento[d];
       const color = tieneEv ? (evMes[diasConEvento[d][0]].color || 'var(--accent)') : '';
+      const tieneCli = diasCli.has(d);
       celdas += `<div class="cal-cell ${esHoy?'hoy':''} ${tieneEv?'evento':''}" ${tieneEv?`onclick="scrollToCalEv('${secId}',${diasConEvento[d][0]})"`:''}>
-        ${d}${tieneEv?`<span class="cal-dot" style="background:${color}"></span>`:''}
+        ${d}${(tieneEv || tieneCli) ? `<span class="cal-dots">${tieneEv?`<span class="cal-dot" style="background:${color}"></span>`:''}${tieneCli?'<span class="cal-dot cli"></span>':''}</span>` : ''}
       </div>`;
     }
 
@@ -6825,9 +6855,16 @@ body { background:transparent !important; }
           <span class="cal-ev-chev" id="${chevId}">▼</span>
         </button>
         <div class="cal-ev-body" id="${bodyId}"></div>
-        <div class="cal-ev-evid">${(window.GBEvid ? GBEvid.boton({ t: 'fecha', id: ev.id, titulo: ev.nombre, req: ev.requiere_evidencia === true }) : '')}</div>
+        ${['vinoteca', 'tienda_bebidas', 'autoservicio'].includes(checklist && checklist.id) ? '' /* sin "Cargar evidencia" en las fechas del OFF (30/11/2026) */
+          : `<div class="cal-ev-evid">${(window.GBEvid ? GBEvid.boton({ t: 'fecha', id: ev.id, titulo: ev.nombre, req: ev.requiere_evidencia === true }) : '')}</div>`}
       </div>`;
-    }).join('') : `<div class="esp-loading">Sin fechas especiales cargadas para este mes.</div>`;
+    }).join('') : '';
+    const listaCli = cliMes.map(f => `<div class="cal-ev cli">
+        <span class="cal-ev-fecha">${new Date(String(f.fecha).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short'})}</span>
+        <div class="cal-ev-info"><div class="cal-ev-nombre">${esc(f.nombre || f.tipo || 'Fecha del cliente')}</div></div>
+        <span class="cal-ev-tag">Del cliente</span>
+      </div>`).join('');
+    const listaTodo = (listaEv + listaCli) || `<div class="esp-loading">Sin fechas especiales cargadas para este mes.</div>`;
 
     el.innerHTML = `
       <div class="cal-wrap">
@@ -6838,7 +6875,7 @@ body { background:transparent !important; }
         </div>
         <div class="cal-grid">${dows.map(d=>`<div class="cal-dow">${d}</div>`).join('')}${celdas}</div>
       </div>
-      <div class="cal-evlist">${listaEv}</div>`;
+      <div class="cal-evlist">${listaTodo}</div>`;
   }
   function scrollToCalEv(secId, i) {
     const ev = document.getElementById(`cal-ev-${secId}-${i}`);
