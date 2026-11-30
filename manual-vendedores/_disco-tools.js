@@ -16,7 +16,8 @@
 //     ofrecer". El vendedor toca "Cerrar evento" y queda vendido para ese
 //     cliente (evento_ventas). Un evento se le puede vender a todos.
 //   · ACUERDOS CON PARTNERS: pedido a la marca (qué necesita el cliente,
-//     volumen, marcas, fee, plata). Queda 'pendiente' hasta que lo valida el
+//     volumen, marcas, fee; "plata que solicita" se sacó el 30/11/2026: era lo
+//     mismo que el fee). Queda 'pendiente' hasta que lo valida el
 //     supervisor en el Hub (supervisor-pedidos.html); después solo queda
 //     registrado (partner_pedidos).
 //
@@ -47,7 +48,7 @@ const DC_ESTADOS = {
 const DC_WIDGETS = {
   incorporaciones_2:   { tipo: 'propuestas', categoria: 'vino' },         // VINOS > Acciones de Incorporación
   incorporaciones:     { tipo: 'propuestas', categoria: 'spirit' },       // SPIRITS > Acciones de Incorporación
-  dc_cervezas_rtd:     { tipo: 'ofertas', dataKey: 'dc_cervezas_rtd' },   // SPIRITS > Cervezas y RTD (catálogo: cervezas)
+  dc_cervezas_rtd:     { tipo: 'ofertas', dataKey: 'dc_cervezas_rtd' },   // CERVEZAS & RTD > Acciones de Rotación (catálogo: cervezas; sección aparte desde el 30/11/2026)
   dc_espumantes:       { tipo: 'ofertas', dataKey: 'dc_espumantes' },     // VINOS > Espumantes (solo sin previa: ofertas de espumantes)
   proponer_activacion: 'dc_activacion',                                   // ACTIVACIONES > Proponer Activación
   dc_eventos_mes:      'dc_eventos_pa',                                   // EVENTOS PRE ARMADOS
@@ -223,7 +224,7 @@ function dcHtmlMarcas() {
       ${dcCampo('Qué necesita el cliente de la marca', p + 'necesita', d.necesita, 'Ej: 2 bartenders y 30 botellas para la apertura')}
       ${dcCampo('Volumen de consumo', p + 'volumen', d.volumen, 'Ej: 15 cajas por mes')}
       ${dcCampo('Marcas / productos que prefiere', p + 'preferidas', d.preferidas, 'Ej: Absolut, Jameson')}
-      <div class="dc-fila">${dcCampo('Fee que pide', p + 'fee', d.fee, '$', 'number')}${dcCampo('Plata que solicita', p + 'plata', d.plata, '$', 'number')}</div>
+      ${dcCampo('Fee que pide', p + 'fee', d.fee, '$', 'number')}
       ${dcCampo('Notas', p + 'notas', d.notas, 'Condiciones, exclusividad, fechas…')}
       <button type="button" class="dc-enviar" data-m="${_dcAttr(m)}" onclick="dcEnviarPedido(this.dataset.m, this)">📨 Enviar a validar</button>
     </div>`;
@@ -346,7 +347,7 @@ async function dcEnviarPedido(m, btn) {
     vendedor_id: v.id || null, vendedor_codigo: v.codigo || null, vendedor_nombre: v.nombre || null,
     marca, necesita: String(d.necesita).trim(),
     volumen: d.volumen || null, preferidas: d.preferidas || null,
-    fee: _dcNum(d.fee), plata: _dcNum(d.plata), notas: d.notas || null,
+    fee: _dcNum(d.fee), notas: d.notas || null,
   };
   if (btn) btn.disabled = true;
   try {
