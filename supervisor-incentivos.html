@@ -204,6 +204,20 @@
   .f11t.on{background:#fff;color:#0b1118;border-color:#fff}
   .g11t{display:flex;flex-direction:column;gap:8px}
   .g11t[hidden]{display:none!important}
+  /* Séptima: detalle de clientes por vendedor */
+  .sephead{cursor:pointer}
+  .sepexp{font-size:11px;font-weight:800;color:var(--gold);white-space:nowrap}
+  .sephead.abierto .sepexp{opacity:.6}
+  .sepdet{margin:2px 2px 10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#ffffff08;max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+  .sepdet[hidden]{display:none!important}
+  .sepgt{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+  .sepgt b{color:var(--ink)}
+  .sepc{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:13.5px;color:var(--ink)}
+  .sepc small{color:var(--muted);font-variant-numeric:tabular-nums}
+  .sepn{flex:1;min-width:0}
+  .sepdot{width:8px;height:8px;border-radius:50%;flex:none}
+  .sepc.si .sepdot{background:#64d6a6}
+  .sepc.no .sepdot{background:#ffffff33}
   .ochips{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 2px}
   .ochip{font-size:10.5px;font-weight:800;padding:2px 9px;border-radius:20px}
   .ochip.cerca{background:#f8efd6;color:#8a6a1e}
@@ -405,12 +419,23 @@
 
   // Plan Séptima: clientes con compra vs objetivo, con premio y regla del 80%. Por vendedor,
   // con su supervisor arriba (según el portal: vendedor ve lo suyo, supervisor su equipo).
+  // Lista de clientes (compraron / sin compra) para el detalle de un vendedor Séptima.
+  function listaCli(titulo, arr, cls){
+    if(!arr||!arr.length) return '';
+    const items = arr.map(c=>`<div class="sepc ${cls}"><span class="sepdot"></span><span class="sepn">${esc(c.nombre)}</span><small>#${esc(c.codigo)}</small></div>`).join('');
+    return `<div class="sepgrp"><div class="sepgt">${esc(titulo)} <b>(${arr.length})</b></div>${items}</div>`;
+  }
   function planSeptimaHTML(p){
     const money = n => '$'+fN(n);
     const grupos=(p.grupos||[]).map(g=>{
-      const rows=(g.filas||[]).map(f=>`<div class="vr ${f.cobra?'':'cero'}">
+      const rows=(g.filas||[]).map(f=>{
+        const cli=f.clientes; const det = cli && ((cli.compraron&&cli.compraron.length)||(cli.pendientes&&cli.pendientes.length));
+        const head=`<div class="vr ${f.cobra?'':'cero'}${det?' sephead':''}">
           <div class="vn"><b>${esc(f.nombre)}</b><small>${f.avance} de ${f.objetivo} clientes · premio ${money(f.premio)}</small></div>
-          <div style="display:flex;align-items:center;gap:10px"><span class="chip ${f.cobra?'si':'no'}">${f.cobra?'Cobra':'No llega'}</span><div class="vpct">${f.pct}%</div></div></div>`).join('');
+          <div style="display:flex;align-items:center;gap:10px">${det?'<span class="sepexp">ver clientes ▾</span>':''}<span class="chip ${f.cobra?'si':'no'}">${f.cobra?'Cobra':'No llega'}</span><div class="vpct">${f.pct}%</div></div></div>`;
+        const detalle = det ? `<div class="sepdet" hidden>${listaCli('Compraron',cli.compraron,'si')}${listaCli('Sin compra todavía',cli.pendientes,'no')}</div>` : '';
+        return head+detalle;
+      }).join('');
       const sup = g.supervisor ? `<div class="vr ${g.supervisor.cobra?'':'cero'}" style="border-color:var(--gold)">
           <div class="vn"><b>${esc(g.supervisor.nombre)}</b><small>Supervisor · equipo ${g.teamAv} de ${g.teamObj} · premio ${money(g.supervisor.premio)}</small></div>
           <div style="display:flex;align-items:center;gap:10px"><span class="chip ${g.supervisor.cobra?'si':'no'}">${g.supervisor.cobra?'Cobra 100%':'No llega'}</span><div class="vpct">${g.teamPct}%</div></div></div>` : '';
@@ -652,6 +677,13 @@
     bar.querySelectorAll('.g11t').forEach(g=> g.hidden = (g.getAttribute('data-g11t')!==k));
   });
 
+  // Desplegar/ocultar los clientes de un vendedor en el incentivo Séptima.
+  document.addEventListener('click', e=>{
+    const h = e.target.closest && e.target.closest('.sephead'); if(!h) return;
+    const det = h.nextElementSibling;
+    if(det && det.classList.contains('sepdet')){ det.hidden = !det.hidden; h.classList.toggle('abierto', !det.hidden); }
+  });
+
   function setHeader(d){
     const reg=d.region==='san_luis'?'San Luis':(d.region==='mendoza'?'Mendoza':'');
     const can=d.canal==='ambos'?'ambos canales':(d.canal?String(d.canal).toUpperCase()+' Trade':'');
@@ -756,12 +788,28 @@
     if(plan){ (prov.planes = prov.planes||[]).push(plan); }
   }
 
+  // Engancha la lista de CLIENTES al plan Séptima (quiénes compraron / quiénes faltan por
+  // vendedor), desde septima-clientes.js. No toca incentivos.js: matchea por nombre de vendedor.
+  async function sumarSeptimaClientes(d){
+    let plan=null;
+    (d.proveedores||[]).forEach(pr=> (pr.planes||[]).forEach(p=>{ if(p.tipo==='septima') plan=p; }));
+    if(!plan || !(plan.grupos||[]).length) return;
+    const r = await fetch('/.netlify/functions/septima-clientes');
+    const rep = await r.json().catch(()=>null);
+    if(!rep || !rep.ok) return;
+    const byName={}; (rep.vendedores||[]).forEach(v=>{ byName[stripA(v.nombre)] = v; });
+    (plan.grupos||[]).forEach(g=> (g.filas||[]).forEach(f=>{
+      const v = byName[stripA(f.nombre)];
+      if(v) f.clientes = { compraron:v.compraron||[], pendientes:v.pendientes||[] };
+    }));
+  }
+
   async function cargar(){
     try{
       const r = await fetch('/.netlify/functions/incentivos', { headers:{ Authorization:'Bearer '+TOKEN } });
       const d = await r.json();
       if(!r.ok) throw new Error(d.error||('Error '+r.status));
-      try{ await sumar11t(d); }catch(e){}
+      try{ await Promise.all([ sumar11t(d), sumarSeptimaClientes(d) ]); }catch(e){}
       render(d);
     }catch(e){ $('#cont').innerHTML = '<div class="empty">No se pudieron cargar los planes.<br>'+esc(e.message||e)+'</div>'; }
   }
