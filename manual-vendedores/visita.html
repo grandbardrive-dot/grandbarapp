@@ -3428,13 +3428,14 @@ body { background:transparent !important; }
   const SHEET_BASE = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQqUyLV4D_AsvxDat8KRQ270n7FYsgUlWSlH-HQ1F3zLwCYuOx6vXYS9CUY3tIyGw/pub?output=csv';
 
   // Nueva estructura: 1 sola hoja, columnas = marcas, filas = clientes por nombre
+  // Marcas de la cobertura 5T, mapeadas a las columnas del RPC cobertura_5t (ventas
+  // últimos 3 meses). Bulldog y Cinzano caen dentro de "Otras" (así los agrupa el RPC).
   const MARCAS_5T = [
-    { nombre: 'Aperol',          colName: 'aperol',          logo: 'logo-aperol.webp' },
-    { nombre: 'Bulldog',         colName: 'bulldog',         logo: 'logo-campari.svg' },
-    { nombre: 'Campari',         colName: 'campari',         logo: 'logo-campari.svg' },
-    { nombre: 'Cinzano',         colName: 'cinzano',         logo: 'logo-campari.svg' },
-    { nombre: 'Cynar',           colName: 'cynar',           logo: 'logo-cynar.png'   },
-    { nombre: 'Skyy Infussion',  colName: 'skyy infussion',  logo: 'logo-skyy.png'    },
+    { nombre: 'Aperol',  key: 'aperol',  logo: 'logo-aperol.webp' },
+    { nombre: 'Campari', key: 'campari', logo: 'logo-campari.svg' },
+    { nombre: 'Cynar',   key: 'cynar',   logo: 'logo-cynar.png'   },
+    { nombre: 'Skyy',    key: 'skyy',    logo: 'logo-skyy.png'    },
+    { nombre: 'Otras',   key: 'others',  logo: 'logo-campari.svg' },
   ];
 
   // Normalizar código de cliente: quitar ceros a la izquierda (00103 → 103, 06165 → 6165)
@@ -3506,19 +3507,25 @@ body { background:transparent !important; }
     const contEl = document.getElementById('prog-container');
     if (!secEl || !contEl) return;
 
-    const text = await fetchSheet5T();
-    if (!text) { secEl.style.display = 'none'; return; }
-
-    const datos = parse5TCSV(text);
-    if (!datos) { secEl.style.display = 'none'; return; }
+    // Cobertura automática desde las ventas reales (RPC cobertura_5t, últimos 3 meses).
+    // Reemplazó a la planilla de Google cargada a mano el 30/11/2026: una marca "tiene"
+    // cobertura si el cliente la compró en los últimos 3 meses.
+    let row = null;
+    try {
+      const cod = String(cliente.codigo_cliente ?? '').trim();
+      if (!cod) { secEl.style.display = 'none'; return; }
+      const { data, error } = await sb.rpc('cobertura_5t', { codes: [cod] });
+      if (error) { secEl.style.display = 'none'; return; }
+      row = Array.isArray(data) ? (data[0] || null) : (data || null);
+    } catch { secEl.style.display = 'none'; return; }
 
     const _mesNombre = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][new Date().getMonth()];
     document.getElementById('prog-mes-badge').textContent = _mesNombre;
     secEl.style.display = 'block';
 
     contEl.innerHTML = `<div class="prog-cards">` +
-      MARCAS_5T.filter(marca => marca.colName in datos).map(marca => {
-        const tiene = datos[marca.colName] === true;
+      MARCAS_5T.map(marca => {
+        const tiene = !!(row && row[marca.key]);
         const status = `<span class="prog-status ${tiene ? 'ok' : 'no'}">${tiene ? '✓' : '✗'}</span>`;
         return `<div class="prog-card${tiene ? '' : ' prog-card-ausente'}">
           <img class="prog-logo" src="${marca.logo}" alt="${marca.nombre}"
@@ -3526,7 +3533,7 @@ body { background:transparent !important; }
           <div class="prog-info">
             <div class="prog-nombre">${marca.nombre}</div>
             <div class="prog-meses">
-              <div class="prog-dot ${tiene ? 'ok' : 'no'} actual" title="${tiene ? 'Activo' : 'Sin cobertura'}">
+              <div class="prog-dot ${tiene ? 'ok' : 'no'} actual" title="${tiene ? 'Compró (últ. 3 meses)' : 'Sin cobertura'}">
                 ${tiene ? '✓' : '✗'}
               </div>
             </div>
