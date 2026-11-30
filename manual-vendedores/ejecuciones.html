@@ -344,6 +344,14 @@ function verManual(id){
   abrir('ovMan');
 }
 
+// En OFF (vinotecas/tiendas) se vende por BOTELLA, no por copa/trago: adapta el texto
+// de las preguntas al canal de la ejecución (las claves no cambian: el cálculo es el mismo).
+function qText(t){
+  if(ACTUAL && String(ACTUAL.canal||'').toLowerCase()==='off'){
+    return String(t).replace(/copas\s*\/\s*tragos/gi,'botellas').replace(/copas/gi,'botellas').replace(/tragos/gi,'botellas');
+  }
+  return t;
+}
 function abrirCarga(id){
   const t=tipoPorId(id); if(!t) return; ACTUAL=t; FOTOS=[];
   document.getElementById('carNom').textContent=t.nombre;
@@ -357,7 +365,7 @@ function abrirCarga(id){
     let sec='';
     preg.forEach(p=>{
       if(p.seccion&&p.seccion!==sec){ sec=p.seccion; html+='<div class="qsec">'+esc(sec)+'</div>'; }
-      html+='<label class="lb" style="margin-top:7px" for="q_'+p.k+'">'+esc(p.t)+'</label><input class="in" id="q_'+p.k+'" '+(p.tipo==='num'?'type="number" inputmode="decimal" min="0"':'maxlength="'+(p.max||200)+'"')+'>';
+      html+='<label class="lb" style="margin-top:7px" for="q_'+p.k+'">'+esc(qText(p.t))+'</label><input class="in" id="q_'+p.k+'" '+(p.tipo==='num'?'type="number" inputmode="decimal" min="0"':'maxlength="'+(p.max||200)+'"')+'>';
     });
     html+='</div>'; q.innerHTML=html;
   } else q.innerHTML='';
