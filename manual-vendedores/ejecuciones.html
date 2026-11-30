@@ -65,6 +65,11 @@
   @media(max-width:520px){.sec{padding:14px 16px 32px}}
   .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:34px 30px;padding-top:10px}
   @media(max-width:520px){.cgrid{grid-template-columns:1fr;gap:34px}}
+  .cangrp{margin-top:26px}
+  .cangrp:first-child{margin-top:6px}
+  .canh{display:flex;align-items:center;gap:12px;border-bottom:3px solid var(--ink);padding-bottom:6px;margin-bottom:4px}
+  .canh span{font-family:'Archivo',sans-serif;font-weight:900;text-transform:uppercase;letter-spacing:-.5px;font-size:clamp(17px,3.6vw,22px);color:var(--ink)}
+  .canh em{font-family:'Permanent Marker',cursive;font-style:normal;color:var(--red);font-size:15px;transform:rotate(-4deg)}
   /* card ejecución = recorte polaroid pegado al tablero */
   .card{position:relative;background:#fff;padding:9px 9px 0;border:1px solid #e3dccb;box-shadow:0 12px 26px rgba(0,0,0,.18)}
   .card:nth-child(3n+1){transform:rotate(-2deg)}.card:nth-child(3n+2){transform:rotate(1.5deg)}.card:nth-child(3n){transform:rotate(-.7deg)}
@@ -261,7 +266,7 @@ function pintarCatalogo(){
      '<p>'+(ESKAF?'Entrá al punto de venta, sacá la foto y cargá el resultado del cliente.':'Armá exhibiciones bien logradas, sacá la foto y sumá puntos. Los puntos se transforman en plata.')+'</p></div>'+
    wal+
    '<div class="tabs"><button class="tab on" data-t="cat">Catálogo</button><button class="tab" data-t="mis">Mis ejecuciones</button><button class="tab" data-t="como">Cómo funciona</button></div>'+
-   '<div class="sec on" id="cat"><div class="cgrid">'+(tipos.length?tipos.map(cardTipo).join(''):'<div class="empty">Todavía no hay ejecuciones cargadas para este proveedor.</div>')+'</div></div>'+
+   '<div class="sec on" id="cat">'+catGrid(tipos)+'</div>'+
    '<div class="sec" id="mis">'+misHTML()+'</div>'+
    '<div class="sec" id="como">'+comoHTML()+'</div>';
   document.getElementById('bkProv').onclick=cargarProveedores;
@@ -275,6 +280,22 @@ function pintarCatalogo(){
 }
 function tipoPorId(id){ return (DATA.tipos||[]).find(t=>t.id===id); }
 const SCRIB={'Exhibición':'¡bien grande!','Barra':'a la vista','Pizarra':'que se lea','Puntera':'solo la línea','Cooler':'cargada'};
+// El catálogo se divide por canal: ON (bares/restaurantes) y OFF (vinotecas/tiendas),
+// más "Para todos" si alguna aplica a ambos. Si solo hay un canal, igual muestra su título.
+function catGrid(tipos){
+  if(!tipos||!tipos.length) return '<div class="cgrid"><div class="empty">Todavía no hay ejecuciones cargadas para este proveedor.</div></div>';
+  const defs=[['on','ON · Bares y restaurantes'],['off','OFF · Vinotecas y tiendas'],['ambos','Para todos los canales']];
+  let out='';
+  defs.forEach(d=>{
+    const g=tipos.filter(t=>String(t.canal||'').toLowerCase()===d[0]);
+    if(!g.length) return;
+    out+='<div class="cangrp"><div class="canh"><span>'+esc(d[1])+'</span><em>'+g.length+'</em></div><div class="cgrid">'+g.map(cardTipo).join('')+'</div></div>';
+  });
+  if(!out){ // canales no previstos: todo junto
+    out='<div class="cgrid">'+tipos.map(cardTipo).join('')+'</div>';
+  }
+  return out;
+}
 function cardTipo(t){
   const stamp=ESKAF?'':'<div class="stamp"><b>'+(t.puntos||0)+'</b><span>PTS</span></div>';
   const cat='<span class="cat">'+esc((t.categoria||'Ejecución').toLowerCase())+'</span>';
