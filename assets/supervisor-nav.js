@@ -25,6 +25,8 @@
       { href: "supervisor-tareas.html",  label: "Tareas",             short: "Tareas",  icon: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7H4V5h11"/>' },
       { href: "clientes-hub.html?vista=equipo", label: "Clientes del equipo", short: "Clientes", icon: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 3.5a3 3 0 0 1 0 6"/>' },
       { href: "supervisor-pedidos.html", label: "Pedidos de acción",  short: "Pedidos", icon: '<path d="M4 4h16v16H4z"/><path d="M4 9h16M9 14l2 2 4-4"/>' },
+      // Reservas de Beneficios exclusivos del equipo (30/11/2026): solo el estado; las aprueba el proveedor.
+      { href: "supervisor-reservas.html", label: "Reservas de beneficios", short: "Reservas", icon: '<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/>' },
       // Cómo va el equipo en los planes de incentivos de proveedores (arranca con Campari 5T).
       { href: "supervisor-incentivos.html", label: "Incentivos",      short: "Incentivos", icon: '<circle cx="12" cy="8" r="5"/><path d="M8.5 12.5L7 22l5-3 5 3-1.5-9.5"/>' },
       // Reporte "Apertura Presupuesto" automático (reemplaza el Excel de Seba): botellas por

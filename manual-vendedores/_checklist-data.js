@@ -47,6 +47,8 @@ const MANUAL_POR_TIPO = {
 };
 // Nombre lindo de cada rubro (para el manual vacío recién creado).
 const RUBRO_LABELS = { restaurante: 'Restaurantes', vinoteca: 'Vinotecas', tienda_bebidas: 'Tienda de Bebidas', autoservicio: 'Autoservicios', hotel: 'Hoteles', bar: 'Bares', disco: 'Discos', mayorista: 'Mayoristas', evento: 'Eventos' };
+// Tipos de cliente sin manual de visita (30/11/2026: "el tipo de cliente mayoristas no tienen manual").
+const CANALES_SIN_MANUAL = ['mayorista'];
 function manualDe(tipo) {
   const t = String(tipo || '').toLowerCase();
   return MANUAL_POR_TIPO[t] || 'restaurante';   // sin mapeo (mayorista, otros…) → Restaurantes
@@ -93,6 +95,13 @@ async function getChecklistDynamic(tipo, zonaPedida) {
 
   // Devolver cache si ya se cargó
   if (_clCache[clave]) return _clCache[clave];
+
+  // Los clientes mayoristas no tienen manual de visita (revisión del manual 30/11/2026).
+  // Las secciones siguen en la base, sin tocar; la visita se puede registrar igual.
+  if (CANALES_SIN_MANUAL.includes(canal)) {
+    _clCache[clave] = { id: canal, label: RUBRO_LABELS[canal] || canal, heroSubtitulo: '', secciones: [], sinManual: true };
+    return _clCache[clave];
+  }
 
   // Trae las secciones de esa zona. San Luis que todavía no tenga nada cargado para
   // ese rubro cae en las de Mendoza, para que el vendedor no se quede sin manual
@@ -203,6 +212,7 @@ async function getChecklistDynamic(tipo, zonaPedida) {
         reglas:    p.reglas || [],   // condiciones del plan, no se ofrecen con + (11/11/2026)
         pdf_url:   p.pdf_url   || null,
         requiere_evidencia: p.requiere_evidencia === true,   // casilla de Luciana (14/10/2026)
+        placa_url: p.placa_url || null,                      // placa de evidencia (panel de Diseño, 30/11/2026)
       })),
     }));
 

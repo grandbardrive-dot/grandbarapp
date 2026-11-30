@@ -518,7 +518,7 @@ function renderAccionCard(a, opts = {}) {
           <span class="am-precio-val">${precio}</span>
         </div>` : ''}
         ${btnHtml}
-        ${seleccionable && window.GBEvid ? GBEvid.boton({ t: 'campania', id: a.id, titulo: a.producto, prov: a.proveedor, req: a.requiere_evidencia === true }) : ''}
+        ${seleccionable && window.GBEvid ? GBEvid.boton({ t: 'campania', id: a.id, titulo: a.producto, prov: a.proveedor, req: a.requiere_evidencia === true, placa: a.placa_url || null }) : ''}
         ${_amEntregaHtml(a)}
       </div>
       ${_amEvidenciaHtml(a)}

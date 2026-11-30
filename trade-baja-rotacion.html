@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="es">
+<head>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GrandBar">
+<meta name="theme-color" content="#0d2230">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GrandBar Hub — Baja rotación</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  /* Baja rotación para Trade Marketing (30/11/2026, revisión del manual): lo que marcan los
+     vendedores en la herramienta "Baja Rotación" de la visita (por qué un cliente dejó de
+     reponer un producto). Datos: función baja-rotacion (tabla privada del Hub). */
+  :root{--navy:#0d2230;--navy-2:#14304c;--cream:#f5f1e8;--card:#fff;--ink:#1b2a32;--muted:#6d7d85;--line:#e7ded0;--line2:#eee7d8;
+    --gold:#c0912f;--gold-d:#a97c22;--gold-s:#f7efdc;--green:#2f6f5e;--green-d:#245647;--green-s:#e3efe9;--danger:#b5482d;--amber:#8a6412;--amber-s:#f8efd6;
+    --blue:#2b5aa3;--blue-s:#e4ecf6;
+    --font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  *{box-sizing:border-box} body{margin:0;font-family:var(--font);background:var(--cream);color:var(--ink);-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  .app{display:flex;min-height:100vh}
+  .sidebar{width:250px;flex:none;background:var(--navy);color:#dfe7ec;display:flex;flex-direction:column;padding:22px 16px;position:sticky;top:0;height:100vh}
+  .sb-logo{padding:4px 10px 12px}.sb-logo img{display:block;width:170px;max-width:100%;height:auto}
+  .sb-hub{color:var(--gold);font-weight:700;font-size:16px;padding:2px 10px 20px}
+  .sb-nav{display:flex;flex-direction:column;gap:3px}
+  .sb-nav a{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:10px;color:#c4d2d9;font-size:14px;font-weight:500}
+  .sb-nav a.active{background:var(--gold);color:#2a2007;font-weight:600}
+  .sb-nav svg{width:19px;height:19px;flex:none}
+  .sb-foot{margin-top:auto;padding-top:16px}
+  .sb-user{display:flex;align-items:center;gap:11px;padding:6px 4px;cursor:pointer}
+  .sb-user .av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--gold),var(--gold-d));display:grid;place-items:center;font-weight:700;color:var(--navy)}
+  .sb-user .t{font-size:13px;font-weight:600}.sb-user .s{font-size:11px;color:#9db0ba}
+  .sb-cat{font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#9db0ba;padding:16px 12px 6px;margin-top:6px;border-top:1px solid rgba(255,255,255,.08)}
+  .main{flex:1;min-width:0}
+  .content{max-width:1180px;margin:0 auto;padding:26px 28px 60px}
+  .head h1{font-size:25px;margin:0 0 4px;font-weight:800}
+  .head p{margin:0 0 18px;color:var(--muted);font-size:14px;max-width:70ch}
+  .barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+  .tabs{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:11px;padding:3px;gap:3px}
+  .tabs button{border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--muted);padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+  .tabs button.on{background:var(--navy);color:#fff}
+  .tabs .n{display:inline-block;min-width:18px;padding:0 6px;margin-left:5px;border-radius:999px;background:var(--gold-s);color:var(--gold-d);font-size:11px}
+  .tabs button.on .n{background:rgba(255,255,255,.2);color:#fff}
+  .barra input,.barra select{border:1px solid var(--line);border-radius:10px;padding:9px 11px;font:inherit;font-size:13.5px;background:#fff;color:var(--ink)}
+  .barra input{flex:1;min-width:180px}
+  .resumen{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+  .res{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 13px;font-size:13px;cursor:pointer;font-family:inherit;color:var(--ink);text-align:left}
+  .res b{display:block;font-size:19px;font-weight:800}
+  .res.on{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+  .cuenta{font-size:13px;color:var(--muted);margin:0 0 10px}
+  .tabla{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;padding:11px 12px;border-bottom:1px solid var(--line);white-space:nowrap;background:#fbf8f2}
+  td{padding:11px 12px;border-bottom:1px solid var(--line2);vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .cli{font-weight:700}.sub{font-size:12px;color:var(--muted)}
+  .mot{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;background:var(--amber-s);color:var(--amber);white-space:nowrap}
+  .mot.stock{background:var(--blue-s);color:var(--blue)} .mot.otro-prov{background:#f7e1da;color:var(--danger)} .mot.dejo{background:#eee;color:#555}
+  .btn{border:0;border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .btn.ok{background:var(--green);color:#fff} .btn.claro{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+  .btn:disabled{opacity:.55;cursor:default}
+  .rev{font-size:12px;color:var(--green-d);font-weight:700;white-space:nowrap}
+  .vacio{background:#fff;border:1px dashed var(--line);border-radius:14px;padding:34px 20px;text-align:center;color:var(--muted);font-size:14px}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 18px;border-radius:11px;font-size:13.5px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .3s;z-index:90}
+  .toast.show{opacity:1} .toast.err{background:var(--danger)}
+  @media(max-width:900px){ .sidebar{display:none} .content{padding:18px 14px 50px} }
+</style>
+<link rel="stylesheet" href="assets/mobile.css?v=3">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="sb-logo"><img src="assets/logo-grandbar-claro.png" alt="GrandBar Distribuciones"></div>
+    <div class="sb-hub">Hub</div>
+    <nav class="sb-nav"></nav><!-- el menú lo pinta assets/trade-nav.js -->
+    <div class="sb-foot"><div class="sb-user" id="logout"><div class="av" id="av">T</div><div><div class="t" id="uName">Trade Marketing</div><div class="s">Jefe de Trade Marketing</div></div></div></div>
+  </aside>
+<script src="assets/trade-nav.js?v=5"></script>
+
+  <div class="main"><div class="content">
+    <div class="head">
+      <h1>Baja rotación</h1>
+      <p>Lo que marcan los vendedores en la visita cuando un cliente dejó de reponer un producto que compraba: por qué lo dejó. Sale de la herramienta "Baja Rotación" del manual.</p>
+    </div>
+    <div class="barra">
+      <div class="tabs" id="tabs">
+        <button data-t="nueva" class="on">Sin revisar<span class="n" id="nNuevas">0</span></button>
+        <button data-t="revisada">Revisadas</button>
+        <button data-t="">Todas</button>
+      </div>
+      <select id="fVend"><option value="">Todos los vendedores</option></select>
+      <input id="q" type="search" placeholder="Buscar producto o cliente…" autocomplete="off">
+    </div>
+    <div class="resumen" id="resumen"></div>
+    <div class="cuenta" id="cuenta"></div>
+    <div id="lista"><div class="vacio">Cargando…</div></div>
+  </div></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="assets/auth-persist.js?v=1"></script>
+<script>
+  const HUB = { url:"https://xqhyemccbwmzxqzkrtwa.supabase.co", key:"sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc" };
+  const FN = '/.netlify/functions/baja-rotacion';
+  const ROLES = ['torneo', 'desarrollo', 'diseno'];
+  const MOTIVOS = ['Todavía tiene stock', 'Baja salida', 'Dejó de trabajarlo', 'Compra a otro proveedor', 'Otro'];
+  const CLASE = { 'Todavía tiene stock':'stock', 'Compra a otro proveedor':'otro-prov', 'Dejó de trabajarlo':'dejo' };
+  const RUBRO = { restaurante:'Restaurante', bar:'Bar', vinoteca:'Vinoteca', 'tienda de bebidas':'Tienda de bebidas', autoservicio:'Autoservicio', hotel:'Hotel', disco:'Disco', evento:'Evento', mayorista:'Mayorista' };
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const fFecha = v => { if(!v) return ''; const d = new Date(String(v).length <= 10 ? v + 'T12:00:00' : v); return d.toLocaleDateString('es-AR', { day:'2-digit', month:'2-digit', year:'2-digit' }); };
+  let TOKEN = null, FILAS = [], TAB = 'nueva', MOT = '', PUEDE = false;
+  function toast(m, e){ const t = $('toast'); t.textContent = m; t.className = 'toast show' + (e ? ' err' : ''); setTimeout(() => t.className = 'toast', 2800); }
+
+  function pintar(){
+    $('nNuevas').textContent = FILAS.filter(f => !f.revisada).length;
+    const vend = $('fVend').value, q = $('q').value.trim().toLowerCase();
+    const base = FILAS.filter(f => (TAB === '' || (TAB === 'revisada' ? f.revisada : !f.revisada))
+      && (!vend || f.vendedor_nombre === vend)
+      && (!q || [f.producto, f.cliente_nombre, f.cliente_codigo].join(' ').toLowerCase().includes(q)));
+    // Resumen por motivo (tocar uno filtra)
+    $('resumen').innerHTML = MOTIVOS.map(m => {
+      const n = base.filter(f => f.motivo === m).length;
+      return `<button class="res${MOT === m ? ' on' : ''}" data-mot="${esc(m)}"><b>${n}</b>${esc(m)}</button>`;
+    }).join('');
+    const lista = base.filter(f => !MOT || f.motivo === MOT);
+    $('cuenta').textContent = lista.length + (lista.length === 1 ? ' producto marcado' : ' productos marcados') + (MOT ? ' · ' + MOT : '');
+    if(!lista.length){
+      $('lista').innerHTML = `<div class="vacio">${FILAS.length ? 'No hay nada con ese filtro.' : 'Todavía no hay marcas de baja rotación. Cuando un vendedor marque por qué un cliente dejó de reponer un producto, aparece acá y te llega el aviso.'}</div>`;
+      return;
+    }
+    $('lista').innerHTML = `<div class="tabla"><table>
+      <thead><tr><th>Fecha</th><th>Cliente</th><th>Producto</th><th>Motivo</th><th>Sin comprar</th><th>Vendedor</th><th></th></tr></thead>
+      <tbody>${lista.map(f => `<tr>
+        <td class="num">${fFecha(f.dia)}</td>
+        <td><div class="cli">${esc(f.cliente_nombre || '—')}</div><div class="sub">${esc(f.cliente_codigo || '')}${f.cliente_tipo ? ' · ' + esc(RUBRO[f.cliente_tipo] || f.cliente_tipo) : ''}</div></td>
+        <td>${esc(f.producto)}${f.categoria ? `<div class="sub">${esc(f.categoria === 'spirits' ? 'Spirits' : f.categoria === 'vinos' ? 'Vinos' : f.categoria)}</div>` : ''}</td>
+        <td><span class="mot ${CLASE[f.motivo] || ''}">${esc(f.motivo)}</span></td>
+        <td class="num">${f.dias_sin_comprar != null ? f.dias_sin_comprar + ' días' : '—'}${f.freq_dias ? `<div class="sub">compraba cada ~${f.freq_dias}</div>` : ''}</td>
+        <td>${esc(f.vendedor_nombre || '—')}<div class="sub">${esc(f.vendedor_codigo || '')}</div></td>
+        <td>${f.revisada
+          ? `<div class="rev">✓ Revisada</div>${PUEDE ? `<button class="btn claro" data-rev="${esc(f.id)}" data-si="0">Volver</button>` : ''}`
+          : (PUEDE ? `<button class="btn ok" data-rev="${esc(f.id)}" data-si="1">✓ Marcar revisada</button>` : '')}</td>
+      </tr>`).join('')}</tbody></table></div>`;
+  }
+
+  async function cargar(){
+    const r = await fetch(FN, { headers:{ Authorization:'Bearer ' + TOKEN } });
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(d.error || 'No se pudo leer la baja rotación.');
+    FILAS = d.filas || []; PUEDE = !!d.puede_revisar;
+    const vends = [...new Set(FILAS.map(f => f.vendedor_nombre).filter(Boolean))].sort();
+    $('fVend').innerHTML = '<option value="">Todos los vendedores</option>' + vends.map(v => `<option>${esc(v)}</option>`).join('');
+    pintar();
+  }
+
+  $('tabs').addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-t]'); if(!b) return;
+    TAB = b.dataset.t; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); pintar();
+  });
+  $('resumen').addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-mot]'); if(!b) return;
+    MOT = MOT === b.dataset.mot ? '' : b.dataset.mot; pintar();
+  });
+  $('fVend').addEventListener('change', pintar);
+  $('q').addEventListener('input', pintar);
+  $('lista').addEventListener('click', async ev => {
+    const b = ev.target.closest('button[data-rev]'); if(!b) return;
+    b.disabled = true;
+    const si = b.dataset.si === '1';
+    try{
+      const r = await fetch(FN, { method:'POST', headers:{ Authorization:'Bearer ' + TOKEN, 'Content-Type':'application/json' }, body: JSON.stringify({ accion:'revisar', id:b.dataset.rev, revisada: si }) });
+      const d = await r.json().catch(() => ({})); if(!r.ok) throw new Error(d.error || 'No se pudo guardar');
+      const f = FILAS.find(x => String(x.id) === String(b.dataset.rev)); if(f) f.revisada = si;
+      pintar(); toast(si ? '✓ Marcada como revisada' : 'Volvió a sin revisar');
+    }catch(e){ b.disabled = false; toast(e.message, true); }
+  });
+
+  (async () => {
+    const hub = supabase.createClient(HUB.url, HUB.key);
+    const { data:{ session } } = await hub.auth.getSession();
+    if(!session){ location.href = 'index.html'; return; }
+    TOKEN = session.access_token;
+    const { data:u } = await hub.from('usuarios').select('nombre,rol').eq('id', session.user.id).maybeSingle();
+    const rolU = String((u && u.rol) || '').toLowerCase();
+    if(!u || !ROLES.includes(rolU)){ location.replace('hub.html'); return; }
+    if(u.nombre){ $('uName').textContent = u.nombre; $('av').textContent = u.nombre.trim().split(/\s+/).map(w => w[0]).slice(0,2).join('').toUpperCase(); }
+    try{ await cargar(); }catch(e){ $('lista').innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
+  })();
+</script>
+<script src="assets/notif.js?v=6"></script>
+<script src="assets/mobile-nav.js?v=1"></script>
+<script src="assets/user-menu.js?v=1"></script>
+<script src="/assets/cuenta-activa.js?v=1"></script>
+</body>
+</html>
