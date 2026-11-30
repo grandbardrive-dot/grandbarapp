@@ -3429,80 +3429,49 @@ body { background:transparent !important; }
   }
 
   // ── Acuerdos Campari ─────────────────────────────────────────────────────────
+  // Desde el 30/11/2026 salen del Excel "RESUMEN ACUERDOS" de Comercial (función
+  // acuerdos-campari, tabla campari_acuerdos del Portal), que reemplazó a la planilla
+  // de Google. Van en Spirits > Planes Campari, junto con el Plan 5T. Por producto:
+  // la condición (3+1…) y el tope o mínimo, tal como vienen en el Excel.
   async function cargarAcuerdosCampari() {
-    const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT0lGUmcLL8FqVNdIDce-lIt6ZRHAjtfxJVzpg4W67y8NBnHdnn3gtBTtdhAYwIK5AVVe9sTXqolBPy/pub?output=csv';
-    const norm = s => String(s ?? '').trim().replace(/^0+/, '') || '0';
-    const codigoCliente = norm(cliente.codigo_cliente);
-
-    try {
-      const resp = await fetch(SHEET_URL);
-      if (!resp.ok) return;
-      const text = await resp.text();
-
-      // Parsear CSV
-      const lines  = text.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
-      if (lines.length < 2) return;
-
-      const header = splitCSV(lines[0]).map(h => h.trim().toUpperCase());
-      const idx = {
-        pdvId:       header.indexOf('PDV ID'),
-        producto:    header.indexOf('PRODUCTO'),
-        calibre:     header.indexOf('CALIBRE'),
-        condicion:   header.indexOf('CONDICIÓN'),
-        minimo:      header.indexOf('MINIMO'),
-        tope:        header.indexOf('TOPE SIN CARGO'),
-        visibilidad: header.indexOf('VISIBILIDAD'),
-      };
-
-      // Filtrar filas que coinciden con el cliente
-      const acuerdos = lines.slice(1)
-        .map(l => splitCSV(l))
-        .filter(cols => norm(cols[idx.pdvId]) === codigoCliente);
-
-      if (!acuerdos.length) return; // sin acuerdos → sección oculta
-
-      // Renderizar
-      const secEl  = document.getElementById('acuerdos-section');
-      const contEl = document.getElementById('acuerdos-container');
-      if (!secEl || !contEl) return;   // este manual no tiene Planes Campari
+    const secEl  = document.getElementById('acuerdos-section');
+    const contEl = document.getElementById('acuerdos-container');
+    if (!secEl || !contEl) return;   // este manual no tiene Planes Campari
+    const titEl = document.getElementById('acuerdos-tit');
+    const num = n => Number(n).toLocaleString('es-AR');
+    const pintar = (titulo, html) => {
+      if (titEl) titEl.textContent = titulo;
+      contEl.innerHTML = html;
       secEl.style.display = 'block';
-
-      contEl.innerHTML = acuerdos.map(cols => {
-        const producto    = cols[idx.producto]    || '—';
-        const calibre     = cols[idx.calibre]     || '';
-        const condicion   = cols[idx.condicion]   || '';
-        const minimo      = cols[idx.minimo]      || '';
-        const tope        = cols[idx.tope]        || '';
-        const visibilidad = (cols[idx.visibilidad] || '').trim().toLowerCase();
-
-        const visBadge = visibilidad === 'ok'
-          ? `<span class="badge-vis-ok">Visible ✓</span>`
-          : visibilidad === 'no ok'
-            ? `<span class="badge-vis-no">Sin visibilidad ✗</span>`
-            : '';
-
-        const detRow = [
-          minimo ? `<span class="acuerdo-det"><strong>Mínimo:</strong> ${esc(minimo)} cajas</span>` : '',
-          tope   ? `<span class="acuerdo-det"><strong>Tope:</strong> ${esc(tope)} u.</span>` : '',
+    };
+    try {
+      const token = await _hubToken();
+      if (!token) { pintar('Acuerdos', '<div class="vc-empty">Entrá con tu usuario del Portal para ver los acuerdos.</div>'); return; }
+      const r = await fetch('/.netlify/functions/acuerdos-campari?cliente=' + encodeURIComponent(cliente.codigo_cliente || ''),
+        { headers: { Authorization: 'Bearer ' + token } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || ('error ' + r.status));
+      const lista = j.acuerdos || [];
+      const titulo = 'Acuerdos' + (j.periodo ? ' · ' + j.periodo : '');
+      if (!lista.length) { pintar('Acuerdos', '<div class="vc-empty">Este cliente no tiene acuerdo Campari vigente.</div>'); return; }
+      pintar(titulo, lista.map(a => {
+        const det = [
+          a.minimo != null ? `<span class="acuerdo-det"><strong>Mínimo:</strong> ${num(a.minimo)}</span>` : '',
+          a.tope   != null ? `<span class="acuerdo-det"><strong>Tope:</strong> ${num(a.tope)}</span>` : '',
         ].filter(Boolean).join('');
-
         return `
           <div class="acuerdo-card">
             <div class="acuerdo-top">
-              <div>
-                <div class="acuerdo-producto">${esc(producto)}</div>
-                ${calibre ? `<div class="acuerdo-calibre">${esc(calibre)} ml</div>` : ''}
-              </div>
-              <div class="acuerdo-badges">
-                ${condicion ? `<span class="badge-condicion">${esc(condicion)}</span>` : ''}
-                ${visBadge}
-              </div>
+              <div><div class="acuerdo-producto">${esc(a.producto || '—')}</div></div>
+              <div class="acuerdo-badges">${a.condicion ? `<span class="badge-condicion">${esc(a.condicion)}</span>` : ''}</div>
             </div>
-            ${detRow ? `<div class="acuerdo-detalles">${detRow}</div>` : ''}
+            ${det ? `<div class="acuerdo-detalles">${det}</div>` : ''}
           </div>`;
-      }).join('');
-
-    } catch { /* sin conexión o error — no mostrar sección */ }
+      }).join(''));
+    } catch (e) {
+      console.warn('acuerdos-campari:', (e && e.message) || e);
+      pintar('Acuerdos', '<div class="vc-empty">No se pudieron cargar los acuerdos. Revisá la conexión.</div>');
+    }
   }
 
   // ── Plan Campari 5T ──────────────────────────────────────────────────────────
@@ -5120,7 +5089,7 @@ body { background:transparent !important; }
         <button class="ficha-acord-btn" onclick="toggleAcord('acuerdos-acord','acuerdos-chev')">
           <span class="ficha-acord-title">
             <img src="logo-campari.svg" style="height:14px;object-fit:contain" alt="">
-            Acuerdos Campari
+            <span id="acuerdos-tit">Acuerdos</span>
           </span>
           <span class="ficha-acord-chev" id="acuerdos-chev">▼</span>
         </button>
@@ -6438,7 +6407,7 @@ body { background:transparent !important; }
                oninput="cocBuscar('${id}', this.value)" onblur="setTimeout(()=>cocCerrarDrop('${id}'),160)">
         <div class="coc-drop" id="coc-drop-${id}"></div>
       </div>
-      <div class="coc-hint">Elegí una botella de spirits del sistema (el volumen se completa solo). La IA propone cócteles y calculás el costo por trago con el precio de la botella y el descuento del cliente.</div>
+      <div class="coc-hint">Elegí una botella de spirits del sistema (el volumen se completa solo). El precio es lo que pagó este cliente la última vez (sin IVA). La IA propone cócteles y calculás el costo por trago.</div>
       <div class="coc-sel" id="coc-sel-${id}"></div>
     </div>`;
   }
@@ -6526,6 +6495,31 @@ body { background:transparent !important; }
     const div = document.createElement('div'); div.className='coc-prod'; div.id='coc-prod-'+uid;
     div.innerHTML = cocProdHtml(uid);
     cont.appendChild(div);
+    cocPrecioCliente(uid);
+  }
+
+  // Precio de la botella = lo que pagó ESTE cliente la última vez que la compró (30/11/2026,
+  // pedido del usuario): importe ÷ botellas de esa factura, sin IVA (ventas_cliente guarda el
+  // neto). Si nunca la compró, queda vacío para cargarlo a mano.
+  async function cocPrecioCliente(uid){
+    const s = _cocState[uid]; if (!s || !s.codigo) return;
+    s.precioInfo = 'buscando';
+    try {
+      const cod = String(cliente.codigo_cliente || '').trim();
+      const cuentas = (_cmp && Array.isArray(_cmp.cuentas) && _cmp.cuentas.length) ? _cmp.cuentas : [cod];
+      const { data, error } = await sb.from('ventas_cliente').select('fecha,unidades,importe')
+        .in('cliente_codigo', cuentas).eq('sku', s.codigo).gt('unidades', 0).gt('importe', 0)
+        .order('fecha', { ascending: false }).limit(1);
+      if (error) throw error;
+      const f = (data || [])[0];
+      if (f && Number(f.unidades) > 0) {
+        s.precio = Math.round(Number(f.importe) / Number(f.unidades));
+        s.precioInfo = 'compra del ' + new Date(f.fecha + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' · sin IVA';
+      } else s.precioInfo = 'no la compró: cargalo';
+    } catch (e) { s.precioInfo = 'no se pudo leer: cargalo'; }
+    if (!_cocState[uid]) return;          // la quitaron mientras se buscaba
+    const el = document.getElementById('coc-prod-'+uid);
+    if (el) { el.innerHTML = cocProdHtml(uid); cocRenderProps(uid); }
   }
 
   function cocProdHtml(uid){
@@ -6536,10 +6530,10 @@ body { background:transparent !important; }
         <button class="coc-prod-x" onclick="cocQuitar('${uid}')" title="Quitar">✕</button>
       </div>
       <div class="coc-fields">
-        <div class="coc-fld"><label>Precio botella <span class="u">(del sistema)</span></label>
+        <div class="coc-fld"><label>Precio botella <span class="u">${s.precioInfo === 'buscando' ? '(buscando…)' : s.precioInfo ? '(' + esc(s.precioInfo) + ')' : ''}</span></label>
           <input type="number" min="0" inputmode="numeric" value="${s.precio!=null?s.precio:''}" placeholder="$"
                  oninput="cocSet('${uid}','precio',this.value)"></div>
-        <div class="coc-fld"><label>Desc. del cliente <span class="u">%</span></label>
+        <div class="coc-fld"><label>Desc. extra <span class="u">%</span></label>
           <input type="number" min="0" max="100" inputmode="numeric" value="${s.desc||0}"
                  oninput="cocSet('${uid}','desc',this.value)"></div>
         <div class="coc-fld"><label>Volumen botella <span class="u">ml${s.volSistema ? ' · del producto' : ''}</span></label>
