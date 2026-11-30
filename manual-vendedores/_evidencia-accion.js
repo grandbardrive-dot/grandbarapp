@@ -10,6 +10,14 @@
 //  Le llega a Trade Marketing (Juan Pablo Sepúlveda) y al proveedor de la acción
 //  (función acciones-evidencias).
 //
+//  30/11/2026 (revisión del manual): en la visita la acción ya no muestra "Cargar
+//  evidencia" sino la PLACA (la hace Nahuel en su panel): el vendedor la baja con el logo
+//  del cliente y se la manda (visita.html, window.GBEvidPlaca). Eso la deja en el carrito
+//  como "Placa enviada" y en la visita siguiente aparece en "Evidencias pendientes" para
+//  cargar las fotos. Sin placa subida todavía: "Placa en preparación".
+//  Degustaciones con fechas (origen.fechas): la evidencia se pide recién cuando pasó la
+//  primera fecha ("Degustación concluida"); antes sale como programada.
+//
 //  Uso (visita.html):
 //    GBEvid.init({ cliente, token: _hubToken, sb, toast: showToast })
 //    GBEvid.boton({ t:'campania', id, titulo, prov, req }) → HTML del botón ('' si req no es true)
@@ -20,7 +28,7 @@
   var FN = '/.netlify/functions/acciones-evidencias';
   var TIPO = { campania: 'Campaña', plan: 'Plan', fecha: 'Fecha especial', vino_mesa: 'Sobre la mesa', puntera: 'Puntera', volumen: 'Acción de volumen', degustacion: 'Degustación' };
   // Estados del carrito que significan "el cliente cerró la acción".
-  var CIERRAN = /^(aceptada|cerrada|oferta|incorporaci|agregad)/i;
+  var CIERRAN = /^(aceptada|cerrada|oferta|incorporaci|agregad|placa|program)/i;
   var MAX_FOTOS = 3;
   var CFG = null, YA = new Map(), META = null, FOTOS = [], ELPEND = null;
 
@@ -67,7 +75,11 @@
       '.gbev-pend-it{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid #f0ebe0}',
       '.gbev-pend-it b{font-size:13.5px}',
       '.gbev-pend-it small{display:block;font-size:11.5px;color:#6d7d85}',
-      '.gbev-pend-it .gbev-btn{margin-top:0}'
+      '.gbev-pend-it .gbev-btn{margin-top:0}',
+      '.gbev-btn.espera{border-style:dashed;border-color:#c9cfd4;color:#6d7d85;background:#f7f8f9;cursor:default}',
+      '.gbev-nota{display:block;font-size:11px;color:#6d7d85;margin-top:3px}',
+      '.gbev-pend-it.prog b{color:#5b6670}',
+      '.gbev-conc{display:inline-block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#2f6f5e;background:#eaf5ef;border-radius:10px;padding:2px 7px;margin-left:6px}'
     ].join('\n');
     document.head.appendChild(st);
     document.body.insertAdjacentHTML('beforeend',
@@ -94,6 +106,13 @@
 
   // Un botón en cualquier tarjeta: el click se toma acá (antes que el de la tarjeta).
   document.addEventListener('click', function (e) {
+    // Placa de la acción (en la visita): la abre visita.html con el logo del cliente.
+    var pb = e.target && e.target.closest && e.target.closest('[data-gbev-placa]');
+    if (pb) {
+      e.preventDefault(); e.stopPropagation();
+      try { var m = JSON.parse(decodeURIComponent(pb.getAttribute('data-gbev-placa'))); if (window.GBEvidPlaca) window.GBEvidPlaca(m); } catch (err) {}
+      return;
+    }
     var b = e.target && e.target.closest && e.target.closest('[data-gbev]');
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
@@ -102,6 +121,13 @@
 
   function boton(meta) {
     if (!meta || meta.req !== true || !meta.t || !meta.id || !TIPO[meta.t]) return '';
+    // En la visita (no en "Evidencias pendientes"): la placa, no las fotos.
+    if (meta.subir !== true) {
+      if (!meta.placa) return '<span class="gbev-btn espera" title="Nahuel la está preparando">🕒 Placa en preparación</span>' +
+        '<span class="gbev-nota">Pide evidencia: las fotos se cargan en la próxima visita.</span>';
+      return '<button type="button" class="gbev-btn" data-gbev-placa="' + esc(encodeURIComponent(JSON.stringify(meta))) + '">⬇️ Placa para el cliente</button>' +
+        '<span class="gbev-nota">Mandásela con su logo. Las fotos de la evidencia se cargan en la próxima visita.</span>';
+    }
     var k = clave(meta.t, meta.id), ya = YA.has(k);
     return '<button type="button" class="gbev-btn' + (ya ? ' ya' : '') + '" data-gbev-k="' + esc(k) + '" data-gbev="' + esc(encodeURIComponent(JSON.stringify(meta))) + '">' +
       (ya ? '✓ Evidencia cargada · sumar otra' : '📷 Cargar evidencia') + '</button>';
@@ -195,7 +221,8 @@
           // Solo las que pedían evidencia cuando se cerraron (origen.ev).
           if (!c || !c.origen || !c.origen.ev || !c.origen.t || !c.origen.id || !CIERRAN.test(c.estado || '')) return;
           var k = clave(c.origen.t, c.origen.id);
-          if (!vistos.has(k)) vistos.set(k, { t: c.origen.t, id: c.origen.id, req: true, titulo: c.nombre, fecha: String(v.fecha || '').slice(0, 10) });
+          if (!vistos.has(k)) vistos.set(k, { t: c.origen.t, id: c.origen.id, req: true, subir: true, titulo: c.nombre, fecha: String(v.fecha || '').slice(0, 10),
+            fechas: Array.isArray(c.origen.fechas) ? c.origen.fechas.map(function (f) { return String(f).slice(0, 10); }).sort() : null });
         });
       });
       PEND = Array.from(vistos.values());
@@ -207,11 +234,22 @@
     var faltan = PEND.filter(function (it) {
       return !(YA.get(clave(it.t, it.id)) || []).some(function (e) { return String(e.created_at || '').slice(0, 10) >= it.fecha; });
     });
+    var h = hoy();
+    // Degustaciones con fechas: concluida cuando pasó (o es hoy) la primera fecha.
+    var listas = faltan.filter(function (it) { return !it.fechas || !it.fechas.length || it.fechas[0] <= h; });
+    var prog = faltan.filter(function (it) { return it.fechas && it.fechas.length && it.fechas[0] > h; });
     ELPEND.innerHTML = !faltan.length ? '' :
       '<div class="gbev-pend"><div class="gbev-pend-t">📷 Evidencias pendientes</div>' +
       '<div class="gbev-pend-s">Acciones que se cerraron con este cliente en visitas anteriores. Si ya llegó el pedido, cargá las fotos.</div>' +
-      faltan.map(function (it) {
-        return '<div class="gbev-pend-it"><div><b>' + esc(it.titulo || 'Acción') + '</b><small>' + esc(TIPO[it.t] || '') + ' · cerrada el ' + fCorta(it.fecha) + '</small></div>' + boton(it) + '</div>';
+      listas.map(function (it) {
+        var conc = it.fechas && it.fechas.length;
+        var pasadas = conc ? it.fechas.filter(function (f) { return f <= h; }) : [];
+        return '<div class="gbev-pend-it"><div><b>' + esc(it.titulo || 'Acción') + (conc ? '<span class="gbev-conc">Concluida</span>' : '') + '</b><small>' + esc(TIPO[it.t] || '') +
+          (conc ? ' · ' + (pasadas.length > 1 ? 'fechas ' + pasadas.map(fCorta).join(', ') : 'el ' + fCorta(pasadas[pasadas.length - 1])) : ' · cerrada el ' + fCorta(it.fecha)) + '</small></div>' + boton(it) + '</div>';
+      }).join('') +
+      prog.map(function (it) {
+        return '<div class="gbev-pend-it prog"><div><b>' + esc(it.titulo || 'Acción') + '</b><small>' + esc(TIPO[it.t] || '') + ' programada para ' +
+          it.fechas.map(fCorta).join(', ') + ': la evidencia se carga cuando pase la fecha.</small></div></div>';
       }).join('') + '</div>';
   }
 

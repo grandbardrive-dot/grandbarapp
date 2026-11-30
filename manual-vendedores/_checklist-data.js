@@ -212,6 +212,7 @@ async function getChecklistDynamic(tipo, zonaPedida) {
         reglas:    p.reglas || [],   // condiciones del plan, no se ofrecen con + (11/11/2026)
         pdf_url:   p.pdf_url   || null,
         requiere_evidencia: p.requiere_evidencia === true,   // casilla de Luciana (14/10/2026)
+        placa_url: p.placa_url || null,                      // placa de evidencia (panel de Diseño, 30/11/2026)
       })),
     }));
 

@@ -307,6 +307,29 @@
   .oferta-qty-u.on { background: #2D6A4F; color: #fff; }
   .oferta-qty-input { width: 46px; padding: 4px 5px; text-align: center; border: 1px solid rgba(45,106,79,.3);
     border-radius: 6px; font-family: 'DM Mono',monospace; font-size: 12px; font-weight: 700; color: var(--azul); }
+  /* Degustaciones con fecha (30/11/2026) */
+  .degu-btn { display:inline-flex; align-items:center; gap:5px; margin-top:8px; margin-right:6px; padding:6px 11px; border-radius:8px; border:1px solid var(--green,#2D6A4F);
+    background:#fff; color:var(--green,#2D6A4F); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+  .degu-btn.ok { background:#eaf5ef; border-color:#bfe0d0; color:#2f6f5e; }
+  .degu-ov { position:fixed; inset:0; z-index:9000; background:rgba(15,35,64,.55); display:none; align-items:flex-end; justify-content:center; }
+  .degu-ov.open { display:flex; }
+  .degu-md { background:#fff; width:100%; max-width:440px; border-radius:18px 18px 0 0; max-height:90vh; overflow:auto; }
+  @media (min-width:600px) { .degu-ov { align-items:center; } .degu-md { border-radius:18px; } }
+  .degu-hd { display:flex; justify-content:space-between; align-items:center; padding:14px 18px; background:var(--azul,#1F447F); color:#fff; font-size:15px; }
+  .degu-x { background:rgba(255,255,255,.16); border:0; color:#fff; width:32px; height:32px; border-radius:8px; cursor:pointer; }
+  .degu-bd { padding:14px 18px; display:grid; gap:9px; }
+  .degu-acc { background:#f6f3ee; border-radius:11px; padding:10px 12px; font-size:13.5px; }
+  .degu-acc small { display:block; color:#6d7d85; margin-top:2px; }
+  .degu-lb { font-size:12.5px; font-weight:800; color:#1b2a32; }
+  .degu-fila { display:flex; gap:8px; align-items:center; margin-bottom:6px; }
+  .degu-in { flex:1; border:1.5px solid #dfe3e6; border-radius:10px; padding:10px 12px; font:inherit; font-size:16px; }
+  .degu-q { width:36px; height:36px; border-radius:9px; border:1px solid #dfe3e6; background:#fff; cursor:pointer; }
+  .degu-mas { justify-self:start; background:none; border:0; color:var(--azul,#1F447F); font:inherit; font-size:13px; font-weight:700; cursor:pointer; padding:2px 0; }
+  .degu-msg { font-size:13px; color:#b5482d; min-height:1px; }
+  .degu-ft { display:flex; gap:8px; padding:12px 18px 18px; }
+  .degu-ft button { flex:1; border-radius:11px; padding:13px; font:inherit; font-weight:800; font-size:14px; cursor:pointer; }
+  .degu-no { background:#fff; border:1.5px solid #dfe3e6; color:#5b6670; }
+  .degu-si { background:var(--azul,#1F447F); border:0; color:#fff; }
   /* Foto de material en grande (30/11/2026) */
   .img-zoom { cursor: zoom-in; }
   .img-grande { position: fixed; inset: 0; z-index: 3000; background: rgba(10,16,24,.92); display: none;
@@ -1842,9 +1865,9 @@ body { background:transparent !important; }
 <script src="_config.js"></script>
 <script src="_avatar.js?v=2"></script>
 <script src="_sucursales.js"></script>
-<script src="_checklist-data.js?v=9"></script>
-<script src="_acciones-render.js?v=8"></script>
-<script src="_evidencia-accion.js?v=3"></script>
+<script src="_checklist-data.js?v=10"></script>
+<script src="_acciones-render.js?v=9"></script>
+<script src="_evidencia-accion.js?v=4"></script>
 <script src="_celebracion.js"></script>
 <script src="_disco-tools.js"></script>
 <script>
@@ -2940,7 +2963,7 @@ body { background:transparent !important; }
         const nombre = (a.producto || 'Acción') + (a.accion ? ' — ' + String(a.accion).replace(/\s*\n+\s*/g, ' · ') : '');
         const it = prev || cartAdd('Acciones del mes', nombre, 'Aceptada', a.cantidad || 1, a.unidad || 'cajas');
         it._amId = a.id; it.cantidad = a.cantidad || 1; it.unidad = a.unidad || 'cajas';
-        it.origen = { t: 'campania', id: a.id, ev: a.requiere_evidencia === true };
+        it.origen = Object.assign({}, it.origen || {}, { t: 'campania', id: a.id, ev: a.requiere_evidencia === true });
         renderCartBar();
       },
       onGuardar: async (seleccionadas) => {
@@ -3113,7 +3136,8 @@ body { background:transparent !important; }
           <div class="plan-desc">${esc(p.desc)}</div>
           ${planReglasHtml(p)}
           ${(widgetDe(sec) || {}).tipo === 'p11t' ? '' : `<div class="tags-row">${p.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`}
-          ${(window.GBEvid ? GBEvid.boton({ t: 'plan', id: p.id, titulo: p.titulo, prov: p.proveedor, req: p.requiere_evidencia === true }) : '')}
+          ${/degustaci/i.test(sec.titulo || '') ? botonDegustacion({ t: 'plan', id: p.id, titulo: p.titulo, prov: p.proveedor, req: p.requiere_evidencia === true }) : ''}
+          ${(window.GBEvid ? GBEvid.boton({ t: 'plan', id: p.id, titulo: p.titulo, prov: p.proveedor, req: p.requiere_evidencia === true, placa: p.placa_url || null }) : '')}
           ${p.pdf_url ? `<a href="${esc(p.pdf_url)}" target="_blank" rel="noopener"
             style="display:inline-flex;align-items:center;gap:6px;margin-top:10px;
                    padding:7px 14px;background:#1F447F;color:#fff;border-radius:20px;
@@ -4487,6 +4511,13 @@ body { background:transparent !important; }
 
     // Usar renderAccionesGrupo — modo seleccionable (con botón Agregar)
     el.innerHTML = renderAccionesGrupo(filtradas, { seleccionable: true });
+    // En "Plan de Degustaciones" cada campaña se agenda con una o más fechas (30/11/2026).
+    if (/degustaci/i.test(buscarSec(secId)?.titulo || '')) {
+      filtradas.forEach(a => {
+        const body = el.querySelector(`[id="am-card-${a.id}"] .am-card-body`);
+        if (body) body.insertAdjacentHTML('beforeend', botonDegustacion({ t: 'campania', id: a.id, titulo: a.producto, prov: a.proveedor, req: a.requiere_evidencia === true }));
+      });
+    }
     _amActualizarResumen();
   }
 
@@ -5274,7 +5305,7 @@ body { background:transparent !important; }
               ${planReglasHtml(pl)}
               ${lineas.length ? `<div class="prop-list">${propListaProductos(lineas.map(l => ({ nombre: l })), sec)}</div>`
                 : ((pl.tags || []).length ? `<div class="tags-row">${pl.tags.map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>` : '')}
-              ${window.GBEvid ? GBEvid.boton({ t: 'plan', id: pl.id, titulo: pl.titulo, prov: pl.proveedor, req: pl.requiere_evidencia === true }) : ''}
+              ${window.GBEvid ? GBEvid.boton({ t: 'plan', id: pl.id, titulo: pl.titulo, prov: pl.proveedor, req: pl.requiere_evidencia === true, placa: pl.placa_url || null }) : ''}
               ${pl.pdf_url ? `<a class="prop-plan-pdf" href="${esc(pl.pdf_url)}" target="_blank" rel="noopener">📄 Ver plan completo</a>` : ''}
             </div>
           </div>`;
@@ -5731,8 +5762,8 @@ body { background:transparent !important; }
         } catch (e) { return []; }
       };
       const [vinos, otras] = await Promise.all([
-        leer('vinos_sobre_mesa', 'id,nombre,proveedor,condicion,descripcion,secciones,zonas,orden,requiere_evidencia'),
-        leer('acciones_herramientas', 'id,tipo,nombre,proveedor,condicion,descripcion,fecha_desde,fecha_hasta,secciones,zonas,orden,requiere_evidencia'),
+        leer('vinos_sobre_mesa', 'id,nombre,proveedor,condicion,descripcion,secciones,zonas,orden,requiere_evidencia,placa_url'),
+        leer('acciones_herramientas', 'id,tipo,nombre,proveedor,condicion,descripcion,fecha_desde,fecha_hasta,secciones,zonas,orden,requiere_evidencia,placa_url'),
       ]);
       const hoy = _hoyAcc();
       return vinos.map(v => ({ ...v, tipo: 'vino_mesa' }))
@@ -5749,7 +5780,8 @@ body { background:transparent !important; }
           ${a.condicion ? `<div class="vc-cond">${esc(a.condicion)}</div>` : ''}
           ${vig ? `<div class="vc-desc">${vig}</div>` : ''}
           ${a.descripcion ? `<div class="vc-desc">${esc(a.descripcion)}</div>` : ''}
-          ${(window.GBEvid ? GBEvid.boton({ t: a.tipo, id: a.id, titulo: a.nombre, prov: a.proveedor, req: a.requiere_evidencia === true }) : '')}
+          ${a.tipo === 'degustacion' ? botonDegustacion({ t: 'degustacion', id: a.id, titulo: a.nombre, prov: a.proveedor, req: a.requiere_evidencia === true }) : ''}
+          ${(window.GBEvid ? GBEvid.boton({ t: a.tipo, id: a.id, titulo: a.nombre, prov: a.proveedor, req: a.requiere_evidencia === true, placa: a.placa_url || null }) : '')}
         </div>`;
   }
   async function cargarAccionesHerramientas() {
@@ -6957,7 +6989,7 @@ body { background:transparent !important; }
         </button>
         <div class="cal-ev-body" id="${bodyId}"></div>
         ${['vinoteca', 'tienda_bebidas', 'autoservicio'].includes(checklist && checklist.id) ? '' /* sin "Cargar evidencia" en las fechas del OFF (30/11/2026) */
-          : `<div class="cal-ev-evid">${(window.GBEvid ? GBEvid.boton({ t: 'fecha', id: ev.id, titulo: ev.nombre, req: ev.requiere_evidencia === true }) : '')}</div>`}
+          : `<div class="cal-ev-evid">${(window.GBEvid ? GBEvid.boton({ t: 'fecha', id: ev.id, titulo: ev.nombre, req: ev.requiere_evidencia === true, placa: ev.placa_url || ev.imagen_url || null }) : '')}</div>`}
       </div>`;
     }).join('') : '';
     const listaCli = cliMes.map(f => `<div class="cal-ev cli">
@@ -7099,7 +7131,7 @@ body { background:transparent !important; }
     document.getElementById('placa-modal-titulo').textContent = titulo || '';
     document.getElementById('placa-perso-aviso').style.display = 'none';
     document.getElementById('placa-perso-btn').textContent = '🎨 Personalizar con logo del cliente';
-    _placaEvid = evid && evid.p ? evid : null;
+    _placaEvid = evid && (evid.p || evid.acc) ? evid : null;
     _evidSinLogoOk = false;
     _evidPintar();
     if (slot) {
@@ -7124,6 +7156,20 @@ body { background:transparent !important; }
       nota.textContent = 'Adjuntá la placa descargada en el chat (WhatsApp no la adjunta solo).';
       btn.textContent = '📲 Enviar al cliente';
       _evidPrep = null;
+      return;
+    }
+    // Acción de Luciana / Trade con placa (30/11/2026): se manda la placa; las fotos, en la próxima visita.
+    if (_placaEvid.acc) {
+      const a = _placaEvid.acc;
+      const yaA = _evidEnviadas.has(_claveAcc(a)) || !!_cartDeAccion(a, /placa/i);
+      box.className = 'placa-evid' + (yaA ? ' hecha' : '');
+      box.innerHTML = yaA
+        ? `<b>Placa enviada</b>Ya se la mandaste a ${esc(cliente.nombre)}. En la próxima visita cargás las fotos de la evidencia.`
+        : `<b>Pide evidencia${a.prov ? ' · ' + esc(a.prov) : ''}</b>Ponele el logo del cliente y mandásela. En la próxima visita cargás las fotos de la evidencia.`;
+      box.style.display = 'block';
+      nota.textContent = 'En el celular se abre para elegir WhatsApp y el chat del cliente, con la placa ya adjunta.';
+      btn.textContent = '📲 Enviar la placa al cliente';
+      _evidPrep = _evidPreparar();
       return;
     }
     const prov = _placaEvid.prov ? ' · ' + esc(_placaEvid.prov) : '';
@@ -7240,7 +7286,7 @@ body { background:transparent !important; }
   // celular va adjunta a WhatsApp), se guarda la que se mandó y se registra la evidencia;
   // al proveedor le llega el aviso con el cliente y el día (función evidencias-acciones).
   async function enviarPlacaEvidencia() {
-    const ev = _placaEvid, clave = ev.p + '|' + cliente.id;
+    const ev = _placaEvid, esAcc = !!ev.acc, clave = esAcc ? _claveAcc(ev.acc) : ev.p + '|' + cliente.id;
     const btn = document.getElementById('placa-wa-btn');
     // 1) Con logo: si el cliente lo tiene y todavía no se puso, se pone primero.
     if (cliente.logo_url && !_placaComposed) {
@@ -7259,7 +7305,7 @@ body { background:transparent !important; }
     if (_evidEnviadas.has(clave) && !confirm('Ya le mandaste esta placa a este cliente. ¿Mandarla de nuevo?')) return;
     const prep = await (_evidPrep || (_evidPrep = _evidPreparar()));
     if (prep.error) { _evidPrep = null; showToast('No se pudo preparar la placa. Probá de nuevo.', 'error'); return; }
-    if (!prep.token) { showToast('Para avisarle al proveedor, entrá al manual desde el Portal con tu cuenta', 'error'); return; }
+    if (!esAcc && !prep.token) { showToast('Para avisarle al proveedor, entrá al manual desde el Portal con tu cuenta', 'error'); return; }
     const txt = btn.textContent;
     const msg = `¡Hola ${cliente.nombre}! Te comparto la placa de ${_placaActual.titulo || 'la acción'} 🎉`;
     // 2) Mandarla.
@@ -7282,6 +7328,15 @@ body { background:transparent !important; }
       await descargarPlaca(URL.createObjectURL(prep.blob), _nombrePlaca());
       window.open(waLinkCliente(msg), '_blank');
       medio = 'whatsapp';
+    }
+    // 3a) Acción de Luciana / Trade: queda en la visita como "Placa enviada"; las fotos de la
+    // evidencia se cargan en la visita siguiente (Evidencias pendientes de la Introducción).
+    if (esAcc) {
+      _evidEnviadas.add(clave);
+      _accionPlacaEnviada(ev.acc);
+      showToast('✓ Placa enviada. En la próxima visita cargás las fotos de la evidencia.', 'success');
+      cerrarPlacaModal();
+      return;
     }
     // 3) Registrar la evidencia y avisarle al proveedor.
     btn.disabled = true; btn.textContent = 'Avisando al proveedor…';
@@ -7306,6 +7361,87 @@ body { background:transparent !important; }
       showToast('La placa se mandó, pero no se pudo avisar al proveedor: ' + e.message + '. Probá enviarla de nuevo.', 'error');
     } finally { btn.disabled = false; btn.textContent = txt; }
   }
+  // ── Placas de las acciones de Luciana / Trade (30/11/2026, revisión del manual) ──
+  const _SEC_ACC = { campania: 'Acciones del mes', plan: 'Planes', vino_mesa: 'Vinos sobre la mesa', puntera: 'Punteras', volumen: 'Acciones de volumen', degustacion: 'Degustaciones', fecha: 'Fechas especiales' };
+  const _claveAcc = a => 'acc:' + a.t + '|' + a.id + '|' + cliente.id;
+  const _cartDeAccion = (a, estadoRe) => cartItems.find(c => ((c.origen && c.origen.t === a.t && String(c.origen.id) === String(a.id)) || (a.t === 'campania' && c._amId && String(c._amId) === String(a.id))) && (!estadoRe || estadoRe.test(c.estado || '')));
+  // Una campaña se suma al carrito con su "+ Agregar" (así lleva cantidad y no se duplica).
+  function _asegurarCampania(a) {
+    if (a.t !== 'campania') return null;
+    if (typeof _amSeleccionadas !== 'undefined' && !_amSeleccionadas.has(a.id)) document.getElementById('am-btn-' + a.id)?.click();
+    return _cartDeAccion(a);
+  }
+  // La abre el botón "⬇️ Placa para el cliente" (_evidencia-accion.js).
+  window.GBEvidPlaca = function (meta) {
+    if (!meta || !meta.placa) return;
+    abrirPlacaModal(meta.placa, meta.titulo || 'Acción', meta.prov || '', { acc: meta });
+  };
+  // Se mandó la placa: la acción queda en los acuerdos de la visita con su origen, así en la
+  // visita siguiente aparece para cargar la evidencia.
+  function _accionPlacaEnviada(a) {
+    let it = _cartDeAccion(a) || _asegurarCampania(a);
+    if (!it) it = cartAdd(_SEC_ACC[a.t] || 'Acciones', a.titulo || 'Acción', 'Placa enviada');
+    else it.estado = 'Placa enviada';
+    it.origen = Object.assign({}, it.origen || {}, { t: a.t, id: a.id, ev: true });
+    renderCartBar();
+  }
+  // Degustaciones (30/11/2026): al agregarla, el vendedor pone una o más fechas. En la visita
+  // siguiente, si alguna fecha ya pasó, sale "Degustación concluida" y recién ahí se cargan
+  // las fotos (Evidencias pendientes, _evidencia-accion.js).
+  let _deguMeta = null;
+  function abrirDegustacion(meta) {
+    _deguMeta = meta;
+    let ov = document.getElementById('degu-ov');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'degu-ov'; ov.className = 'degu-ov';
+      ov.innerHTML = `<div class="degu-md" role="dialog" aria-modal="true" aria-labelledby="degu-tit">
+        <div class="degu-hd"><b id="degu-tit">Agendar degustación</b><button type="button" class="degu-x" onclick="cerrarDegustacion()" aria-label="Cerrar">✕</button></div>
+        <div class="degu-bd"><div class="degu-acc" id="degu-acc"></div>
+          <div class="degu-lb">¿Qué días se hace?</div><div id="degu-fechas"></div>
+          <button type="button" class="degu-mas" onclick="deguSumarFecha()">+ Otra fecha</button>
+          <div class="degu-msg" id="degu-msg"></div></div>
+        <div class="degu-ft"><button type="button" class="degu-no" onclick="cerrarDegustacion()">Cancelar</button><button type="button" class="degu-si" onclick="guardarDegustacion()">Agregar a la visita</button></div>
+      </div>`;
+      ov.addEventListener('click', e => { if (e.target === ov) cerrarDegustacion(); });
+      document.body.appendChild(ov);
+    }
+    document.getElementById('degu-acc').innerHTML = `<b>${esc(meta.titulo || 'Degustación')}</b>${meta.prov ? `<small>${esc(meta.prov)}</small>` : ''}`;
+    const it = _cartDeAccion(meta);
+    const previas = (it && it.origen && Array.isArray(it.origen.fechas)) ? it.origen.fechas : [];
+    document.getElementById('degu-fechas').innerHTML = '';
+    (previas.length ? previas : ['']).forEach(f => deguSumarFecha(f));
+    document.getElementById('degu-msg').textContent = '';
+    ov.classList.add('open');
+  }
+  function deguSumarFecha(valor) {
+    const box = document.getElementById('degu-fechas'); if (!box) return;
+    const hoyD = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    const fila = document.createElement('div'); fila.className = 'degu-fila';
+    fila.innerHTML = `<input type="date" class="degu-in" min="${hoyD}" value="${esc(typeof valor === 'string' ? valor : '')}"><button type="button" class="degu-q" aria-label="Quitar fecha" onclick="this.parentElement.remove()">✕</button>`;
+    box.appendChild(fila);
+  }
+  function cerrarDegustacion() { const ov = document.getElementById('degu-ov'); if (ov) ov.classList.remove('open'); _deguMeta = null; }
+  function guardarDegustacion() {
+    const a = _deguMeta; if (!a) return;
+    const fechas = [...new Set([...document.querySelectorAll('#degu-fechas .degu-in')].map(i => i.value).filter(Boolean))].sort();
+    if (!fechas.length) { document.getElementById('degu-msg').textContent = 'Poné al menos una fecha.'; return; }
+    let it = _cartDeAccion(a) || _asegurarCampania(a);
+    if (!it) it = cartAdd(_SEC_ACC[a.t] || 'Degustaciones', a.titulo || 'Degustación', 'Programada');
+    else if (!/placa/i.test(it.estado || '')) it.estado = 'Programada';
+    it.origen = Object.assign({}, it.origen || {}, { t: a.t, id: a.id, ev: a.req === true, fechas });
+    renderCartBar();
+    document.querySelectorAll(`[data-degu-k="${a.t}|${a.id}"]`).forEach(b => { b.textContent = '📅 ' + fechas.map(f => f.slice(8, 10) + '/' + f.slice(5, 7)).join(', ') + ' · cambiar'; b.classList.add('ok'); });
+    showToast('📅 Degustación agregada: ' + fechas.map(f => f.slice(8, 10) + '/' + f.slice(5, 7)).join(', '), 'success');
+    cerrarDegustacion();
+  }
+  function botonDegustacion(meta) {
+    const it = _cartDeAccion(meta);
+    const fs = (it && it.origen && Array.isArray(it.origen.fechas)) ? it.origen.fechas : [];
+    return `<button type="button" class="degu-btn${fs.length ? ' ok' : ''}" data-degu-k="${esc(meta.t + '|' + meta.id)}" data-degu="${esc(encodeURIComponent(JSON.stringify(meta)))}"
+      onclick="abrirDegustacion(JSON.parse(decodeURIComponent(this.dataset.degu)))">${fs.length ? '📅 ' + fs.map(f => f.slice(8, 10) + '/' + f.slice(5, 7)).join(', ') + ' · cambiar' : '📅 Agendar degustación'}</button>`;
+  }
+
   // La acción queda cerrada: en los acuerdos de la visita como aceptada.
   function _evidCerrarAccion(ev) {
     if (ev.am) {

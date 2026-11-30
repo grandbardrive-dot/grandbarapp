@@ -103,6 +103,13 @@ function montarPanel(cfg) {
           para que el cliente la suba a sus redes. La subís acá y aparece sola: en el catálogo (catalogoon, catalogooff y mayorista)
           con el botón <b>Descargar placa</b>, y en el manual de vendedores, en la tarjeta de la oferta, donde el vendedor la puede
           bajar o mandar con el logo del cliente. <b>No hay que volver a subir nada a Netlify.</b></div></div>
+        <div class="pd-tabs" id="pe-fuente">
+          <button class="pd-tab on" data-f="catalogo" onclick="peFuente('catalogo')">Catálogo</button>
+          <button class="pd-tab" data-f="manual" onclick="peFuente('manual')">Acciones del manual <span class="pv-n" id="pe-n-manual">…</span></button>
+        </div>
+        <div class="aviso" id="pe-aviso-manual" style="display:none"><span>📷</span><div>Las acciones del manual (campañas, planes,
+          vinos sobre la mesa, punteras, volumen y degustaciones) que Luciana o Trade marcan <b>Requiere evidencia</b>. En la visita,
+          el vendedor descarga esta placa con el logo del cliente y se la manda; en la visita siguiente carga las fotos.</div></div>
         <div class="buscador"><span class="lupa">🔎</span><input id="pe-q" type="text" placeholder="Buscar acción o proveedor… (ej: Killka, Salentein)"></div>
         <div class="pd-tabs" id="pe-tabs"></div>
         <div class="po-estado ok" id="pe-ok" style="display:none;margin-top:14px"></div>
@@ -161,6 +168,7 @@ function montarPanel(cfg) {
   hhCargar();
   poCargar();
   peCargar();
+  pmCargar();
   document.getElementById('pe-q').addEventListener('input', e => { _peQ = e.target.value; peRender(); });
   usCargar();
 }
@@ -832,7 +840,129 @@ async function peCargar() {
 
 function peFiltrar(k) { _peFiltro = k; document.getElementById('pe-ok').style.display = 'none'; peRender(); }
 
+/* ── Placas de las acciones del manual (30/11/2026, revisión del manual) ────
+   "La placa de cada acción la hace Nahuel": las acciones de Luciana y de Trade que piden
+   evidencia (campañas y planes del manual; vinos sobre la mesa y herramientas del Portal)
+   aparecen acá para subirles la placa. En la visita el vendedor la baja con el logo del
+   cliente (si no tiene logo, avisa y deja mandarla igual) y en la visita siguiente carga
+   las fotos de la evidencia.                                                   */
+let _peFuente = 'catalogo', PM = [];
+const PM_TIPO = { campania:'Campaña', plan:'Plan', vino_mesa:'Vinos sobre la mesa', puntera:'Puntera', volumen:'Acción de volumen', degustacion:'Degustación' };
+function peFuente(f) {
+  _peFuente = f; _peFiltro = 'faltan';
+  document.querySelectorAll('#pe-fuente .pd-tab').forEach(b => b.classList.toggle('on', b.dataset.f === f));
+  document.getElementById('pe-aviso-manual').style.display = f === 'manual' ? 'flex' : 'none';
+  document.getElementById('pe-ok').style.display = 'none';
+  peRender();
+}
+async function pmCargar() {
+  const hoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const vig = f => !f || String(f).slice(0, 10) >= hoy;
+  const out = [];
+  try {
+    const man = pdSb();
+    const [rc, rp] = await Promise.all([
+      man.from('acciones_mensuales').select('id,producto,accion,proveedor,placa_url,requiere_evidencia,fecha_fin,imagen_url,propuesta_id').eq('activa', true),
+      man.from('checklist_planes').select('id,nombre,condicion,proveedor,placa_url,requiere_evidencia,fecha_fin').eq('activo', true),
+    ]);
+    (rc.data || []).filter(a => vig(a.fecha_fin) && !a.propuesta_id).forEach(a => out.push({ t:'campania', db:'man', tabla:'acciones_mensuales', id:a.id, titulo:a.producto, sub:a.accion, prov:a.proveedor, img:a.imagen_url, placa_url:a.placa_url, req:a.requiere_evidencia === true }));
+    (rp.data || []).filter(a => vig(a.fecha_fin)).forEach(a => out.push({ t:'plan', db:'man', tabla:'checklist_planes', id:a.id, titulo:a.nombre, sub:a.condicion, prov:a.proveedor, placa_url:a.placa_url, req:a.requiere_evidencia === true }));
+  } catch (e) {}
+  try {
+    const hub = hhSb();
+    if (hub) {
+      const [rv, rh] = await Promise.all([
+        hub.from('vinos_sobre_mesa').select('id,nombre,condicion,proveedor,placa_url,requiere_evidencia').eq('activo', true),
+        hub.from('acciones_herramientas').select('id,tipo,nombre,condicion,proveedor,placa_url,requiere_evidencia,fecha_hasta').eq('activo', true),
+      ]);
+      (rv.data || []).forEach(a => out.push({ t:'vino_mesa', db:'hub', tabla:'vinos_sobre_mesa', id:a.id, titulo:a.nombre, sub:a.condicion, prov:a.proveedor, placa_url:a.placa_url, req:a.requiere_evidencia === true }));
+      (rh.data || []).filter(a => vig(a.fecha_hasta)).forEach(a => out.push({ t:a.tipo, db:'hub', tabla:'acciones_herramientas', id:a.id, titulo:a.nombre, sub:a.condicion, prov:a.proveedor, placa_url:a.placa_url, req:a.requiere_evidencia === true }));
+    }
+  } catch (e) {}
+  PM = out.sort((a, b) => String(a.prov || '').localeCompare(String(b.prov || ''), 'es') || String(a.titulo || '').localeCompare(String(b.titulo || ''), 'es'));
+  const n = document.getElementById('pe-n-manual');
+  if (n) n.textContent = PM.filter(a => a.req && !peTiene(a)).length;
+  if (_peFuente === 'manual') peRender();
+}
+function pmRender() {
+  const tabs = [
+    { k:'faltan', n:'Piden evidencia y no tienen placa', l: PM.filter(a => a.req && !peTiene(a)) },
+    { k:'con',    n:'Con placa',                         l: PM.filter(peTiene) },
+    { k:'todas',  n:'Todas las que piden evidencia',     l: PM.filter(a => a.req) },
+  ];
+  document.getElementById('pe-tabs').innerHTML = tabs.map(t =>
+    `<button class="pd-tab ${_peFiltro === t.k ? 'on' : ''}" onclick="peFiltrar('${t.k}')">${t.n} <span class="pv-n">${t.l.length}</span></button>`).join('');
+  const q = _peQ.trim().toLowerCase();
+  const lista = (tabs.find(t => t.k === _peFiltro) || tabs[0]).l
+    .filter(a => !q || [a.titulo, a.prov, a.sub].join(' ').toLowerCase().includes(q));
+  const cont = document.getElementById('pe-lista');
+  if (!lista.length) {
+    cont.innerHTML = `<div class="pv-vacio">${q ? 'Ninguna acción con ese nombre.'
+      : _peFiltro === 'faltan' ? 'Todas las acciones del manual que piden evidencia ya tienen su placa.'
+      : _peFiltro === 'con' ? 'Todavía ninguna acción del manual tiene placa.'
+      : 'No hay acciones vigentes del manual que pidan evidencia.'}</div>`;
+    return;
+  }
+  cont.innerHTML = lista.map(a => {
+    const k = hhEsc(a.tabla + '__' + a.id), url = String(a.placa_url || '').trim();
+    return `<article class="hh">
+      <div class="pe-fila">
+        ${a.img ? `<img class="pe-foto" src="${hhEsc(a.img)}" alt="" loading="lazy">` : '<div class="pe-foto"></div>'}
+        <div class="pe-info">
+          <div class="hh-nom">${hhEsc(a.titulo || 'Acción')}</div>
+          <div class="hh-desc">${hhEsc(PM_TIPO[a.t] || a.t)}${a.prov ? ' · ' + hhEsc(a.prov) : ''}${a.sub ? ' · ' + hhEsc(a.sub) : ''}</div>
+          ${a.req ? '<span class="pe-chip">Requiere evidencia</span>' : ''}
+        </div>
+        ${url ? `<a class="pe-placa" href="${hhEsc(url)}" target="_blank" rel="noopener" title="Ver la placa"><img src="${hhEsc(url)}" alt="Placa de ${hhEsc(a.titulo)}"></a>` : ''}
+      </div>
+      <div class="po-acts">
+        <input type="file" accept="image/*" id="pm-file-${k}" style="display:none" onchange="pmSubir('${k}', this)">
+        <button class="pd-b ok" onclick="document.getElementById('pm-file-${k}').click()">📤 ${url ? 'Cambiar placa' : 'Subir placa'}</button>
+        ${url ? `<button class="pd-b danger" onclick="pmQuitar('${k}')">Quitar placa</button>` : ''}
+        <span class="po-estado" id="pm-msg-${k}"></span>
+      </div>
+    </article>`;
+  }).join('');
+}
+const pmBuscar = k => PM.find(a => (a.tabla + '__' + a.id) === k);
+async function pmGuardar(a, url) {
+  const cli = a.db === 'hub' ? hhSb() : pdSb();
+  if (!cli) throw new Error('Volvé a entrar al Portal.');
+  const r = await cli.from(a.tabla).update({ placa_url: url }).eq('id', a.id).select('id');
+  if (r.error) throw r.error;
+  if (!r.data || !r.data.length) throw new Error('La acción no se actualizó (¿permisos?).');
+}
+async function pmSubir(k, input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  const a = pmBuscar(k);
+  if (!file || !a) return;
+  const msg = document.getElementById('pm-msg-' + k);
+  const decir = (tx, err) => { if (msg) { msg.textContent = tx; msg.className = 'po-estado' + (err ? ' err' : ''); } };
+  if (!/^image\//.test(file.type)) { decir('Tiene que ser una imagen (JPG o PNG): en la visita se le pone el logo del cliente encima.', true); return; }
+  if (file.size > 5 * 1024 * 1024 && !confirm('La placa pesa ' + (file.size / 1048576).toFixed(1) + ' MB.\n\nEn el celular va a tardar en bajar. ¿La subo igual?')) return;
+  decir('Subiendo…');
+  try {
+    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    const path = `placas-acciones/${a.tabla}_${a.id}_${Date.now()}.${ext}`;
+    const up = await pdSb().storage.from('Activaciones').upload(path, file, { upsert: true, contentType: file.type });
+    if (up.error) throw up.error;
+    const url = pdSb().storage.from('Activaciones').getPublicUrl(path).data.publicUrl;
+    await pmGuardar(a, url);
+    a.placa_url = url;
+    pmCargar();
+    peAviso('Listo: el vendedor ya puede bajar la placa de ' + (a.titulo || 'la acción') + ' en la visita.');
+  } catch (e) { decir('No se pudo subir: ' + (e.message || e), true); }
+}
+async function pmQuitar(k) {
+  const a = pmBuscar(k);
+  if (!a || !confirm('La placa de ' + (a.titulo || 'esta acción') + ' deja de verse en la visita.\n\n¿Seguir?')) return;
+  try { await pmGuardar(a, null); a.placa_url = null; pmCargar(); peAviso('Se quitó la placa de ' + (a.titulo || 'la acción') + '.'); }
+  catch (e) { const m = document.getElementById('pm-msg-' + k); if (m) { m.textContent = 'No se pudo quitar: ' + (e.message || e); m.className = 'po-estado err'; } }
+}
+
 function peRender() {
+  if (_peFuente === 'manual') { pmRender(); return; }
   const tabs = [
     { k:'faltan', n:'Piden evidencia y no tienen placa', l: PE.filter(a => a.requiere_evidencia && !peTiene(a)) },
     { k:'con',    n:'Con placa',                         l: PE.filter(peTiene) },
