@@ -508,7 +508,14 @@
   .vis-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .vis-ubic { font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#6a4fd0; background:#efeaff; border:1px solid #dcd2ff; padding:2px 9px; border-radius:20px; }
   .vis-est { font-size:10px; font-weight:700; padding:2px 8px; border-radius:20px; margin-left:auto; }
-  .vis-est.pendiente { background:#FDECEA; color:#a8461f; } .vis-est.presentada { background:#E6F0E9; color:#2f7d5f; }
+  .vis-est.pendiente { background:#FDECEA; color:#a8461f; } .vis-est.presentada { background:#FFF4DC; color:#8a6a1e; }
+  .vis-est.ejecutada { background:#E6F0E9; color:#2f7d5f; }
+  .vis-card.ejecutada { border-left-color:#2f7d5f; opacity:.75; }
+  /* Aviso en Introducción: oportunidades de visitas anteriores sin ejecutar (30/11/2026) */
+  .vis-intro { margin-top:10px; }
+  .vis-intro ul { margin:6px 0 0; padding-left:18px; }
+  .vis-intro li { margin:2px 0; }
+  .vis-intro .herr-btn { margin-top:8px; }
   .vis-nota { font-size:12.5px; color:var(--text,#1A1814); margin-top:6px; line-height:1.4; }
   .vis-foto { width:100%; max-height:150px; object-fit:cover; border-radius:8px; margin-top:8px; display:block; }
   .vis-acts { display:flex; gap:7px; flex-wrap:wrap; margin-top:9px; }
@@ -3032,6 +3039,7 @@ body { background:transparent !important; }
     cargarProgresos();
     cargarSeccionesEspeciales();
     cargarReservas();   // Beneficios exclusivos: estado de las reservas de este cliente (30/11/2026)
+    cargarVisPendientesIntro();   // Oportunidades de visibilidad sin ejecutar de visitas anteriores (30/11/2026)
     // Evidencias de las acciones de Luciana: botón en cada acción y, en la Introducción,
     // lo que se cerró en visitas anteriores y todavía no tiene fotos (14/10/2026).
     if (window.GBEvid) GBEvid.init({ cliente, token: _hubToken, sb, toast: showToast })
@@ -3220,7 +3228,7 @@ body { background:transparent !important; }
     return `
       ${planesHtml}
       <div class="checks-zone">
-        ${esIntro(sec) ? `<div id="oport-venta-slot"></div><div id="gbev-pendientes"></div><div id="minuta-anterior"></div><div id="oportunidades-intro"></div>` : ''}
+        ${esIntro(sec) ? `<div id="oport-venta-slot"></div><div id="vis-pendientes-intro"></div><div id="gbev-pendientes"></div><div id="minuta-anterior"></div><div id="oportunidades-intro"></div>` : ''}
         ${calcHtml}
         ${especialHtml}
         ${sec.especial !== 'acciones_mensuales' ? `<div id="acm-${sec.id}"></div>` : ''}
@@ -6328,8 +6336,10 @@ body { background:transparent !important; }
     const el = document.getElementById('vis-'+secId); if (!el) return;
     let ops = [];
     try { const { data } = await sb.from('oportunidades_visibilidad').select('*').eq('cliente_id', cliente.id).order('created_at', { ascending:false }); ops = data || []; } catch(e){}
-    const pend = ops.filter(o => (o.estado||'pendiente') !== 'presentada');
-    const banner = pend.length ? `<div class="vis-banner">📌 <div>Tenés <b>${pend.length}</b> oportunidad${pend.length!==1?'es':''} de visibilidad <b>pendiente${pend.length!==1?'s':''} de propuesta</b>. Presentásela al cliente en esta visita.</div></div>` : '';
+    // Pendiente -> Propuesta presentada -> Ejecutada (con foto). Hasta que se ejecuta, se avisa
+    // acá y al entrar a la visita siguiente, en la Introducción (30/11/2026, revisión del manual ON).
+    const pend = ops.filter(o => (o.estado||'pendiente') !== 'ejecutada');
+    const banner = pend.length ? `<div class="vis-banner">📌 <div>Tenés <b>${pend.length}</b> oportunidad${pend.length!==1?'es':''} de visibilidad <b>sin ejecutar</b>. Presentale la propuesta al cliente y, cuando esté hecha, marcala como ejecutada con la foto.</div></div>` : '';
     const chips = VIS_UBIC.map(u => `<button class="fb-chip ${_visUbic===u?'on':''}" onclick="visChip(this,'${u}')">${u}</button>`).join('');
     const form = `<div class="fb-label">¿Dónde hay oportunidad?</div>
       <div class="fb-chips">${chips}</div>
@@ -6345,18 +6355,46 @@ body { background:transparent !important; }
   }
   function visCard(o, secId){
     const est = (o.estado||'pendiente');
-    return `<div class="vis-card ${est==='presentada'?'presentada':''}">
+    const fecha = f => f ? new Date(f).toLocaleDateString('es-AR', { day:'2-digit', month:'2-digit' }) : '';
+    const txt = est==='ejecutada' ? 'Ejecutada' + (o.ejecutada_at ? ' el ' + fecha(o.ejecutada_at) : '')
+              : est==='presentada' ? 'Propuesta presentada · falta ejecutar' : 'Pendiente de propuesta';
+    return `<div class="vis-card ${est}">
       <div class="vis-top">
         ${o.ubicacion ? `<span class="vis-ubic">${esc(o.ubicacion)}</span>` : ''}
-        <span class="vis-est ${est}">${est==='presentada'?'Propuesta presentada':'Pendiente de propuesta'}</span>
+        <span class="vis-est ${est}">${txt}</span>
       </div>
       ${o.nota ? `<div class="vis-nota">${esc(o.nota)}</div>` : ''}
+      <div class="vis-nota" style="color:var(--text3);font-size:11px">Registrada el ${fecha(o.created_at)}</div>
       ${o.foto_url ? `<img class="vis-foto" src="${esc(o.foto_url)}" loading="lazy" alt="">` : ''}
-      <div class="vis-acts">
+      ${o.foto_ejecutada_url ? `<img class="vis-foto" src="${esc(o.foto_ejecutada_url)}" loading="lazy" alt="Foto de la oportunidad ejecutada">` : ''}
+      ${est==='ejecutada' ? '' : `<div class="vis-acts">
         ${o.foto_url ? '' : `<button class="herr-btn sec" onclick="visFoto('${o.id}','${secId}')">📷 Foto</button>`}
         ${est==='presentada' ? '' : `<button class="herr-btn sec" onclick="visPresentada('${o.id}','${secId}')">✓ Presenté propuesta</button>`}
-      </div>
+        <button class="herr-btn" onclick="visEjecutada('${o.id}','${secId}')">✓ Ejecutada (con foto)</button>
+      </div>`}
     </div>`;
+  }
+  // Ejecutada: pide la foto de cómo quedó y recién ahí la marca (30/11/2026).
+  function visEjecutada(id, secId){ _visPend = { id, secId, ejecutada:true }; _visInput().click(); }
+
+  // Aviso en la Introducción: oportunidades de visibilidad registradas en visitas anteriores que
+  // todavía no se ejecutaron. Lleva a la sección para presentarlas o marcarlas (30/11/2026).
+  async function cargarVisPendientesIntro(){
+    const el = document.getElementById('vis-pendientes-intro'); if (!el) return;
+    const sec = (typeof seccionesHoja === 'function' ? seccionesHoja(checklist) : []).find(s => (widgetDe(s) || {}).tipo === 'visibilidad');
+    if (!sec) { el.innerHTML = ''; return; }
+    let ops = [];
+    try {
+      const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+      const { data } = await sb.from('oportunidades_visibilidad').select('id,ubicacion,nota,estado,created_at')
+        .eq('cliente_id', cliente.id).neq('estado', 'ejecutada').lt('created_at', hoy.toISOString()).order('created_at');
+      ops = data || [];
+    } catch (e) { ops = []; }
+    if (!ops.length) { el.innerHTML = ''; return; }
+    const fecha = f => new Date(f).toLocaleDateString('es-AR', { day:'2-digit', month:'2-digit' });
+    el.innerHTML = `<div class="vis-banner vis-intro">📌 <div><b>${ops.length === 1 ? 'Hay 1 oportunidad de visibilidad sin ejecutar' : 'Hay ' + ops.length + ' oportunidades de visibilidad sin ejecutar'}</b> de visitas anteriores:
+      <ul>${ops.map(o => `<li>${o.ubicacion ? '<b>' + esc(o.ubicacion) + '</b>' : 'Oportunidad'}${o.nota ? ': ' + esc(o.nota) : ''} · ${fecha(o.created_at)}${(o.estado||'pendiente') === 'presentada' ? ' · propuesta presentada' : ''}</li>`).join('')}</ul>
+      <button type="button" class="herr-btn sec" onclick="scrollToSec('${sec.id}')">Ver oportunidades de visibilidad</button></div></div>`;
   }
   async function visRegistrar(secId){
     const nota = (document.getElementById('vis-nota-'+secId)?.value || '').trim();
@@ -6379,16 +6417,19 @@ body { background:transparent !important; }
   }
   async function visSubirFoto(e){
     const file = e.target.files[0]; e.target.value=''; if (!file) return;
-    const { id, secId } = _visPend;
+    const { id, secId, ejecutada } = _visPend;
     showToast('Subiendo foto…');
     try {
-      const path = `visibilidad/${cliente.id}/${Date.now()}.jpg`;
+      const path = `visibilidad/${cliente.id}/${ejecutada ? 'ejecutada-' : ''}${Date.now()}.jpg`;
       const { error } = await sb.storage.from('Activaciones').upload(path, file, { upsert:true, contentType:file.type || 'image/jpeg' });
       if (error) throw error;
       const { data: url } = sb.storage.from('Activaciones').getPublicUrl(path);
-      await sb.from('oportunidades_visibilidad').update({ foto_url: url.publicUrl }).eq('id', id);
-      showToast('✓ Foto agregada', 'success');
+      const cambios = ejecutada ? { estado:'ejecutada', foto_ejecutada_url: url.publicUrl, ejecutada_at: new Date().toISOString() } : { foto_url: url.publicUrl };
+      const { error: e2 } = await sb.from('oportunidades_visibilidad').update(cambios).eq('id', id);
+      if (e2) throw e2;
+      showToast(ejecutada ? '✓ Oportunidad ejecutada' : '✓ Foto agregada', 'success');
       cargarVisibilidad(secId);
+      if (ejecutada) cargarVisPendientesIntro();
     } catch(err){ showToast('No se pudo subir: '+(err.message||err), 'error'); }
   }
 
