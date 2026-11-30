@@ -6269,8 +6269,31 @@ body { background:transparent !important; }
     } catch(e){ showToast('No se pudo crear la tarea: '+(e.message||e), 'error'); btn.disabled = false; btn.textContent = '📌 Crear tarea en la agenda'; }
   }
 
-  // ═══ EVIDENCIAS EN EL PDV — foto de que el cliente usa los materiales entregados ═══
-  let _evPending = { secId:null, material:null };
+  // ═══ EVIDENCIAS EN EL PDV = EJECUCIONES (30/11/2026, revisión del manual ON) ═══
+  // Cada evidencia que se carga acá crea una ejecución (función ejecuciones, acción "cargar"):
+  // el mismo catálogo del canal del vendedor, las mismas preguntas y fotos que en la pantalla
+  // Ejecuciones del Portal, donde también aparece. La valida Juan Pablo (Trade) y, si la
+  // aprueba, suma los puntos. Siguen a la vista los materiales entregados al cliente (su
+  // botón "📷 Evidencia" abre este mismo formulario) y las evidencias sueltas de antes.
+  const _ejv = { data: null, error: null, fotos: {}, tipo: {} };
+  const _EJV_EST = { pendiente: ['⏳ Para validar', '#8a6a1e'], aprobada: ['✓ Aprobada', '#2f7d5f'], rehacer: ['↺ Rehacer', '#a8461f'], rechazada: ['✗ No aprobada', '#a8461f'] };
+  async function _ejvDatos(forzar){
+    if (_ejv.data && !forzar) return _ejv.data;
+    const tok = await _hubToken();
+    if (!tok) { _ejv.error = 'sesion'; return null; }
+    try {
+      const r = await fetch('/.netlify/functions/ejecuciones?vista=vendedor', { headers: { Authorization: 'Bearer ' + tok } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || ('error ' + r.status));
+      _ejv.data = j; _ejv.error = null;
+    } catch (e) { _ejv.error = e.message || String(e); _ejv.data = null; }
+    return _ejv.data;
+  }
+  // En OFF se vende por botella: el texto de las preguntas se adapta (igual que en Ejecuciones).
+  function _ejvTexto(t, canalTipo){
+    return String(canalTipo || '').toLowerCase() === 'off'
+      ? String(t).replace(/copas\s*\/\s*tragos/gi, 'botellas').replace(/copas/gi, 'botellas').replace(/tragos/gi, 'botellas') : String(t);
+  }
   async function cargarEvidencias(secId){
     const el = document.getElementById('ev-'+secId); if (!el) return;
     let entregas = [];
@@ -6285,48 +6308,144 @@ body { background:transparent !important; }
     } catch(e){ entregas = []; }
     let evis = [];
     try { const { data } = await sb.from('evidencias_materiales').select('*').eq('cliente_id', cliente.id).order('created_at', { ascending:false }); evis = data || []; } catch(e){}
+    const d = await _ejvDatos();
 
     const entregasHtml = entregas.length ? `<div class="fb-label">Materiales entregados a este cliente</div>` + entregas.map(e => `
       <div class="ev-deliv">
         <div class="ev-deliv-info"><div class="prod-nom">${esc(e.nombre)}</div><div class="prod-sub">${e.quantity ? e.quantity+' u. · ' : ''}${new Date(e.created_at).toLocaleDateString('es-AR')}</div></div>
-        <button class="herr-btn sec" onclick="evFoto('${secId}','${_e2(e.nombre)}')">📷 Evidencia</button>
-      </div>`).join('') : `<div class="herr-note">Cuando entregues materiales (desde las acciones con "Entregué"), aparecen acá para registrar la evidencia. También podés cargar una foto suelta abajo.</div>`;
+        <button class="herr-btn sec" data-m="${esc(e.nombre)}" onclick="evFoto('${secId}', this.dataset.m)">📷 Evidencia</button>
+      </div>`).join('') : '';
 
-    const addHtml = `<div class="fb-label" style="margin-top:14px">Registrar evidencia</div>
-      <div class="ev-add">
-        <input class="fb-in" id="ev-mat-${secId}" placeholder="Material (ej: Exhibidor de barra)" style="margin-top:0">
-        <button class="herr-btn" style="margin-top:8px" onclick="evFotoLibre('${secId}')">📷 Sacar / subir foto de evidencia</button>
+    let formHtml;
+    if (!d) {
+      formHtml = `<div class="herr-note">${_ejv.error === 'sesion'
+        ? 'Para cargar evidencias entrá al manual desde el Portal con tu usuario: cada evidencia queda como una ejecución.'
+        : 'No se pudo cargar el catálogo de ejecuciones (' + esc(_ejv.error || '') + '). Revisá la conexión y volvé a abrir la sección.'}</div>`;
+    } else if (!(d.tipos || []).length) {
+      formHtml = `<div class="herr-note">Todavía no hay ejecuciones cargadas en el catálogo para tu canal. Las carga Trade en Ejecuciones.</div>`;
+    } else {
+      const porProv = {};
+      (d.tipos || []).forEach(t => { (porProv[t.proveedor || 'Otras'] = porProv[t.proveedor || 'Otras'] || []).push(t); });
+      const opciones = Object.keys(porProv).sort().map(p => `<optgroup label="${esc(p)}">` + porProv[p].map(t =>
+        `<option value="${esc(t.id)}">${esc(t.nombre)}${t.puntos ? ' · ' + t.puntos + ' pts' : ''}</option>`).join('') + `</optgroup>`).join('');
+      formHtml = `<div class="ev-add" id="ejv-form-${secId}">
+        <div class="herr-note" style="margin-top:0">Cada evidencia queda como una <b>ejecución</b> (la ves en Ejecuciones del Portal): la valida Juan Pablo y, si la aprueba, suma los puntos.</div>
+        <div class="fb-label">¿Qué se ejecutó?</div>
+        <select class="fb-in" id="ejv-tipo-${secId}" onchange="ejvTipo('${secId}')"><option value="">Elegí la ejecución…</option>${opciones}</select>
+        <div id="ejv-det-${secId}"></div>
+        <div class="fb-label">Fotos <span style="text-transform:none;font-weight:600">(hasta 3)</span></div>
+        <div class="ev-grid" id="ejv-fotos-${secId}"></div>
+        <button type="button" class="herr-btn sec" style="margin-top:8px" id="ejv-sumar-${secId}" onclick="ejvSumarFoto('${secId}')">📷 Sumar foto</button>
+        <div id="ejv-preg-${secId}"></div>
+        <div class="fb-label">Comentario</div>
+        <textarea class="fb-in" id="ejv-com-${secId}" rows="2" maxlength="500" placeholder="Qué se hizo, cómo quedó…" style="resize:vertical"></textarea>
+        <button type="button" class="herr-btn" id="ejv-ok-${secId}" onclick="ejvEnviar('${secId}')">Enviar evidencia</button>
+        <div class="herr-note" id="ejv-msg-${secId}" style="display:none"></div>
       </div>`;
+    }
 
-    const evisHtml = evis.length ? `<div class="fb-label" style="margin-top:14px">Evidencias registradas</div><div class="ev-grid">` + evis.map(v => `
+    // Las ejecuciones de este cliente que ya cargaste (las devuelve la función con las fotos firmadas).
+    const mias = (d && d.mias ? d.mias : []).filter(x => String(x.cliente_nombre || '').trim().toLowerCase() === String(cliente.nombre || '').trim().toLowerCase());
+    const miasHtml = mias.length ? `<div class="fb-label" style="margin-top:14px">Evidencias cargadas como ejecución</div><div class="ev-grid">` + mias.map(x => {
+      const e = _EJV_EST[x.estado] || [x.estado, 'var(--text3)'];
+      const f = (x.fotos_url || [])[0];
+      return `<div class="ev-thumb">${f ? `<img src="${esc(f)}" loading="lazy" alt="">` : ''}<span>${esc(x.tipo_nombre || 'Ejecución')}<br><b style="color:${e[1]}">${e[0]}</b> · ${new Date(x.created_at).toLocaleDateString('es-AR')}</span></div>`;
+    }).join('') + `</div>` : '';
+
+    const evisHtml = evis.length ? `<div class="fb-label" style="margin-top:14px">Evidencias anteriores</div><div class="ev-grid">` + evis.map(v => `
       <a class="ev-thumb" href="${esc(v.foto_url)}" target="_blank" rel="noopener"><img src="${esc(v.foto_url)}" loading="lazy" alt=""><span>${esc(v.material||'Material')}</span></a>`).join('') + `</div>` : '';
 
-    el.innerHTML = entregasHtml + addHtml + evisHtml;
+    el.innerHTML = entregasHtml + `<div class="fb-label" style="margin-top:${entregas.length ? 14 : 0}px">Cargar evidencia</div>` + formHtml + miasHtml + evisHtml;
+    _ejv.fotos[secId] = [];
   }
-  function _evInput(){
-    let inp = document.getElementById('ev-file-input');
-    if (!inp){ inp = document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.setAttribute('capture','environment'); inp.id='ev-file-input'; inp.style.display='none'; inp.onchange=evSubir; document.body.appendChild(inp); }
-    return inp;
+  function ejvTipo(secId){
+    const id = (document.getElementById('ejv-tipo-'+secId) || {}).value;
+    const t = ((_ejv.data && _ejv.data.tipos) || []).find(x => x.id === id) || null;
+    _ejv.tipo[secId] = t;
+    const det = document.getElementById('ejv-det-'+secId);
+    if (det) det.innerHTML = t ? `<div class="herr-note">${t.descripcion ? esc(t.descripcion) : ''}${t.manual_objetivo ? (t.descripcion ? '<br>' : '') + '<b>Objetivo:</b> ' + esc(t.manual_objetivo) : ''}${t.puntos ? (t.descripcion || t.manual_objetivo ? '<br>' : '') + '<b>' + t.puntos + ' pts</b> si se aprueba' : ''}</div>` : '';
+    const preg = (_ejv.data && _ejv.data.preguntas) || [];
+    const box = document.getElementById('ejv-preg-'+secId);
+    if (box) box.innerHTML = (t && preg.length) ? `<div class="fb-label">Datos de la ejecución <span style="text-transform:none;font-weight:600">(preguntale al cliente)</span></div>` + preg.map(p =>
+      `<label style="display:block;font-size:12px;color:var(--text2);margin-top:7px" for="ejv-q-${secId}-${p.k}">${esc(_ejvTexto(p.t, t.canal))}</label>
+       <input class="fb-in" id="ejv-q-${secId}-${p.k}" ${p.tipo === 'num' ? 'type="number" inputmode="decimal" min="0"' : 'maxlength="' + (p.max || 200) + '"'}>`).join('') : '';
   }
-  function evFoto(secId, material){ _evPending = { secId, material }; _evInput().click(); }
-  function evFotoLibre(secId){
-    const m = (document.getElementById('ev-mat-'+secId)?.value || '').trim();
-    if (!m){ showToast('Poné el nombre del material.', 'error'); return; }
-    _evPending = { secId, material:m }; _evInput().click();
+  // Botón "📷 Evidencia" de un material entregado: abre el formulario con el material en el comentario.
+  function evFoto(secId, material){
+    const com = document.getElementById('ejv-com-'+secId);
+    if (!com) { showToast('Entrá al manual desde el Portal para cargar evidencias.', 'error'); return; }
+    if (material && !com.value.includes(material)) com.value = ('Material entregado: ' + material + '. ' + com.value).trim();
+    const sel = document.getElementById('ejv-tipo-'+secId);
+    const form = document.getElementById('ejv-form-'+secId);
+    if (form) form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (sel) setTimeout(() => sel.focus(), 300);
   }
-  async function evSubir(e){
-    const file = e.target.files[0]; e.target.value=''; if (!file) return;
-    const { secId, material } = _evPending;
-    showToast('Subiendo foto…');
+  function ejvSumarFoto(secId){
+    let inp = document.getElementById('ejv-file-input');
+    if (!inp){
+      inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.setAttribute('capture', 'environment');
+      inp.id = 'ejv-file-input'; inp.style.display = 'none'; document.body.appendChild(inp);
+    }
+    inp.onchange = async () => {
+      const files = [...(inp.files || [])]; inp.value = '';
+      const lista = _ejv.fotos[secId] = _ejv.fotos[secId] || [];
+      for (const f of files) { if (lista.length >= 3) break; try { lista.push(await _ejvComprimir(f)); } catch (e) { showToast(e.message || 'No se pudo leer esa foto.', 'error'); } }
+      ejvPintarFotos(secId);
+    };
+    inp.click();
+  }
+  // Igual que en Ejecuciones: lado mayor 1400 px, JPEG de hasta ~1,2 MB.
+  function _ejvComprimir(file){
+    return new Promise((ok, ko) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const s = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.round(img.naturalWidth * s), h = Math.round(img.naturalHeight * s);
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url); let q = .82, d = cv.toDataURL('image/jpeg', q);
+        while (d.length > 1200000 && q > .4) { q -= .1; d = cv.toDataURL('image/jpeg', q); }
+        ok(d);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('No se pudo leer esa foto.')); };
+      img.src = url;
+    });
+  }
+  function ejvPintarFotos(secId){
+    const box = document.getElementById('ejv-fotos-'+secId); if (!box) return;
+    const lista = _ejv.fotos[secId] || [];
+    box.innerHTML = lista.map((d, i) => `<div class="ev-thumb"><img src="${d}" alt=""><span><button type="button" class="herr-btn sec" onclick="ejvQuitarFoto('${secId}',${i})">Quitar</button></span></div>`).join('');
+    const b = document.getElementById('ejv-sumar-'+secId); if (b) b.style.display = lista.length >= 3 ? 'none' : '';
+  }
+  function ejvQuitarFoto(secId, i){ (_ejv.fotos[secId] || []).splice(i, 1); ejvPintarFotos(secId); }
+  async function ejvEnviar(secId){
+    const t = _ejv.tipo[secId];
+    const msg = document.getElementById('ejv-msg-'+secId), btn = document.getElementById('ejv-ok-'+secId);
+    const decir = (txt) => { if (msg) { msg.style.display = txt ? '' : 'none'; msg.textContent = txt || ''; } };
+    if (!t) { decir('Elegí qué se ejecutó.'); return; }
+    const fotos = _ejv.fotos[secId] || [];
+    if (!fotos.length) { decir('Sumá al menos una foto.'); return; }
+    let resultado = null;
+    ((_ejv.data && _ejv.data.preguntas) || []).forEach(p => {
+      const v = (document.getElementById('ejv-q-'+secId+'-'+p.k) || {}).value;
+      if (v != null && String(v).trim() !== '') { resultado = resultado || {}; resultado[p.k] = v; }
+    });
+    const comentario = ((document.getElementById('ejv-com-'+secId) || {}).value || '').trim() || null;
+    btn.disabled = true; const t0 = btn.textContent; btn.textContent = 'Enviando…'; decir('');
     try {
-      const path = `evidencias/${cliente.id}/${Date.now()}.jpg`;
-      const { error } = await sb.storage.from('Activaciones').upload(path, file, { upsert:true, contentType:file.type || 'image/jpeg' });
-      if (error) throw error;
-      const { data: url } = sb.storage.from('Activaciones').getPublicUrl(path);
-      await sb.from('evidencias_materiales').insert({ cliente_id: cliente.id, vendedor_id: (vendedor && vendedor.id) || null, material, foto_url: url.publicUrl });
-      showToast('✓ Evidencia guardada', 'success');
+      const tok = await _hubToken();
+      if (!tok) throw new Error('Tu sesión venció. Entrá de nuevo al manual desde el Portal.');
+      const r = await fetch('/.netlify/functions/ejecuciones', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'cargar', tipo_id: t.id, fotos, cliente_codigo: cliente.codigo_cliente || null, cliente_nombre: cliente.nombre || null, comentario, resultado }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'No se pudo guardar.');
+      showToast('✓ Evidencia enviada: quedó en tus Ejecuciones para validar', 'success');
+      if (typeof onCambio === 'function') { try { onCambio(); } catch (e) {} }
+      await _ejvDatos(true);
       cargarEvidencias(secId);
-    } catch(err){ showToast('No se pudo guardar: '+(err.message||err), 'error'); }
+    } catch (e) {
+      decir(e.message || String(e));
+      btn.disabled = false; btn.textContent = t0;
+    }
   }
 
   // ═══ OPORTUNIDADES DE VISIBILIDAD — registro rápido + recordatorio en la próxima visita ═══
