@@ -414,6 +414,12 @@
   .vc-cond { font-size: 12.5px; color: var(--text); margin-top: 7px; }
   .vc-desc { font-size: 11.5px; color: var(--text3); margin-top: 5px; }
   .vc-usar { margin-top: 9px; width: 100%; background: var(--dorado-lt,rgba(203,184,106,.15)); border: 1px solid rgba(203,184,106,.4); color: #7a6830; border-radius: 9px; font-family: inherit; font-size: 12px; font-weight: 700; padding: 8px; cursor: pointer; }
+  /* Vino por copa al pedido (30/11/2026, revisión del manual ON): cantidad, observación y [+] */
+  .vc-pedir { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
+  .vc-pedir .oferta-qty { margin-top: 0; padding-right: 0; }
+  .vc-pedir .oferta-obs { flex: 1 1 140px; min-width: 0; width: auto; margin-top: 0; }
+  .vc-pedir .oferta-add { position: static; flex-shrink: 0; }
+  .vc-card.added-card { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
   /* ── Herramientas IA (Stock & Rotación) ── */
   .sec-herr { flex-shrink:0; display:inline-flex; align-items:center; gap:4px; background:linear-gradient(135deg,#1F447F,#6a4fd0); color:#fff; border:none; border-radius:20px; font-family:inherit; font-size:11px; font-weight:800; letter-spacing:.02em; padding:5px 11px; cursor:pointer; -webkit-tap-highlight-color:transparent; box-shadow:0 2px 6px rgba(106,79,208,.3); }
   .sec-herr:active { transform:scale(.95); }
@@ -1875,7 +1881,7 @@ body { background:transparent !important; }
 <script src="_acciones-render.js?v=9"></script>
 <script src="_evidencia-accion.js?v=4"></script>
 <script src="_celebracion.js"></script>
-<script src="_disco-tools.js"></script>
+<script src="_disco-tools.js?v=2"></script>
 <script>
   const vendedor = JSON.parse(sessionStorage.getItem('vendedor') || 'null');
   const cliente  = JSON.parse(sessionStorage.getItem('cliente')  || 'null');
@@ -5725,13 +5731,34 @@ body { background:transparent !important; }
       vinos = vinos.filter(v => segVa(v, uuidSec) && (segMarcado(v) || !Array.isArray(v.rubros) || !v.rubros.length || v.rubros.includes(rubro)));
     } catch (e) { vinos = []; }
 
-    const lista = vinos.length ? `<div class="vc-list">` + vinos.map(v => `
-      <div class="vc-card">
+    // Cada vino se suma al pedido como las ofertas (30/11/2026, revisión del manual ON):
+    // cajas o botellas, cantidad y observación; queda en el carrito con la sección.
+    const label = _labelOfertas(secId);
+    const lista = vinos.length ? `<div class="vc-list">` + vinos.map(v => {
+      const it0 = cartFind(label, v.nombre);
+      const uSel = (it0 && it0.unidad) || 'cajas', qSel = (it0 && it0.cantidad) || 1;
+      return `
+      <div class="vc-card${it0 ? ' added-card' : ''}">
         <div class="vc-head"><div class="vc-nom">${esc(v.nombre)}</div>${v.proveedor ? `<span class="vc-prov">${esc(v.proveedor)}</span>` : ''}</div>
         ${v.condicion ? `<div class="vc-cond">🎁 ${esc(v.condicion)}</div>` : ''}
         ${v.descripcion ? `<div class="vc-desc">${esc(v.descripcion)}</div>` : ''}
         ${v.precio_botella ? `<button class="vc-usar" onclick="vcUsar(${Number(v.precio_botella)})">Botella $${Number(v.precio_botella).toLocaleString('es-AR')} · usar en la calculadora ↓</button>` : ''}
-      </div>`).join('') + `</div>`
+        <div class="vc-pedir">
+          <div class="oferta-qty">
+            <div class="oferta-qty-units">
+              <button type="button" class="oferta-qty-u ${uSel !== 'botellas' ? 'on' : ''}" data-u="cajas" onclick="ofertaSetU(this)">Cajas</button>
+              <button type="button" class="oferta-qty-u ${uSel === 'botellas' ? 'on' : ''}" data-u="botellas" onclick="ofertaSetU(this)">Botellas</button>
+            </div>
+            <input class="oferta-qty-input" type="number" min="1" inputmode="numeric" value="${qSel}" aria-label="Cantidad"
+                   oninput="ofertaSyncCart(this.closest('.vc-card'))">
+          </div>
+          <input class="oferta-obs" type="text" maxlength="120" placeholder="Observación" aria-label="Observación"
+                 value="${esc((it0 && it0.obs) || '')}" oninput="ofertaSyncCart(this.closest('.vc-card'))">
+          <button type="button" class="oferta-add ${it0 ? 'added' : ''}" data-seccion="${esc(label)}" data-nombre="${esc(v.nombre)}"
+            aria-label="Agregar al pedido" onclick="toggleOfertaCarrito(this)">${it0 ? '✓' : '+'}</button>
+        </div>
+      </div>`;
+    }).join('') + `</div>`
       : (((buscarSec(secId) || {}).planes || []).length
         ? `<div class="vc-empty">No hay vinos sueltos cargados para copa: las condiciones vigentes son las de los planes de arriba.</div>`
         : `<div class="vc-empty">Todavía no hay vinos por copa cargados. Las condiciones las carga administración.</div>`);
@@ -6411,7 +6438,7 @@ body { background:transparent !important; }
                oninput="cocBuscar('${id}', this.value)" onblur="setTimeout(()=>cocCerrarDrop('${id}'),160)">
         <div class="coc-drop" id="coc-drop-${id}"></div>
       </div>
-      <div class="coc-hint">Elegí una botella del sistema. La IA propone cócteles y calculás el costo por trago con el precio de la botella y el descuento del cliente.</div>
+      <div class="coc-hint">Elegí una botella de spirits del sistema (el volumen se completa solo). La IA propone cócteles y calculás el costo por trago con el precio de la botella y el descuento del cliente.</div>
       <div class="coc-sel" id="coc-sel-${id}"></div>
     </div>`;
   }
@@ -6429,27 +6456,60 @@ body { background:transparent !important; }
     return '';
   }
 
+  // Buscador (30/11/2026, revisión del manual ON). Antes buscaba las letras en cualquier parte
+  // ("gin" traía "Estuche Gin…", "Virgin"…), ordenaba por abecedario y mezclaba materiales; y
+  // una búsqueda vieja que tardaba podía pisar a la nueva. Ahora: solo botellas de spirits
+  // (familia 02 con volumen en la descripción, sin estuches, kits, vasos ni combos), cada
+  // palabra escrita tiene que ser el comienzo de una palabra del producto, primero lo que
+  // empieza igual y tiene stock, y solo vale la respuesta de la última búsqueda.
+  const _cocNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const _COC_NO_BOTELLA = /\b(estuche|kit|jarras?|vasos?|copas?|copones?|bolsas?|pack|combo|vap|barmats?|frapera|cubeta|balde|lata|tonic|schweppes|cepita)\b|\+|\bp\//i;   // tonic = latas de gin tonic; "p/ Gordons" = promo de otra bebida
+  // Volumen de la botella en ml, sacado de la descripción del sistema ("x 700ml", "x 1lt.", "x 750 cc").
+  function cocVolumen(desc) {
+    const m = /(\d+(?:[.,]\d+)?)\s*(ml|cc|cl|lts?|litros?|l)\b\.?/i.exec(String(desc || ''));
+    if (!m) return null;
+    let n = Number(m[1].replace(',', '.'));
+    const u = m[2].toLowerCase();
+    if (/^l/.test(u)) n = n * 1000; else if (u === 'cl') n = n * 10;
+    if (n > 0 && n < 20) n = n * 1000;   // "x 1.5ml" en el sistema = 1,5 litros
+    return n > 0 ? Math.round(n) : null;
+  }
+  let _cocBusq = 0;
   function cocBuscar(secId, q){
     q = String(q||'').trim();
     const drop = document.getElementById('coc-drop-'+secId);
     if(!drop) return;
-    if(q.length < 3){ drop.classList.remove('open'); drop.innerHTML=''; return; }
+    const palabras = _cocNorm(q).split(/[^a-z0-9ñ´'&]+/).filter(Boolean);
     clearTimeout(_cocBuscarT);
+    const nro = ++_cocBusq;
+    if(q.length < 3 || !palabras.length){ drop.classList.remove('open'); drop.innerHTML=''; return; }
     _cocBuscarT = setTimeout(async () => {
       drop.classList.add('open');
       drop.innerHTML = `<div class="coc-drop-empty">Buscando…</div>`;
       try{
-        const { data } = await sb.from('productos_grandbar')
-          .select('codigo,descripcion,stock')
-          .ilike('descripcion', '%'+q+'%').order('descripcion').limit(10);
-        const items = data || [];
+        let qy = sb.from('productos_grandbar').select('codigo,descripcion,stock').like('codigo', '02%');
+        palabras.forEach(p => { qy = qy.ilike('descripcion_normalizada', '%' + p.replace(/[%_]/g, '') + '%'); });
+        const { data, error } = await qy.limit(300);
+        if (nro !== _cocBusq) return;          // ya se escribió otra cosa: esta respuesta no va
+        if (error) throw error;
+        const inicio = (txt, p) => txt.split(/[^a-z0-9ñ´'&]+/).some(w => w.startsWith(p));
+        const items = (data || [])
+          .filter(p => !_COC_NO_BOTELLA.test(p.descripcion) && cocVolumen(p.descripcion))
+          .filter(p => { const t = _cocNorm(p.descripcion); return palabras.every(w => inicio(t, w)); })
+          .map(p => {
+            const t = _cocNorm(p.descripcion);
+            const puntos = (t.startsWith(palabras[0]) ? 4 : 0) + ((p.stock || 0) > 0 ? 2 : 0) + (/\bpromo\b/.test(t) ? 0 : 1);
+            return { ...p, _p: puntos };
+          })
+          .sort((a, b) => b._p - a._p || String(a.descripcion).localeCompare(String(b.descripcion), 'es'))
+          .slice(0, 12);
         _cocResults[secId] = items;
-        if(!items.length){ drop.innerHTML = `<div class="coc-drop-empty">Sin coincidencias para "${esc(q)}".</div>`; return; }
+        if(!items.length){ drop.innerHTML = `<div class="coc-drop-empty">No hay botellas de spirits que coincidan con "${esc(q)}".</div>`; return; }
         drop.innerHTML = items.map((p,idx) => `
-          <div class="coc-drop-item" onclick="cocElegir('${secId}',${idx})">
+          <div class="coc-drop-item" onmousedown="event.preventDefault()" onclick="cocElegir('${secId}',${idx})">
             <span>${esc(p.descripcion)}</span>${p.stock!=null?`<span class="stk">stock ${p.stock}</span>`:''}
           </div>`).join('');
-      }catch(e){ drop.innerHTML = `<div class="coc-drop-empty">No se pudo buscar.</div>`; }
+      }catch(e){ if (nro === _cocBusq) drop.innerHTML = `<div class="coc-drop-empty">No se pudo buscar.</div>`; }
     }, 260);
   }
 
@@ -6458,8 +6518,10 @@ body { background:transparent !important; }
     cocCerrarDrop(secId);
     const inp = document.getElementById('coc-input-'+secId); if(inp) inp.value='';
     const uid = 'coc'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    // El volumen sale de la descripción del producto (30/11/2026); si no lo dice, 750 y se corrige a mano.
+    const vol = cocVolumen(p.descripcion);
     _cocState[uid] = { secId, nombre:p.descripcion, codigo:p.codigo, categoria:cocCategoria(p.descripcion),
-                       precio: (p.precio!=null?Number(p.precio):null), desc:0, volumen:750, cocteles:null };
+                       precio: (p.precio!=null?Number(p.precio):null), desc:0, volumen: vol || 750, volSistema: !!vol, cocteles:null };
     const cont = document.getElementById('coc-sel-'+secId);
     const div = document.createElement('div'); div.className='coc-prod'; div.id='coc-prod-'+uid;
     div.innerHTML = cocProdHtml(uid);
@@ -6480,7 +6542,7 @@ body { background:transparent !important; }
         <div class="coc-fld"><label>Desc. del cliente <span class="u">%</span></label>
           <input type="number" min="0" max="100" inputmode="numeric" value="${s.desc||0}"
                  oninput="cocSet('${uid}','desc',this.value)"></div>
-        <div class="coc-fld"><label>Volumen botella <span class="u">ml</span></label>
+        <div class="coc-fld"><label>Volumen botella <span class="u">ml${s.volSistema ? ' · del producto' : ''}</span></label>
           <input type="number" min="1" inputmode="numeric" value="${s.volumen||750}"
                  oninput="cocSet('${uid}','volumen',this.value)"></div>
       </div>
@@ -6614,7 +6676,7 @@ body { background:transparent !important; }
   }
   // Cambiar botellas/cajas en la tarjeta (y sincronizar si ya está en el carrito)
   function ofertaSetU(btn) {
-    const card = btn.closest('.oferta-card');
+    const card = btn.closest('.oferta-card, .vc-card');
     if (card) card.querySelectorAll('.oferta-qty-u').forEach(b => b.classList.toggle('on', b === btn));
     ofertaSyncCart(card);
   }
@@ -6633,7 +6695,7 @@ body { background:transparent !important; }
   // [+]/✓ de una oferta → carrito de acuerdos existente
   function toggleOfertaCarrito(btn) {
     const seccion = btn.dataset.seccion, nombre = btn.dataset.nombre;
-    const card = btn.closest('.oferta-card');
+    const card = btn.closest('.oferta-card, .vc-card');
     const existe = cartFind(seccion, nombre);
     if (existe) {
       cartRemove(existe.id);
@@ -6655,7 +6717,7 @@ body { background:transparent !important; }
       const added = !!cartFind(btn.dataset.seccion, btn.dataset.nombre);
       btn.classList.toggle('added', added);
       btn.textContent = added ? '✓' : '+';
-      const card = btn.closest('.oferta-card');
+      const card = btn.closest('.oferta-card, .vc-card');
       if (card) card.classList.toggle('added-card', added);
     });
   }
