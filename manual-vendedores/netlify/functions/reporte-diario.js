@@ -9,7 +9,7 @@
 //   · Unidades por rubro y clientes con compra = RPC reporte_diario_mes (base del Manual,
 //     ventas_cliente, que baja de CUBO cada 20 minutos): 01 vinos, 02 espirituosas,
 //     07 sin alcohol, 05 cervezas, 04 cafés. Con compra = todo cliente que aparece en sus
-//     ventas del mes.
+//     ventas del mes con algún renglón con unidades (una nota de crédito sola no cuenta, 30/11/2026).
 //   · Pesos = lo mismo que "Ventas acumuladas" del Inicio (ventas_vendedor_mes).
 //   · Objetivos: vinos y spirits de Presupuesto Ventas; clientes de "Objetivo CCC.xlsx".
 //   · Clientes activos = cuentas_cubo vigentes (base de Cobranzas) por vendedor.

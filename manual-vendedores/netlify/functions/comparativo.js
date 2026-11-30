@@ -11,7 +11,7 @@
 //
 //  Datos: RPC comparativo_datos (base del Manual, ventas_cliente que baja de CUBO cada 20 min).
 //   · Monto con IVA, igual que "Ventas acumuladas" (decisión del usuario).
-//   · Botellas = unidades. CCC = clientes distintos con algún renglón.
+//   · Botellas = unidades. CCC = clientes distintos con algún renglón con unidades (una nota de crédito sola no cuenta, 30/11/2026).
 //   · Tipo de producto (Familia 1): solo 01 vinos, 02 espirituosas, 04 cafés, 05 cervezas,
 //     07 sin alcohol; el resto queda afuera (pedido del usuario).
 //  Filtros que salen de Drive SHARE (Administración):

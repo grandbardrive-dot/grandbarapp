@@ -102,7 +102,10 @@ exports.handler = async (event) => {
     let vinos = 0, spirits = 0;
     filas.forEach(v => {
       const u = Number(v.unidades) || 0;
-      conCompra.add(String(v.cliente_codigo));   // todo cliente de sus ventas del mes (18/11/2026)
+      // Todo cliente facturado con su código en el mes (18/11/2026), pero solo si tiene algún renglón con
+      // unidades: una nota de crédito sola (devolución) no es una compra (30/11/2026; igual en el Reporte
+      // diario, Ventas de Dirección, Comparativo y Diagnóstico).
+      if (u > 0) conCompra.add(String(v.cliente_codigo));
       const rubro = String(v.sku || '').slice(0, 2);
       if (rubro === '01') vinos += u; else if (rubro === '02') spirits += u;
     });
