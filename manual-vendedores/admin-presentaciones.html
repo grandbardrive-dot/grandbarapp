@@ -72,7 +72,7 @@
     <div class="content">
       <div class="head">
         <h1>Presentaciones de ejecuciones</h1>
-        <p>Generá el deck del mes de Campari juntando todo lo que cargaron los vendedores y el KAF: una página por ejecución, con foto y resultados. Las presentaciones generadas quedan guardadas acá.</p>
+        <p>Generá el deck del mes de la marca que elijas juntando todo lo que cargaron los vendedores y el KAF: una página por ejecución, con foto y resultados. Las presentaciones generadas quedan guardadas acá.</p>
       </div>
       <div class="gen">
         <div class="f"><label for="prov">Proveedor</label><select id="prov"><option value="Campari">Campari</option></select></div>
@@ -132,8 +132,18 @@ $('gen').onclick=async()=>{
   }catch(e){ msg.style.color='var(--red)'; msg.textContent=e.message; }
   finally{ btn.disabled=false; btn.textContent=t0; }
 };
+async function cargarProveedores(){
+  try{
+    const tok=await token(); if(!tok) return;
+    const r=await fetch(FN+'?vista=proveedores',{headers:{Authorization:'Bearer '+tok}});
+    const d=await r.json().catch(()=>({}));
+    const provs=(d&&Array.isArray(d.proveedores))?d.proveedores:[];
+    if(provs.length){ $('prov').innerHTML=provs.map(p=>'<option value="'+esc(p.proveedor)+'">'+esc(p.proveedor)+'</option>').join(''); }
+  }catch(e){}
+}
 (async()=>{
   const d=new Date(); $('periodo').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  cargarProveedores();
   try{ const {data:{session}}=await hub().auth.getSession(); if(session){ const {data:u}=await hub().from('usuarios').select('nombre').eq('id',session.user.id).maybeSingle(); if(u&&u.nombre){ $('tb-nombre').textContent=u.nombre.trim().split(/\s+/)[0]; $('tb-ava').textContent=u.nombre.trim().charAt(0).toUpperCase(); } } }catch(e){}
   cargarLista();
 })();

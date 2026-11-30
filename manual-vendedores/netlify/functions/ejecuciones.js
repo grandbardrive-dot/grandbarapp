@@ -209,7 +209,7 @@ exports.handler = async (event) => {
     if (b.accion === 'cargar') {
       if (!esVend && !esKaf) return json(403, { error: 'Solo los vendedores y el KAF cargan ejecuciones.' });
       if (!esUuid(b.tipo_id)) return json(400, { error: 'Elegí la ejecución.' });
-      const tipo = (await hub('ejecuciones_tipos?id=eq.' + b.tipo_id + '&select=id,nombre,proveedor,puntos,activo'))[0];
+      const tipo = (await hub('ejecuciones_tipos?id=eq.' + b.tipo_id + '&select=id,nombre,proveedor,puntos,canal,activo'))[0];
       if (!tipo || tipo.activo === false) return json(404, { error: 'Esa ejecución ya no está disponible.' });
       if (esKaf && provKaf && !matchProv(tipo.proveedor)) return json(403, { error: 'Esa ejecución no es de tu marca (' + provKaf + ').' });
       const fotos = Array.isArray(b.fotos) ? b.fotos.slice(0, MAX_FOTOS) : [];
@@ -227,6 +227,8 @@ exports.handler = async (event) => {
         resultado.uplift = Math.round(act - base);
         resultado.uplift_pct = base > 0 ? Math.round((act / base - 1) * 100) : null;
       }
+      // Guardamos el canal en el resultado para que el deck muestre "botellas" (OFF) o "copas" (ON).
+      if (resultado) resultado._canal = String(tipo.canal || '').toLowerCase();
 
       // Subir fotos.
       const subidas = [];
