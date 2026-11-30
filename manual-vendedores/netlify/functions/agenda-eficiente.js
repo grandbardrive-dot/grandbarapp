@@ -94,7 +94,7 @@ function json(s, b) { return { statusCode: s, headers: { 'Content-Type': 'applic
 const qv = arr => arr.map(x => '"' + String(x).replace(/"/g, '') + '"').join(',');
 
 const { pushA } = require('./_notificar');
-const { traerTodo } = require('./_paginar');
+const { traerTodo } = require('./_paginar');
 const { excluidos, esExcluido } = require('./_vendedores-excluidos');
 exports.handler = async (event) => {
   try {
@@ -205,6 +205,23 @@ exports.handler = async (event) => {
           if (!r.ok) return json(502, { error: 'No pude ubicar: ' + (await r.text()).slice(0, 150) });
         }
         return json(200, { ok: true, frecuencia: frec, fechas });
+      }
+
+      // Próxima visita (30/11/2026): la fecha que el vendedor pone en el cierre de la visita
+      // del manual entra a su Agenda Eficiente ese día, una sola vez (sin replicar por
+      // frecuencia). Si el cliente ya estaba agendado ese día, no se duplica.
+      if (b.accion === 'proxima-visita') {
+        if (String(perfil.codigo_vendedor) !== vend) return json(403, { error: 'Solo el vendedor agenda sus visitas.' });
+        const fecha = String(b.fecha || '').slice(0, 10);
+        if (!b.cliente_codigo || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return json(400, { error: 'Faltan datos.' });
+        if (fecha < hoyAR()) return json(400, { error: 'La fecha ya pasó.' });
+        const cod = String(b.cliente_codigo);
+        const ya = await (await sb('agenda_plan?vendedor=eq.' + encodeURIComponent(vend) + '&fecha=eq.' + fecha + '&cliente_codigo=eq.' + encodeURIComponent(cod) + '&select=id&limit=1')).json();
+        if (Array.isArray(ya) && ya.length) return json(200, { ok: true, ya: true });
+        const fila = { vendedor: vend, mes: fecha.slice(0, 7), fecha, cliente_codigo: cod, cliente_nombre: b.cliente_nombre || null, estado: 'pendiente' };
+        const r = await sb('agenda_plan', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(fila) });
+        if (!r.ok) return json(502, { error: 'No pude agendar: ' + (await r.text()).slice(0, 150) });
+        return json(200, { ok: true });
       }
 
       // Sacar un cliente de todo el mes (solo las visitas pendientes; las ya

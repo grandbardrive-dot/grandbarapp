@@ -53,6 +53,11 @@
     padding: 12px 0;
   }
   .top-bar-logo img { height:40px; object-fit: contain; }
+  /* Volver al Portal (30/11/2026) */
+  .btn-portal { align-self:center; background:rgba(255,255,255,0.12); border:none; color:#fff; width:32px; height:32px;
+    border-radius:8px; font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center;
+    flex-shrink:0; -webkit-tap-highlight-color:transparent; }
+  .btn-portal:hover { background:rgba(255,255,255,0.22); }
 
   .top-bar-right {
     display: flex;
@@ -272,6 +277,7 @@ body { background:transparent !important; }
 <body>
 
 <div class="top-bar">
+  <button class="btn-portal" onclick="volverAlPortal()" title="Volver al Portal" aria-label="Volver al Portal">←</button>
   <div class="top-bar-logo">
     <img src="logo-grandbar-claro.png" alt="GrandBar Distribuciones">
   </div>
@@ -342,7 +348,10 @@ body { background:transparent !important; }
   const EMOJI_TIPO = { restaurante:'🍽', bar:'🍺', disco:'🕺', discoteca:'🕺', hotel:'🏨', evento:'🎉',
     vinoteca:'🍷', 'tienda de bebidas':'🏬', tienda_bebidas:'🏬', autoservicio:'🏪', kiosco:'🏪', mayorista:'🛒' };
   // Un cliente se considera activo salvo que activo === false (default: activo).
-  const esActivo = c => c.activo !== false;
+  // Los de tipo "otros" no aparecen por ahora: quedan pendientes de clasificación
+  // (revisión del manual 30/11/2026).
+  const esPendienteClasif = c => String(c.tipo || '').trim().toLowerCase() === 'otros';
+  const esActivo = c => c.activo !== false && !esPendienteClasif(c);
 
   function setVista(oc) {
     verOcultos = oc;
@@ -471,15 +480,6 @@ body { background:transparent !important; }
       });
     }
 
-    const tipos = [...new Set(clientes.map(c => c.tipo).filter(Boolean))];
-    const row = document.getElementById('filter-row');
-    tipos.forEach(t => {
-      const btn = document.createElement('button');
-      btn.className = 'filter-btn'; btn.dataset.tipo = t;
-      btn.textContent = (EMOJI_TIPO[String(t).toLowerCase()] ? EMOJI_TIPO[String(t).toLowerCase()] + ' ' : '') + capitalize(t);
-      btn.onclick = function() { setTipo(this); };
-      row.appendChild(btn);
-    });
     filtrar();
     renderRuta();        // Ruta de hoy (Agenda Eficiente) si viene desde el Hub
     cargarCampari5T();   // no bloqueante: agrega los llamadores "Sin Campari" cuando llega el Sheet
@@ -523,6 +523,7 @@ body { background:transparent !important; }
 
     const q = document.getElementById('search').value.trim().toLowerCase();
     let universo = todosClientes.filter(c => esActivo(c));
+    pintarTipos(universo);
     let lista = universo;
     if (tipoActivo) lista = lista.filter(c => c.tipo === tipoActivo);
     if (q) lista = lista.filter(c =>
@@ -534,6 +535,28 @@ body { background:transparent !important; }
         : `${lista.length} resultado${lista.length !== 1 ? 's' : ''}`)
       + (CON_COMPRA ? `<span class="cc"><i class="cmark ok">✓</i>${nOk} compraron este mes<i class="cmark no">✕</i>${lista.length - nOk} todavía no</span>` : '');
     renderLista(lista);
+  }
+
+  // Botones de tipo: solo los tipos que tienen clientes en la lista (30/11/2026: aparecía
+  // "Restaurante" sin ningún cliente, porque se armaban también con los quitados).
+  function pintarTipos(universo) {
+    const row = document.getElementById('filter-row');
+    if (!row) return;
+    const tipos = [...new Set(universo.map(c => c.tipo).filter(Boolean))];
+    if (tipoActivo && !tipos.includes(tipoActivo)) tipoActivo = '';
+    const clave = tipos.join('|') + '#' + tipoActivo;
+    if (row.dataset.clave === clave) return;
+    row.dataset.clave = clave;
+    row.innerHTML = '';
+    const mk = (t, txt) => {
+      const btn = document.createElement('button');
+      btn.className = 'filter-btn' + (t === tipoActivo ? ' active' : ''); btn.dataset.tipo = t;
+      btn.textContent = txt;
+      btn.onclick = function() { setTipo(this); };
+      row.appendChild(btn);
+    };
+    mk('', 'Todos');
+    tipos.forEach(t => mk(t, (EMOJI_TIPO[String(t).toLowerCase()] ? EMOJI_TIPO[String(t).toLowerCase()] + ' ' : '') + capitalize(t)));
   }
 
   function renderLista(lista) {
@@ -588,6 +611,19 @@ body { background:transparent !important; }
   // Al salir se marca que salió a propósito: si no, la pantalla de ingreso lo volvería
   // a entrar solo con la sesión del Hub.
   function logout() { sessionStorage.clear(); sessionStorage.setItem('manual_salio', '1'); window.location.href = 'index.html'; }
+  // Volver al Portal (30/11/2026): a la pantalla del Portal desde la que se entró al manual
+  // (Agenda Eficiente, Herramientas…). Si no se sabe, al Hub, que muestra lo de cada uno.
+  (function () {
+    try {
+      const r = new URL(document.referrer);
+      if (r.origin === location.origin && !/\/manual-vendedores\//.test(r.pathname)) sessionStorage.setItem('gb_portal_volver', r.pathname + r.search);
+    } catch (e) {}
+  })();
+  function volverAlPortal() {
+    let dest = '/hub.html';
+    try { dest = sessionStorage.getItem('gb_portal_volver') || dest; } catch (e) {}
+    location.href = dest;
+  }
   function renderError() {
     document.getElementById('list-container').innerHTML =
       `<div class="empty-state"><div class="emoji">⚠️</div><p>No se pudieron cargar los clientes.</p></div>`;

@@ -307,6 +307,21 @@
   .oferta-qty-u.on { background: #2D6A4F; color: #fff; }
   .oferta-qty-input { width: 46px; padding: 4px 5px; text-align: center; border: 1px solid rgba(45,106,79,.3);
     border-radius: 6px; font-family: 'DM Mono',monospace; font-size: 12px; font-weight: 700; color: var(--azul); }
+  /* Foto de material en grande (30/11/2026) */
+  .img-zoom { cursor: zoom-in; }
+  .img-grande { position: fixed; inset: 0; z-index: 3000; background: rgba(10,16,24,.92); display: none;
+    flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 12px; touch-action: pinch-zoom; }
+  .img-grande.open { display: flex; }
+  .img-grande img { max-width: 100%; max-height: 80vh; object-fit: contain; border-radius: 10px; background: #fff; }
+  .img-grande-tit { color: #fff; font-size: 14px; font-weight: 600; text-align: center; max-width: 520px; }
+  .img-grande-x { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; border: none;
+    background: rgba(255,255,255,.16); color: #fff; font-size: 18px; cursor: pointer; }
+  /* Observación de la acción (30/11/2026): la botella o caja puntual */
+  .oferta-obs, .cart-obs { width: 100%; box-sizing: border-box; margin-top: 7px; padding: 6px 8px; border: 1px solid rgba(45,106,79,.3);
+    border-radius: 6px; font-family: inherit; font-size: 16px; color: var(--text); background: #fff; }
+  .oferta-obs { font-size: 12px; }
+  @media (max-width: 640px) { .oferta-obs { font-size: 16px; } }
+  .oferta-obs::placeholder, .cart-obs::placeholder { color: var(--text3); }
   /* ── Mix Ideal (combos que carga Luci) ── */
   .mix-list { display: flex; flex-direction: column; gap: 10px; }
   .mix-empty { font-size: 12.5px; color: var(--text3); font-style: italic; padding: 6px 0; }
@@ -586,6 +601,10 @@
   @keyframes cronoPulse { 0%,100%{opacity:1} 50%{opacity:.4} }
 
   /* ── Acompañantes ── */
+  .acomp-kaf-lbl { display:block; font-size:12px; font-weight:600; color:var(--text2); margin:12px 0 6px; }
+  .acomp-kaf { width:100%; box-sizing:border-box; border:1.5px solid var(--border); border-radius:10px; padding:10px 12px;
+    font:inherit; font-size:16px; background:#fff; color:var(--text); }
+  .acomp-kaf:focus { outline:none; border-color:var(--azul); }
   .acomp-card {
     background: var(--surface);
     border: 1px solid rgba(203,184,106,.4);
@@ -1521,7 +1540,7 @@ body { background:transparent !important; }
 <body>
 
 <div class="top-bar">
-  <button class="btn-back" onclick="window.location.href='clientes.html'">←</button>
+  <button class="btn-back" onclick="volverAtras()">←</button>
   <div class="top-bar-logo"><img src="logo-grandbar-claro.png" alt="GrandBar Distribuciones"></div>
   <div class="top-bar-client-name" id="tb-nombre"></div>
 </div>
@@ -1817,7 +1836,7 @@ body { background:transparent !important; }
 <script src="_config.js"></script>
 <script src="_avatar.js?v=2"></script>
 <script src="_sucursales.js"></script>
-<script src="_checklist-data.js?v=8"></script>
+<script src="_checklist-data.js?v=9"></script>
 <script src="_acciones-render.js?v=8"></script>
 <script src="_evidencia-accion.js?v=3"></script>
 <script src="_celebracion.js"></script>
@@ -2726,14 +2745,14 @@ body { background:transparent !important; }
   // El bloque vive DENTRO de la sección de cierre. La selección se guarda en un
   // estado (acompSel), no en el DOM, para no perderse al navegar entre estaciones
   // del camino (donde el cierre puede no estar renderizado). Se guarda igual que antes.
-  // Lucía Kaf y Facu Kaf acompañan solo a los vendedores de ON Mendoza: canal 'on' del
-  // usuario del Portal y zona Mendoza (pedido del usuario, 13/10/2026). Ver cargarCanalVendedor().
+  // KAF (30/11/2026, revisión del manual): en vez de los nombres fijos (Lucía Kaf y Facu Kaf,
+  // solo ON Mendoza) hay un campo para escribir qué KAF acompañó, para todos. Se guarda en
+  // acompanantes como 'kaf:<lo escrito>'; las visitas viejas con lucia_caff/facu_caff se siguen viendo.
   const ACOMP_OPCIONES = [
     { value: 'supervisor',  label: '👤 Mi Supervisor' },
-    { value: 'lucia_caff',  label: '👤 Lucía Kaf', soloOn: true },
-    { value: 'facu_caff',   label: '👤 Facu Kaf',  soloOn: true },
   ];
   const acompSel = new Set();
+  let acompKaf = '';
   let _acompEsOn = false;
 
   function toggleAcomp(el) {
@@ -2743,7 +2762,8 @@ body { background:transparent !important; }
     if (inp.checked) acompSel.add(inp.value); else acompSel.delete(inp.value);
   }
   function getAcompanantes() {
-    return [...acompSel];
+    const kaf = String(acompKaf || '').trim();
+    return [...acompSel, ...(kaf ? ['kaf:' + kaf] : [])];
   }
   // HTML del bloque, con el "checked" restaurado desde el estado. Se inyecta en el cierre.
   function renderAcompCard() {
@@ -2759,6 +2779,9 @@ body { background:transparent !important; }
               <span class="acomp-nombre">${o.label}</span>
             </label>`).join('')}
         </div>
+        <label class="acomp-kaf-lbl" for="acomp-kaf">¿Te acompañó un KAF? Escribí quién</label>
+        <input class="acomp-kaf" id="acomp-kaf" type="text" maxlength="80" placeholder="Ej: Facu (Campari)"
+          value="${esc(acompKaf)}" oninput="acompKaf=this.value">
       </div>`;
   }
 
@@ -2930,9 +2953,11 @@ body { background:transparent !important; }
     // Bloque "Carta del cliente": ahora vive en la ficha, debajo del WhatsApp.
     // Se muestra con el mismo alcance que antes (checklists que tienen la sección s0).
     // Dónde tiene sentido: en el ON, restaurantes y bares tienen CARTA; en el OFF, las
-    // vinotecas tienen CATÁLOGO. En el resto (hoteles, discos, autoservicios,
+    // vinotecas tenían CATÁLOGO. En el resto (hoteles, discos, autoservicios,
     // mayoristas) el bloque no aparece.
-    const CON_CARTA = ['restaurante', 'bar', 'vinoteca', 'tienda_bebidas'];
+    // 30/11/2026 (revisión del manual): en el OFF (vinotecas y tiendas) se sacó el
+    // catálogo del cliente; queda solo la carta de restaurantes y bares.
+    const CON_CARTA = ['restaurante', 'bar'];
     const slotCarta = document.getElementById('carta-ficha-slot');
     if (slotCarta) slotCarta.innerHTML =
       ((checklist.secciones || []).length && CON_CARTA.includes(checklist.id)) ? renderBloqueCarta() : '';
@@ -2944,6 +2969,8 @@ body { background:transparent !important; }
     document.getElementById('hoy-fecha').textContent   = new Date().toLocaleDateString('es-AR',{day:'numeric',month:'long'});
     document.getElementById('checklist-container').innerHTML = checklist.errorCarga
       ? `<div style="padding:22px 16px;text-align:center;color:var(--text2);font-size:14px;line-height:1.5">⚠️ No se pudo cargar el manual de este cliente.<br>Revisá la conexión y volvé a entrar.</div>`
+      : checklist.sinManual
+      ? `<div style="padding:22px 16px;text-align:center;color:var(--text2);font-size:14px;line-height:1.5">Los clientes ${esc(String(checklist.label || '').toLowerCase())} no tienen manual de visita.<br>Podés registrar la visita igual.</div>`
       : checklist.secciones.map(renderSeccion).join('');
     updProg();
     cargarHistorial();
@@ -2988,10 +3015,9 @@ body { background:transparent !important; }
     if (sec.subsecciones && sec.subsecciones.length) {
       const itemsPropios = (sec.items && sec.items.length) ? sec.items.length : 0;
       const total = itemsPropios + sec.subsecciones.reduce((a, ss) => a + ss.items.length, 0);
-      // Contenido propio de la madre: si tiene ítems → seccionContenido (intro+ítems+nota+obs); sino solo intro
-      const ownHtml = itemsPropios
-        ? seccionContenido(sec)
-        : (sec.intro ? `<div class="sec-intro" style="margin:13px 15px 0">${esc(sec.intro)}</div>` : '');
+      // Contenido propio de la madre: si tiene ítems → seccionContenido (ítems+nota+obs).
+      // Sin el texto de aclaración (intro): se sacó en todos los manuales el 30/11/2026.
+      const ownHtml = itemsPropios ? seccionContenido(sec) : '';
       return `<div class="section" id="sec-${sec.id}">
         <div class="sec-header" onclick="toggleSec('${sec.id}')">
           <div class="sec-icon" style="background:${sec.iconoBg};color:${sec.iconoColor}">${sec.icono}</div>
@@ -3142,7 +3168,6 @@ body { background:transparent !important; }
         ${calcHtml}
         ${especialHtml}
         ${sec.especial !== 'acciones_mensuales' ? `<div id="acm-${sec.id}"></div>` : ''}
-        ${sec.intro?`<div class="sec-intro">${esc(sec.intro)}</div>`:''}
         ${widgetSlotHtml(sec)}
         ${(widgetDe(sec) || {}).tipo !== 'ofertas' ? `<div id="ofcat-${sec.id}"></div>` : ''}
         <div id="hacc-${sec.id}"></div>
@@ -3299,7 +3324,7 @@ body { background:transparent !important; }
     // Acuerdos del carrito de esa visita
     const carrito = Array.isArray(v.carrito) ? v.carrito : [];
     const acuerdosHtml = carrito.length
-      ? carrito.map(c => `<div class="minuta-li">${esc(c.nombre)}${c.cantidad?` · ${c.cantidad} ${esc(c.unidad||'cajas')}`:''}${c.estado?` · ${esc(c.estado)}`:''}</div>`).join('')
+      ? carrito.map(c => `<div class="minuta-li">${esc(c.nombre)}${c.cantidad?` · ${c.cantidad} ${esc(c.unidad||'cajas')}`:''}${c.obs?` · ${esc(c.obs)}`:''}${c.estado?` · ${esc(c.estado)}`:''}</div>`).join('')
       : `<div class="minuta-empty">Sin acuerdos registrados.</div>`;
 
     // Materiales solicitados (guardados en progreso)
@@ -3339,7 +3364,7 @@ body { background:transparent !important; }
         <div class="minuta-block"><div class="minuta-label">Materiales solicitados</div>${matsHtml}</div>
         <div class="minuta-block"><div class="minuta-label">Acciones programadas</div>${compsHtml}</div>
         ${obs?`<div class="minuta-block"><div class="minuta-label">Observaciones</div><div class="minuta-li" style="padding-left:0">${esc(obs)}</div></div>`:''}
-        ${v.proxima_accion?`<div class="minuta-block"><div class="minuta-label">Próximo seguimiento</div><div class="minuta-li" style="padding-left:0">${esc(v.proxima_accion)}${v.fecha_seguimiento?` (${new Date(v.fecha_seguimiento+'T12:00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short'})})`:''}</div></div>`:''}
+        ${v.proxima_accion?`<div class="minuta-block"><div class="minuta-label">Pendientes para esta visita</div><div class="minuta-li" style="padding-left:0">${esc(v.proxima_accion)}${v.fecha_seguimiento?` (${new Date(v.fecha_seguimiento+'T12:00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short'})})`:''}</div></div>`:''}
         <div class="minuta-acts">
           ${v.resumen_pdf_url ? `<a class="minuta-pdf" href="${esc(v.resumen_pdf_url)}" target="_blank" rel="noopener">📄 Ver PDF de la visita</a>` : ''}
           <button class="minuta-ver" onclick="document.getElementById('hist-list').scrollIntoView({behavior:'smooth'})">Ver historial completo</button>
@@ -3657,7 +3682,7 @@ body { background:transparent !important; }
     const payloadConCrono = { ...basePayload, hora_fin: horaFin.toISOString() };
     if (horaInicio)              payloadConCrono.hora_inicio       = horaInicio.toISOString();
     if (duracionMinutos !== null) payloadConCrono.duracion_minutos = duracionMinutos;
-    payloadConCrono.carrito = cartItems.map(c => ({ seccion:c.seccion, nombre:c.nombre, estado:c.estado, cantidad:c.cantidad||null, unidad:c.unidad||null, origen:c.origen||null }));
+    payloadConCrono.carrito = cartItems.map(c => ({ seccion:c.seccion, nombre:c.nombre, estado:c.estado, cantidad:c.cantidad||null, unidad:c.unidad||null, obs:c.obs||null, origen:c.origen||null }));
     if (proximaAccion)    payloadConCrono.proxima_accion    = proximaAccion;
     if (fechaSeguimiento) payloadConCrono.fecha_seguimiento = fechaSeguimiento;
 
@@ -3678,6 +3703,8 @@ body { background:transparent !important; }
     // Guardada: el botón queda deshabilitado hasta salir, así no se duplica
     detenerCronometro();
     localStorage.removeItem(CRONO_KEY);
+    // La fecha de "Próxima visita" entra a la Agenda Eficiente del vendedor (30/11/2026)
+    if (fechaSeguimiento) agendarProximaVisita(fechaSeguimiento);
     document.getElementById('spinner').style.display = 'none';
     document.getElementById('btn-txt').style.display = 'inline';
     document.getElementById('btn-txt').textContent = '✓ Visita guardada';
@@ -3695,7 +3722,7 @@ body { background:transparent !important; }
     if (cartItems.length || proximaAccion || matsSolic.length) {
       setTimeout(abrirPdfModal, porcentaje_total >= 80 ? 1200 : 300);
     } else {
-      setTimeout(()=>window.location.href='clientes.html', porcentaje_total >= 80 ? 3800 : 1800);
+      setTimeout(()=>irALaLista(), porcentaje_total >= 80 ? 3800 : 1800);
     }
   }
 
@@ -4061,7 +4088,7 @@ body { background:transparent !important; }
         if (evMatSel[m.id] == null) evMatSel[m.id] = 0;
         const cant = evMatSel[m.id];
         return `<div class="ev-combo ${cant>0?'on':''} ${sin?'sinstock':''}" id="ev-mat-item-${m.id}">
-          ${img ? `<img class="ev-combo-img" src="${esc(img)}" alt="" onerror="_amImgFallback(this)">` : `<div class="ev-combo-img">📦</div>`}
+          ${img ? `<img class="ev-combo-img img-zoom" src="${esc(img)}" alt="${esc(m.name)}" title="Tocar para ampliar" onclick="verImagenGrande(this.src, this.alt)" onerror="_amImgFallback(this)">` : `<div class="ev-combo-img">📦</div>`}
           <div class="ev-combo-info">
             <div class="ev-combo-nom">${esc(m.name)}</div>
             ${sub ? `<div class="ev-combo-cont">${esc(sub)}</div>` : ''}
@@ -4130,14 +4157,12 @@ body { background:transparent !important; }
     const pdfBtn = sec.pdf_url
       ? `<div style="margin-bottom:11px"><button class="esp-ac-btn pdf" onclick="abrirCatalogoPdf('${escJs(sec.pdf_url)}','🪟 Propuestas de vidriera')">📄 Ver propuestas</button></div>`
       : '';
+    // El bloque "Acuerdos de vidriera" (acuerdo activo del cliente) se sacó el 30/11/2026
+    // (revisión del manual: "sacar acuerdo de vidriera"). Quedan los planes de vidriera.
     return `
       <div class="esp-block">
-        <div class="esp-block-title">Acuerdos de vidriera</div>
         ${pdfBtn}
-        <div id="vidriera-estado-${sec.id}">
-          <div style="font-size:11px;color:rgba(255,255,255,.5);font-style:italic">Verificando acuerdo activo…</div>
-        </div>
-        <div id="vidriera-opciones-${sec.id}" style="display:none">
+        <div id="vidriera-opciones-${sec.id}">
           <div class="esp-loading">Todavía no hay planes de vidriera cargados.</div>
           ${OPCIONES_VIDRIERA.map(op => `
             <div class="acuerdo-opcion">
@@ -4182,7 +4207,7 @@ body { background:transparent !important; }
         case 'ev_combos':           cargarEvCombos(sec.id);           break;
         case 'ev_materiales':       cargarEvMateriales(sec.id);       break;
         // Vidrieras y fechas (nombres nuevos y los viejos, que siguen en manuales armados antes)
-        case 'vt_vidrieras':        cargarVidriera(sec.id); cargarPlanesVidriera(sec.id); break;
+        case 'vt_vidrieras':        cargarPlanesVidriera(sec.id); break;
         case 'vidriera':            cargarVidriera(sec.id);           break;
         case 'vt_fechas_cal':       renderCalendarioMes(sec.id, calRefMes, checklist.id); break;
         // Góndolas, incorporaciones y demás del recorrido físico
@@ -4751,6 +4776,8 @@ body { background:transparent !important; }
             <input class="cart-qty-input" type="number" min="1" inputmode="numeric" value="${c.cantidad||1}"
                    oninput="cartSetCantidad('${c.id}',this.value)">
           </div>
+          <input class="cart-obs" type="text" maxlength="120" placeholder="Observación: botella o caja puntual"
+                 value="${esc(c.obs || '')}" oninput="cartSetObs('${c.id}',this.value)">
         </div>
         <button class="cart-item-rm" onclick="cartRemove('${c.id}')">✕</button>
       </div>`).join('');
@@ -4763,6 +4790,14 @@ body { background:transparent !important; }
     it.unidad = u;
     renderCartDrawer();
     if (typeof updateCierreResumen === 'function') updateCierreResumen();
+  }
+  // Observación de un ítem del carrito (30/11/2026): la botella o caja puntual de esa acción
+  function cartSetObs(id, val) {
+    const it = cartItems.find(c => c.id === id);
+    if (!it) return;
+    it.obs = String(val || '').trim();
+    if (typeof updateCierreResumen === 'function') updateCierreResumen();
+    if (typeof actualizarCierreMinuta === 'function') actualizarCierreMinuta();
   }
   // Cambiar cantidad de un ítem del carrito (sin re-render para no perder el foco del input)
   function cartSetCantidad(id, val) {
@@ -5774,7 +5809,10 @@ body { background:transparent !important; }
       body.innerHTML = `<div class="herr-note">Todavía no tenemos historial de compra de este cliente para esta categoría (o el sistema aún no lo sincronizó). Cuando haya compras registradas, acá vas a ver qué reponer y qué dejó de rotar.</div>`;
       return;
     }
-    const repo  = prods.slice().sort((a, b) => b.diasUlt - a.diasUlt);
+    // De más a menos faltante (30/11/2026): primero lo que lleva más atraso respecto de su
+    // compra habitual (días sin comprar ÷ cada cuántos días suele comprar; sin frecuencia, ÷ 30).
+    const _faltante = p => p.diasUlt / (p.freqDias || 30);
+    const repo  = prods.slice().sort((a, b) => (_faltante(b) - _faltante(a)) || (b.diasUlt - a.diasUlt));
     const bajas = prods.filter(p => _estadoProd(p).stale).sort((a, b) => b.diasUlt - a.diasUlt);
 
     const repoRows = repo.map(p => {
@@ -5982,8 +6020,7 @@ body { background:transparent !important; }
         <div class="fb-chips">${chips}</div>
         <div class="fb-label">Marca / producto</div>
         <input class="fb-in" value="${esc(f.activacion_producto||'')}" placeholder="Ej: Aperol" onchange="fbSetProducto('${f.id}',this.value)">
-        <button class="fb-save" style="margin-top:10px;background:linear-gradient(135deg,#1F447F,#6a4fd0)" onclick="fbSugerir('${f.id}',this)">✨ Sugerir activación</button>
-        <div id="fb-ia-${f.id}">${f.activacion_sugerencia ? `<div class="fb-ia"><b>✨ Idea:</b> ${esc(f.activacion_sugerencia)}</div>` : ''}</div>
+        <!-- "✨ Sugerir activación" (IA) se sacó el 30/11/2026: revisión del manual. -->
       </div>`;
     }).join('');
   }
@@ -6368,6 +6405,8 @@ body { background:transparent !important; }
             <input class="oferta-qty-input" type="number" min="1" inputmode="numeric" value="${qSel}"
                    oninput="ofertaSyncCart(this.closest('.oferta-card'))">
           </div>
+          <input class="oferta-obs" type="text" maxlength="120" placeholder="Observación: botella o caja puntual"
+                 value="${esc(it0?.obs || '')}" oninput="ofertaSyncCart(this.closest('.oferta-card'))">
           <button class="oferta-add ${added ? 'added' : ''}" data-seccion="${esc(label)}" data-nombre="${esc(o.producto)}"
             onclick="toggleOfertaCarrito(this)">${added ? '✓' : '+'}</button>
         </div>`;
@@ -6386,10 +6425,11 @@ body { background:transparent !important; }
 
   // Lee la cantidad/unidad elegidas en una tarjeta de oferta
   function _ofertaQty(card) {
-    if (!card) return { unidad:'cajas', cantidad:1 };
+    if (!card) return { unidad:'cajas', cantidad:1, obs:'' };
     const u = card.querySelector('.oferta-qty-u.on')?.dataset.u || 'cajas';
     const n = Math.max(1, Math.floor(Number(card.querySelector('.oferta-qty-input')?.value) || 1));
-    return { unidad:u, cantidad:n };
+    const obs = String(card.querySelector('.oferta-obs')?.value || '').trim();
+    return { unidad:u, cantidad:n, obs };
   }
   // Cambiar botellas/cajas en la tarjeta (y sincronizar si ya está en el carrito)
   function ofertaSetU(btn) {
@@ -6404,8 +6444,8 @@ body { background:transparent !important; }
     if (!addBtn) return;
     const it = cartFind(addBtn.dataset.seccion, addBtn.dataset.nombre);
     if (!it) return;
-    const { unidad, cantidad } = _ofertaQty(card);
-    it.unidad = unidad; it.cantidad = cantidad;
+    const { unidad, cantidad, obs } = _ofertaQty(card);
+    it.unidad = unidad; it.cantidad = cantidad; it.obs = obs;
     if (typeof updateCierreResumen === 'function') updateCierreResumen();
   }
 
@@ -6419,8 +6459,9 @@ body { background:transparent !important; }
       btn.classList.remove('added'); btn.textContent = '+';
       if (card) card.classList.remove('added-card');
     } else {
-      const { unidad, cantidad } = _ofertaQty(card);
-      cartAdd(seccion, nombre, 'Oferta', cantidad, unidad);
+      const { unidad, cantidad, obs } = _ofertaQty(card);
+      const it = cartAdd(seccion, nombre, 'Oferta', cantidad, unidad);
+      if (it && obs) { it.obs = obs; renderCartBar(); }
       btn.classList.add('added'); btn.textContent = '✓';
       if (card) card.classList.add('added-card');
       showToast(`🛒 Agregada: ${nombre} (${cantidad} ${unidad})`, 'success');
@@ -6455,16 +6496,7 @@ body { background:transparent !important; }
 
     // 2) (29/09/2026) Se sacó el aviso "Le faltan X de las 5T de Campari".
 
-    // 3) Acuerdo de vidriera vencido o próximo a vencer (≤7 días)
-    try {
-      const { data } = await sb.from('acuerdos_vidriera').select('*')
-        .eq('cliente_id', cliente.id).eq('activo', true).maybeSingle();
-      if (data && data.fecha_fin) {
-        const dias = Math.floor((new Date(data.fecha_fin) - hoy) / 86400000);
-        if (dias < 0)       alertas.push({ tipo:'rojo', ico:'🪟', titulo:'Acuerdo de vidriera vencido', sub:'Renová o cerrá uno nuevo', target:'vt_vidrieras' });
-        else if (dias <= 7) alertas.push({ tipo:'amarillo', ico:'🪟', titulo:`Vidriera vence en ${dias} día${dias===1?'':'s'}`, sub:'Anticipá la renovación', target:'vt_vidrieras' });
-      }
-    } catch {}
+    // 3) (30/11/2026) Se sacó la alerta de acuerdo de vidriera vencido, junto con el bloque.
 
     // 4) Acciones programadas pendientes de ejecución
     try {
@@ -6983,6 +7015,19 @@ body { background:transparent !important; }
       if (_acompEsOn) document.querySelectorAll('.acomp-card').forEach(el => { el.outerHTML = renderAcompCard(); });
     } catch (e) {}
   }
+  // Próxima visita → Agenda Eficiente del Portal (30/11/2026). Necesita la sesión del Portal
+  // del mismo vendedor; si no la hay, no se agenda (la fecha igual queda en la visita).
+  async function agendarProximaVisita(fecha) {
+    try {
+      const token = await _hubToken();
+      if (!token || !cliente || !cliente.codigo_cliente) return;
+      const r = await fetch('/.netlify/functions/agenda-eficiente', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'proxima-visita', fecha, cliente_codigo: cliente.codigo_cliente, cliente_nombre: cliente.nombre || null }),
+      });
+      if (r.ok) showToast('📅 Próxima visita agendada en tu Agenda Eficiente', 'success');
+    } catch (e) {}
+  }
   async function _hubToken() {
     try {
       _hubAuthCli = _hubAuthCli || supabase.createClient('https://xqhyemccbwmzxqzkrtwa.supabase.co', 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc');
@@ -7350,7 +7395,7 @@ body { background:transparent !important; }
     el.innerHTML = htmlMaterialesPorProveedor(items, provs, marcas, m => `
       <div class="esp-acciones-card">
         <div class="esp-ac-top">
-          ${(m.processed_image_url || m.original_image_url) ? `<img class="esp-ac-img" src="${esc(m.processed_image_url || m.original_image_url)}" alt="">` : ''}
+          ${(m.processed_image_url || m.original_image_url) ? `<img class="esp-ac-img img-zoom" src="${esc(m.processed_image_url || m.original_image_url)}" alt="${esc(m.name)}" title="Tocar para ampliar" onclick="verImagenGrande(this.src, this.alt)">` : ''}
           <div class="esp-ac-info">
             <div class="esp-ac-marca">${esc(marcas[m.brand_id] || '')}</div>
             <div class="esp-ac-nombre">${esc(m.name)}</div>
@@ -7363,6 +7408,31 @@ body { background:transparent !important; }
         </div>
       </div>`);
   }
+  // Ver la foto de un material en grande (30/11/2026, revisión del manual). Tocar afuera,
+  // la ✕ o Esc la cierra. En el celular se puede agrandar más con dos dedos.
+  function verImagenGrande(src, alt) {
+    if (!src) return;
+    let ov = document.getElementById('img-grande');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'img-grande';
+      ov.className = 'img-grande';
+      ov.innerHTML = '<button type="button" class="img-grande-x" aria-label="Cerrar">✕</button><img alt=""><div class="img-grande-tit"></div>';
+      ov.addEventListener('click', e => { if (e.target === ov || e.target.classList.contains('img-grande-x')) cerrarImagenGrande(); });
+      document.body.appendChild(ov);
+    }
+    ov.querySelector('img').src = src;
+    ov.querySelector('img').alt = alt || '';
+    ov.querySelector('.img-grande-tit').textContent = alt || '';
+    ov.classList.add('open');
+    document.addEventListener('keydown', _imgGrandeEsc);
+  }
+  function cerrarImagenGrande() {
+    const ov = document.getElementById('img-grande');
+    if (ov) ov.classList.remove('open');
+    document.removeEventListener('keydown', _imgGrandeEsc);
+  }
+  function _imgGrandeEsc(e) { if (e.key === 'Escape') cerrarImagenGrande(); }
   function addMatItemPrefill(secId, nombre) {
     const lista = document.getElementById(`mat-items-${secId}`);
     if (!lista) return;
@@ -7418,12 +7488,12 @@ body { background:transparent !important; }
           <div id="cierre-resumen-list"><div class="minuta-empty">Todavía no hay acuerdos en el carrito.</div></div>
         </div>
         <div class="cierre-field">
-          <label>Próxima acción</label>
+          <label>Pendientes para la próxima visita</label>
           <input type="text" id="cierre-proxima-accion" placeholder="Ej: cerrar incorporación de espumantes">
         </div>
         <div class="cierre-field">
-          <label>Fecha de seguimiento</label>
-          <input type="date" id="cierre-fecha-seguimiento">
+          <label>Próxima visita</label>
+          <input type="date" id="cierre-fecha-seguimiento" min="${new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)}">
         </div>
         ${renderAcompCard()}
       </div>`;
@@ -7432,7 +7502,7 @@ body { background:transparent !important; }
     const el = document.getElementById('cierre-resumen-list');
     if (!el) return;
     el.innerHTML = cartItems.length
-      ? cartItems.map(c => `<div class="cierre-resumen-li">${esc(c.nombre)}${c.cantidad?` · <b>${c.cantidad} ${esc(c.unidad||'cajas')}</b>`:''} — <b>${esc(c.estado)}</b></div>`).join('')
+      ? cartItems.map(c => `<div class="cierre-resumen-li">${esc(c.nombre)}${c.cantidad?` · <b>${c.cantidad} ${esc(c.unidad||'cajas')}</b>`:''}${c.obs?` · ${esc(c.obs)}`:''} — <b>${esc(c.estado)}</b></div>`).join('')
       : `<div class="minuta-empty">Todavía no hay acuerdos en el carrito.</div>`;
   }
 
@@ -7443,12 +7513,12 @@ body { background:transparent !important; }
         <div class="cierre-resumen-tit">Resumen de la visita</div>
         <div id="cierre-minuta"><div class="minuta-empty">Todavía no agregaste acuerdos.</div></div>
         <div class="cierre-field">
-          <label>Próxima acción</label>
+          <label>Pendientes para la próxima visita</label>
           <input type="text" id="cierre-proxima-accion" placeholder="Ej: cerrar incorporación de espumantes" oninput="actualizarCierreMinuta()">
         </div>
         <div class="cierre-field">
-          <label>Fecha de seguimiento</label>
-          <input type="date" id="cierre-fecha-seguimiento" oninput="actualizarCierreMinuta()">
+          <label>Próxima visita</label>
+          <input type="date" id="cierre-fecha-seguimiento" min="${new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)}" oninput="actualizarCierreMinuta()">
         </div>
         <div class="cierre-btns">
           <button class="cierre-btn pdf" onclick="descargarResumenPDF()">📄 Descargar PDF</button>
@@ -7466,11 +7536,11 @@ body { background:transparent !important; }
     const d = recolectarResumen();
     const bloque = (titulo, lineas) => lineas && lineas.length
       ? `<div class="minuta-block"><div class="minuta-label">${titulo}</div>${lineas.map(l=>`<div class="minuta-li">${esc(l)}</div>`).join('')}</div>` : '';
-    const acuerdos = d.acuerdos.map(a => `${a.nombre}${a.cantidad?` · ${a.cantidad} ${a.unidad||'cajas'}`:''} — ${a.estado}`);
-    const prox = d.proximaAccion ? [`${d.proximaAccion}${d.fechaSeguimiento?` (${d.fechaSeguimiento})`:''}`] : [];
+    const acuerdos = d.acuerdos.map(a => `${a.nombre}${a.cantidad?` · ${a.cantidad} ${a.unidad||'cajas'}`:''}${a.obs?` · ${a.obs}`:''} — ${a.estado}`);
+    const prox = (d.proximaAccion || d.fechaSeguimiento) ? [[d.proximaAccion, d.fechaSeguimiento ? 'Próxima visita: ' + d.fechaSeguimiento : ''].filter(Boolean).join(' · ')] : [];
     const obs = d.observaciones ? [d.observaciones] : [];
     const html = bloque('Acuerdos tomados', acuerdos) + bloque('Materiales solicitados', d.materiales)
-               + bloque('Próximo seguimiento', prox) + bloque('Observaciones', obs)
+               + bloque('Pendientes para la próxima visita', prox) + bloque('Observaciones', obs)
                + (typeof dcMinuta === 'function' ? dcMinuta(bloque) : '');
     el.innerHTML = html || `<div class="minuta-empty">Todavía no agregaste acuerdos.</div>`;
   }
@@ -7558,11 +7628,11 @@ body { background:transparent !important; }
       y += 3;
     };
 
-    seccionPDF('Acuerdos tomados', d.acuerdos.map(a => `${a.nombre} (${a.estado}) — ${a.seccion}`));
+    seccionPDF('Acuerdos tomados', d.acuerdos.map(a => `${a.nombre}${a.cantidad ? ` · ${a.cantidad} ${a.unidad || 'cajas'}` : ''}${a.obs ? ` · ${a.obs}` : ''} (${a.estado}) — ${a.seccion}`));
     seccionPDF('Materiales solicitados', d.materiales);
     seccionPDF('Acciones programadas', d.programadas);
     seccionPDF('Observaciones', d.observaciones ? [d.observaciones] : []);
-    seccionPDF('Próximo seguimiento', d.proximaAccion ? [`${d.proximaAccion}${d.fechaSeguimiento?` — ${d.fechaSeguimiento}`:''}`] : []);
+    seccionPDF('Pendientes para la próxima visita', (d.proximaAccion || d.fechaSeguimiento) ? [[d.proximaAccion, d.fechaSeguimiento ? 'Próxima visita: ' + d.fechaSeguimiento : ''].filter(Boolean).join(' — ')] : []);
 
     doc.setTextColor(...DORADO); doc.setFont('helvetica','bold'); doc.setFontSize(8);
     doc.text('GrandBar Distribuciones — Mendoza & San Luis', 14, 290);
@@ -7570,7 +7640,7 @@ body { background:transparent !important; }
   }
 
   function recolectarResumen() {
-    const acuerdos = cartItems.map(c => ({ nombre:c.nombre, estado:c.estado, seccion:c.seccion, cantidad:c.cantidad||null, unidad:c.unidad||null }));
+    const acuerdos = cartItems.map(c => ({ nombre:c.nombre, estado:c.estado, seccion:c.seccion, cantidad:c.cantidad||null, unidad:c.unidad||null, obs:c.obs||'' }));
     const materiales = [];
     document.querySelectorAll('.mat-items-list .mat-item').forEach(row => {
       const n = row.querySelector('.mat-item-nombre')?.value?.trim();
@@ -7593,7 +7663,7 @@ body { background:transparent !important; }
   }
   function cerrarPdfModal() {
     document.getElementById('pdf-modal').classList.remove('open');
-    setTimeout(()=>window.location.href='clientes.html', 400);
+    setTimeout(()=>irALaLista(), 400);
   }
   async function descargarResumenPDF() {
     const doc = await generarResumenPDF();
@@ -7614,9 +7684,10 @@ body { background:transparent !important; }
 
     const d = _ultimoResumen || recolectarResumen();
     const fecha = new Date().toLocaleDateString('es-AR', { day:'numeric', month:'long', year:'numeric' });
-    const acuerdos   = d.acuerdos.length   ? d.acuerdos.map(a => `• ${a.nombre} (${a.estado})`).join('\n') : '• (sin acuerdos)';
+    const acuerdos   = d.acuerdos.length   ? d.acuerdos.map(a => `• ${a.nombre}${a.cantidad ? ` · ${a.cantidad} ${a.unidad || 'cajas'}` : ''}${a.obs ? ` · ${a.obs}` : ''} (${a.estado})`).join('\n') : '• (sin acuerdos)';
     const materiales = d.materiales.length ? d.materiales.map(m => `• ${m}`).join('\n')                    : '• (no se solicitaron)';
-    const proxima    = d.proximaAccion ? `${d.proximaAccion}${d.fechaSeguimiento ? ` — ${d.fechaSeguimiento}` : ''}` : 'A coordinar';
+    const proxima    = d.fechaSeguimiento || 'A coordinar';
+    const pendientes = d.proximaAccion ? `\n📝 PENDIENTES: ${d.proximaAccion}` : '';
     const vend = vendedor.nombre || vendedor.codigo || 'GrandBar';
 
     const msg =
@@ -7628,7 +7699,7 @@ ${acuerdos}
 📦 MATERIALES SOLICITADOS:
 ${materiales}
 
-📅 PRÓXIMA ACCIÓN: ${proxima}
+📅 PRÓXIMA VISITA: ${proxima}${pendientes}
 
 Cualquier consulta estoy a disposición. ${vend} - GrandBar Distribuciones`;
 
@@ -8017,10 +8088,39 @@ Cualquier consulta estoy a disposición. ${vend} - GrandBar Distribuciones`;
     mbody.scrollTop = 0;                       // el modal arranca arriba; el recorrido NO se mueve
     document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', _estacionEscHandler);
+    // El "atrás" del celular cierra la estación y vuelve al recorrido, en vez de salir de la
+    // visita a la lista de clientes (revisión del manual 30/11/2026).
+    try { history.pushState({ gbEstacion: secId }, ''); _estacionEnHist = true; } catch (e) {}
   }
 
+  // ── Volver (30/11/2026) ──
+  // La flecha de arriba: con una estación abierta, vuelve al recorrido; si no, a la lista de
+  // clientes. Si se entró a la visita desde la lista, se vuelve con el historial (así el "atrás"
+  // del celular, desde la lista, sigue llevando al Portal y no de nuevo a esta visita).
+  let _estacionEnHist = false;
+  function volverAtras() {
+    if (_estacionAbierta) { cerrarEstacion(); return; }
+    const lista = document.getElementById('checklist-container');
+    const camino = document.getElementById('camino-container');
+    if (lista && camino && lista.style.display !== 'none' && camino.style.display === 'none' && document.getElementById('camino-back')?.style.display !== 'none') {
+      volverAlCamino(); return;
+    }
+    irALaLista();
+  }
+  function irALaLista() {
+    let vieneDeLista = false;
+    try { const r = new URL(document.referrer); vieneDeLista = r.origin === location.origin && /\/manual-vendedores\/clientes(\.html)?$/.test(r.pathname); } catch (e) {}
+    if (vieneDeLista && history.length > 1) { history.back(); return; }
+    location.replace('clientes.html');
+  }
+  window.addEventListener('popstate', () => {
+    if (_estacionAbierta) { _estacionEnHist = false; cerrarEstacion(true); }
+  });
+
   // Cerrar el modal: devuelve la sección a su lugar, y AHÍ avanza el avatar en el recorrido.
-  function cerrarEstacion() {
+  function cerrarEstacion(desdeHistorial) {
+    // Cerrada con la ✕ o la flecha: se saca también la entrada que se sumó al abrirla.
+    if (desdeHistorial !== true && _estacionEnHist) { _estacionEnHist = false; try { history.back(); } catch (e) {} }
     const secId = _estacionAbierta;
     const secEl = secId && document.getElementById('sec-' + secId);
     if (secEl && _estacionAncla) {
