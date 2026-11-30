@@ -136,6 +136,9 @@
     <h2 id="reservas">Reservas de beneficios</h2>
     <div id="resv"><div class="empty">Cargando…</div></div>
 
+    <h2 id="pedidos-accion">Pedidos de acción de boliches</h2>
+    <div id="pacc"><div class="empty">Cargando…</div></div>
+
     <h2 id="pedidos-materiales">Pedidos de materiales de tu marca</h2>
     <div id="pmat"><div class="empty">Cargando…</div></div>
 
@@ -339,6 +342,8 @@ async function cargarBanner(){
   cargarMateriales();
   cargarPedidosMateriales();
   cargarReservas();
+  cargarPedidosAccion();
+  if(location.hash==='#pedidos-accion') setTimeout(()=>{ const h=$('pedidos-accion'); if(h) h.scrollIntoView({behavior:'smooth'}); },900);
   if(location.hash==='#materiales') setTimeout(()=>{ const h=$('materiales'); if(h) h.scrollIntoView({behavior:'smooth'}); },600);
   if(location.hash==='#evidencias') setTimeout(()=>{ const h=$('evidencias'); if(h) h.scrollIntoView({behavior:'smooth'}); },600);
 })();
@@ -591,6 +596,56 @@ async function resolverReserva(id,estado){
     if(!r.ok) throw new Error(d.error||'No se pudo guardar.');
     const x=RESV.find(z=>z.id===id); if(x){ x.estado=estado; x.nota=nota||x.nota; x.resuelto_at=new Date().toISOString(); }
     pintarReservas();
+  }catch(e){ alert(e.message||e); }
+}
+
+// Pedidos de acción de boliches (30/11/2026): en la visita a un boliche el vendedor arma
+// un pedido a tu marca (qué necesita el cliente, volumen, fee). Lo tienen que aprobar el
+// supervisor de GrandBar y tu marca: si alguno no lo aprueba, no sale.
+let PACC=[];
+async function cargarPedidosAccion(){
+  const cont=$('pacc'); if(!cont) return;
+  try{
+    const { data:{ session } }=await hub.auth.getSession();
+    const r=await fetch('/.netlify/functions/partner-pedidos',{headers:{Authorization:'Bearer '+(session&&session.access_token)}});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(d.error||'error');
+    PACC=d.pedidos||[];
+    pintarPedidosAccion();
+  }catch(e){ cont.innerHTML='<div class="empty">No se pudieron cargar los pedidos de acción. Probá de nuevo en un rato.</div>'; }
+}
+function pintarPedidosAccion(){
+  const cont=$('pacc');
+  if(!PACC.length){ cont.innerHTML='<div class="empty">Todavía no hay pedidos de acción para '+esc(PROV.empresa)+'.<br>Cuando un vendedor de GrandBar le arme a un boliche un pedido a tu marca, aparece acá para que lo apruebes.</div>'; return; }
+  const EST={ pendiente:['Para aprobar','pend'], aprobado:['Aprobado','ok'], rechazado:['No aprobado','no'] };
+  const SUP={ pendiente:'el supervisor todavía no lo vio', aprobado:'el supervisor lo aprobó', rechazado:'el supervisor no lo aprobó' };
+  const pesos=n=>(n==null||n==='')?'':'$'+Number(n).toLocaleString('es-AR');
+  const orden=[...PACC].sort((a,b)=>(a.prov_estado==='pendiente'?0:1)-(b.prov_estado==='pendiente'?0:1));
+  const pend=PACC.filter(x=>x.prov_estado==='pendiente'&&x.estado==='pendiente').length;
+  cont.innerHTML='<div class="evi-res">'+(pend?pend+(pend===1?' pedido para aprobar':' pedidos para aprobar'):'No hay pedidos para aprobar')+'.</div>'+orden.map(x=>{
+    const mio=EST[x.prov_estado]||EST.pendiente;
+    const datos=[x.volumen?'Volumen: '+esc(x.volumen):'', x.preferidas?'Prefiere: '+esc(x.preferidas):'', x.fee!=null?'Fee: '+pesos(x.fee):''].filter(Boolean).join(' · ');
+    return `<div class="evi"><div class="ex">
+      <div class="et">${esc(x.cliente_nombre||'Boliche')} · ${esc(x.marca||'')} <span class="chip ${mio[1]}">${esc(mio[0])}</span></div>
+      ${x.necesita?`<div class="ec">${esc(x.necesita)}</div>`:''}
+      ${datos?`<div class="em">${datos}</div>`:''}
+      ${x.notas?`<div class="em">📝 ${esc(x.notas)}</div>`:''}
+      <div class="em">Lo armó ${esc(x.vendedor_nombre||'un vendedor')} el ${fFecha(x.created_at)} · ${SUP[x.sup_estado||'pendiente']}${x.prov_at&&x.prov_estado!=='pendiente'?' · tu respuesta: '+fFecha(x.prov_at):''}${x.nota_proveedor?' · “'+esc(x.nota_proveedor)+'”':''}</div>
+      ${x.prov_estado==='pendiente'&&x.estado==='pendiente'?`<div class="resv-acts"><button class="si" onclick="resolverPedidoAccion('${esc(x.id)}','aprobado')">✓ Aprobar</button><button class="no" onclick="resolverPedidoAccion('${esc(x.id)}','rechazado')">No aprobar</button></div>`:''}
+    </div></div>`;
+  }).join('');
+}
+async function resolverPedidoAccion(id,decision){
+  let nota=null;
+  if(decision==='rechazado'){ nota=prompt('¿Por qué no? (le llega al vendedor; opcional)',''); if(nota===null) return; }
+  else if(!confirm('¿Aprobar este pedido de acción?')) return;
+  try{
+    const { data:{ session } }=await hub.auth.getSession();
+    const r=await fetch('/.netlify/functions/partner-pedidos',{method:'POST',headers:{Authorization:'Bearer '+(session&&session.access_token),'Content-Type':'application/json'},body:JSON.stringify({accion:'resolver',id,decision,nota})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(d.error||'No se pudo guardar.');
+    const x=PACC.find(z=>z.id===id); if(x){ x.prov_estado=decision; x.estado=d.estado||x.estado; x.nota_proveedor=nota||x.nota_proveedor; x.prov_at=new Date().toISOString(); }
+    pintarPedidosAccion();
   }catch(e){ alert(e.message||e); }
 }
 

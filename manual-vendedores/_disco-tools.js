@@ -17,9 +17,11 @@
 //     cliente (evento_ventas). Un evento se le puede vender a todos.
 //   · ACUERDOS CON PARTNERS: pedido a la marca (qué necesita el cliente,
 //     volumen, marcas, fee; "plata que solicita" se sacó el 30/11/2026: era lo
-//     mismo que el fee). Queda 'pendiente' hasta que lo valida el
-//     supervisor en el Hub (supervisor-pedidos.html); después solo queda
-//     registrado (partner_pedidos).
+//     mismo que el fee). Queda 'pendiente' hasta que lo validan el
+//     supervisor en el Hub (supervisor-pedidos.html) Y la marca en su portal
+//     (proveedor.html#pedidos-accion; Diageo lo aprueba Grupo Peñaflor, "Otra
+//     marca" solo el supervisor). Si cualquiera no aprueba, no sale (30/11/2026).
+//     El estado final lo calcula la base (partner_pedidos, trigger).
 //
 //  Cada herramienta se engancha por el CÓDIGO de su subsección (DC_WIDGETS),
 //  y solo en el manual de discos: varios códigos son los mismos que en bares.
@@ -232,7 +234,7 @@ function dcHtmlMarcas() {
   return `<div class="cafe-q-label">¿Qué le pide el cliente a la marca?</div>
     <div class="sega-chips">${chips}</div>
     ${fichas}
-    <div class="dc-nota">El pedido de acción le llega al supervisor para validarlo. Hasta que lo apruebe, queda pendiente.</div>
+    <div class="dc-nota">El pedido de acción le llega al supervisor y a la marca: tienen que aprobarlo los dos (Diageo lo aprueba Grupo Peñaflor; "Otra marca", solo el supervisor). Si alguno no lo aprueba, no sale.</div>
     ${dcHtmlPedidos()}`;
 }
 
@@ -244,9 +246,18 @@ function dcHtmlPedidos() {
       <div class="dc-ped-info"><b>${esc(p.marca)}</b>
         <small>${esc(_dcFecha(p.created_at))}${p.vendedor_nombre ? ' · ' + esc(p.vendedor_nombre) : ''}</small>
         ${p.necesita ? `<small>${esc(p.necesita)}</small>` : ''}
-        ${p.nota_supervisor ? `<small class="dc-ped-nota">Supervisor: ${esc(p.nota_supervisor)}</small>` : ''}</div>
+        ${p.estado === 'pendiente' ? `<small>${_dcDecisiones(p)}</small>` : ''}
+        ${p.nota_supervisor ? `<small class="dc-ped-nota">Supervisor: ${esc(p.nota_supervisor)}</small>` : ''}
+        ${p.nota_proveedor ? `<small class="dc-ped-nota">${esc(p.prov_empresa || 'Marca')}: ${esc(p.nota_proveedor)}</small>` : ''}</div>
       <span class="dc-est ${e.cls}">${e.ico} ${e.txt}</span></div>`;
   }).join('');
+}
+
+// Quién falta aprobar un pedido pendiente: el supervisor y/o la marca.
+function _dcDecisiones(p) {
+  const tx = e => e === 'aprobado' ? '✓' : e === 'rechazado' ? '✗' : '⏳';
+  const sup = 'Supervisor ' + tx(p.sup_estado || 'pendiente');
+  return p.prov_requerido ? sup + ' · ' + esc(p.prov_empresa || p.marca) + ' ' + tx(p.prov_estado || 'pendiente') : sup;
 }
 
 // EVENTOS PRE ARMADOS: los planes que cargó Luciana en esta sección.
@@ -357,7 +368,13 @@ async function dcEnviarPedido(m, btn) {
     DC.enviados.push(data[0].id);
     delete DC.marcas[m];
     dcPintar('dc_marcas'); dcCambio();
-    showToast('📨 Pedido de acción enviado al supervisor', 'success');
+    showToast(data[0].prov_requerido ? '📨 Pedido de acción enviado al supervisor y a la marca' : '📨 Pedido de acción enviado al supervisor', 'success');
+    // Aviso al supervisor y a la marca (campanita), por la función partner-pedidos.
+    try {
+      const tk = (typeof _hubToken === 'function') ? await _hubToken() : null;
+      if (tk) fetch('/.netlify/functions/partner-pedidos', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'nuevo', id: data[0].id }) }).catch(() => {});
+    } catch (e) { /* el pedido ya quedó guardado; el aviso es extra */ }
   } catch (e) {
     console.warn('[discos] no se pudo enviar el pedido:', e.message);
     if (btn) btn.disabled = false;

@@ -15,8 +15,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <!-- Pedidos de los boliches a las marcas partner (manual de discos → Acuerdos
        con partners). Los carga el vendedor en la visita; acá el supervisor los
-       aprueba o rechaza. Después solo quedan registrados (partner_pedidos, en el
-       proyecto del manual). Cada supervisor ve solo los de su equipo. -->
+       aprueba o rechaza. Desde el 30/11/2026 también los aprueba la marca en su
+       portal (Diageo lo aprueba Grupo Peñaflor; "Otra marca" solo el supervisor):
+       si cualquiera de los dos no aprueba, no sale. El estado final lo calcula la
+       base (partner_pedidos, en el proyecto del manual). Cada supervisor ve solo
+       los de su equipo. -->
   <style>
     :root{
       --navy:#0d2230; --navy-2:#123043; --cream:#f6f1e8; --card:#ffffff;
@@ -156,14 +159,26 @@
       : `<div class="empty">${FILTRO==='pendiente' ? 'No hay pedidos de acción esperando tu validación. 🎉' : 'No hay pedidos de acción en esta lista.'}</div>`;
   }
 
+  // Las dos decisiones: la del supervisor y la de la marca (si la marca tiene que aprobar).
+  const DEC = { pendiente:'⏳ pendiente', aprobado:'✓ aprobó', rechazado:'✗ no aprobó' };
+  function decisiones(p){
+    const sup = `Supervisor: <b>${DEC[p.sup_estado||'pendiente']||esc(p.sup_estado)}</b>${p.revisado_por&&p.sup_estado!=='pendiente'?' ('+esc(p.revisado_por)+')':''}`;
+    const marca = p.prov_requerido
+      ? `${esc(p.prov_empresa||p.marca)}: <b>${DEC[p.prov_estado||'pendiente']||esc(p.prov_estado)}</b>${p.prov_por&&p.prov_estado!=='pendiente'?' ('+esc(p.prov_por)+')':''}`
+      : 'Marca sin portal: decide solo el supervisor';
+    return `<div class="pc-meta">${sup} · ${marca}${p.nota_proveedor?'<br>💬 '+esc(p.prov_empresa||'Marca')+': '+esc(p.nota_proveedor):''}</div>`;
+  }
+
   function card(p){
     const quien = [p.cliente_nombre||'Cliente', p.vendedor_nombre||p.vendedor_codigo].filter(Boolean).map(esc).join(' · ');
-    const pie = p.estado==='pendiente'
+    const pie = (p.estado==='pendiente' && (p.sup_estado||'pendiente')==='pendiente')
       ? `<div class="pc-btns">
            <button class="btn ok" data-id="${esc(p.id)}" onclick="resolver(this.dataset.id,'aprobado',this)">✓ Aprobar</button>
            <button class="btn no" data-id="${esc(p.id)}" onclick="resolver(this.dataset.id,'rechazado',this)">✗ Rechazar</button>
          </div>`
-      : `<div class="pc-rev">${ESTADOS[p.estado]||esc(p.estado)} por ${esc(p.revisado_por||'—')}${p.revisado_at?' · '+cuando(p.revisado_at):''}${p.nota_supervisor?'<br>💬 '+esc(p.nota_supervisor):''}</div>`;
+      : (p.estado==='pendiente'
+        ? `<div class="pc-rev">Ya lo aprobaste${p.revisado_at?' el '+cuando(p.revisado_at):''}. Falta que lo apruebe ${esc(p.prov_empresa||'la marca')}.</div>`
+        : `<div class="pc-rev">${ESTADOS[p.estado]||esc(p.estado)}${p.revisado_at?' · '+cuando(p.revisado_at):''}${p.nota_supervisor?'<br>💬 '+esc(p.nota_supervisor):''}</div>`);
     return `<div class="pcard">
       <div class="pc-top"><div><div class="pc-marca">${esc(p.marca)}</div><div class="pc-cli">${quien}</div></div>
         <span class="est ${esc(p.estado)}">${ESTADOS[p.estado]||esc(p.estado)}</span></div>
@@ -176,6 +191,7 @@
       </div>
       ${p.notas?`<div class="pc-meta">📝 ${esc(p.notas)}</div>`:''}
       <div class="pc-meta">Cargado el ${cuando(p.created_at)}</div>
+      ${decisiones(p)}
       ${pie}
     </div>`;
   }
@@ -190,8 +206,9 @@
       if(nota===null) return;
     } else if(!confirm(`¿Aprobar el pedido de acción de ${p.cliente_nombre||'este cliente'} a ${p.marca}?`)) return;
     btn.disabled = true;
-    const cambios = { estado, nota_supervisor: (nota||'').trim()||null, revisado_por: NOMBRE_SUP||'Supervisor', revisado_at: new Date().toISOString() };
-    const { data, error } = await man.from('partner_pedidos').update(cambios).eq('id', id).eq('estado','pendiente').select('*');
+    // Se guarda la decisión del supervisor; el estado final lo calcula la base con la de la marca.
+    const cambios = { sup_estado: estado, nota_supervisor: (nota||'').trim()||null, revisado_por: NOMBRE_SUP||'Supervisor', revisado_at: new Date().toISOString() };
+    const { data, error } = await man.from('partner_pedidos').update(cambios).eq('id', id).eq('sup_estado','pendiente').eq('estado','pendiente').select('*');
     if(error || !data || !data.length){
       btn.disabled = false;
       alert(error ? 'No se pudo guardar: '+error.message : 'Ese pedido de acción ya lo había resuelto otra persona. Actualizo la lista.');
@@ -199,6 +216,8 @@
     }
     Object.assign(p, data[0]);
     render();
+    // Aviso al vendedor si ya quedó resuelto (función partner-pedidos).
+    try { await fetch('/.netlify/functions/partner-pedidos', { method:'POST', headers:{ Authorization:'Bearer '+TOKEN, 'Content-Type':'application/json' }, body: JSON.stringify({ accion:'decidio', id }) }); } catch(e){}
   }
 
   async function cargar(){
@@ -231,7 +250,7 @@
       PEDIDOS=[]; render(); return;
     }
     PEDIDOS = data||[];
-    const pend = PEDIDOS.filter(p=>p.estado==='pendiente').length;
+    const pend = PEDIDOS.filter(p=>p.estado==='pendiente' && (p.sup_estado||'pendiente')==='pendiente').length;
     document.getElementById('sub').textContent = pend
       ? `${pend} pedido${pend!==1?'s':''} de acción de tu equipo esperando tu validación.`
       : 'No hay pedidos de acción pendientes de tu equipo.';
