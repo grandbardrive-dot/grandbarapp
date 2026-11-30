@@ -8,7 +8,8 @@
 //     supervisor; en la visita el beneficio sale aprobado.
 //   - POST cancelar (el vendedor que la pidió, mientras esté pendiente).
 //   - GET: el proveedor ve las suyas; el vendedor, las de un cliente
-//     (?vista=cliente&cliente_codigo=); el supervisor, las de su equipo (?vista=equipo);
+//     (?vista=cliente&cliente_codigo=); el supervisor, las de su equipo (?vista=equipo,
+//     pantalla supervisor-reservas.html, solo consulta);
 //     Trade, el equipo comercial y Desarrollo ven todas.
 //   Tabla reservas_beneficios (Hub) sin políticas: solo se usa desde acá.
 //   Env: HUB_SERVICE_ROLE
@@ -112,7 +113,7 @@ exports.handler = async (event) => {
       const det = (r0.plan_nombre || 'Beneficio') + ' · ' + (r0.cliente_nombre || r0.cliente_codigo) + ' · ' + fCorta(r0.fecha) + (b.nota ? ' — ' + texto(b.nota, 140) : '');
       await avisar(r0.vendedor_id, ok ? '✅' : '❌', (ok ? 'Aprobaron tu reserva' : 'Rechazaron tu reserva') + ' de ' + (r0.proveedor || 'el proveedor'), det, 'manual-vendedores/clientes.html');
       const vend = (await hub('usuarios?id=eq.' + encodeURIComponent(r0.vendedor_id || '') + '&select=id,canal,region,codigo_vendedor'))[0];
-      if (vend) await Promise.all((await supervisoresDe(vend)).map(id => avisar(id, ok ? '✅' : '❌', 'Reserva ' + (ok ? 'aprobada' : 'rechazada') + ' · ' + (r0.vendedor_nombre || ''), det, 'hub.html')));
+      if (vend) await Promise.all((await supervisoresDe(vend)).map(id => avisar(id, ok ? '✅' : '❌', 'Reserva ' + (ok ? 'aprobada' : 'rechazada') + ' · ' + (r0.vendedor_nombre || ''), det, 'supervisor-reservas.html')));
       return json(200, { ok: true });
     }
 
@@ -149,7 +150,7 @@ exports.handler = async (event) => {
     const provUsers = await hub('usuarios?rol=eq.proveedor&select=id,nombre,empresa,activo');
     const dest = (Array.isArray(provUsers) ? provUsers : []).filter(u => u.activo !== false && coincide(fila.proveedor, u.empresa || u.nombre));
     await Promise.all(dest.map(u => avisar(u.id, '🎟️', 'Pedido de reserva: ' + (fila.plan_nombre || 'beneficio'), det + ' · para aprobar', 'proveedor.html#reservas')));
-    await Promise.all((await supervisoresDe(perfil)).map(id => avisar(id, '🎟️', 'Solicitó una visita para un cliente · ' + (fila.vendedor_nombre || ''), (fila.plan_nombre || 'Beneficio') + ' · ' + (fila.cliente_nombre || '') + ' · ' + fCorta(fecha) + ' · esperando al proveedor', 'hub.html')));
+    await Promise.all((await supervisoresDe(perfil)).map(id => avisar(id, '🎟️', 'Solicitó una visita para un cliente · ' + (fila.vendedor_nombre || ''), (fila.plan_nombre || 'Beneficio') + ' · ' + (fila.cliente_nombre || '') + ' · ' + fCorta(fecha) + ' · esperando al proveedor', 'supervisor-reservas.html')));
 
     return json(200, { ok: true, reserva: guardada, proveedor_con_portal: dest.length > 0, proveedor: fila.proveedor });
   } catch (e) {
