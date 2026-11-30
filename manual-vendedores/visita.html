@@ -3112,7 +3112,7 @@ body { background:transparent !important; }
         <div class="plan-body" id="pb-${sec.id}__${p.id}">
           <div class="plan-desc">${esc(p.desc)}</div>
           ${planReglasHtml(p)}
-          <div class="tags-row">${p.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
+          ${(widgetDe(sec) || {}).tipo === 'p11t' ? '' : `<div class="tags-row">${p.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`}
           ${(window.GBEvid ? GBEvid.boton({ t: 'plan', id: p.id, titulo: p.titulo, prov: p.proveedor, req: p.requiere_evidencia === true }) : '')}
           ${p.pdf_url ? `<a href="${esc(p.pdf_url)}" target="_blank" rel="noopener"
             style="display:inline-flex;align-items:center;gap:6px;margin-top:10px;
@@ -4250,7 +4250,8 @@ body { background:transparent !important; }
       // Sin grilla de ofertas: igual muestra las del catálogo marcadas en esta sección.
       if (!w || w.tipo !== 'ofertas') cargarOfertasMarcadas(sec.id);
       if (!w) return;
-      if (w.tipo === 'propuestas') cargarPropuestasIncorp(sec.id, w.categoria, w.cartLabel);
+      if (w.tipo === 'propuestas') cargarPropuestasIncorp(sec.id, w.categoria, w.cartLabel, w);
+      else if (w.tipo === 'p11t') cargarPenaflor11T(sec.id);
       else if (w.tipo === 'ofertas') cargarOfertasWidget(w.dataKey, sec.id);
       else if (w.tipo === 'mix_ideal') cargarMixIdeal(sec.id);
       else if (w.tipo === 'frigobar') cargarFrigobar(sec.id);
@@ -4894,6 +4895,9 @@ body { background:transparent !important; }
   // de cero o copiada de otro rubro tiene su herramienta aunque su código sea otro.
   const WIDGET_ELEGIDO = {
     propuestas_vino:     { tipo: 'propuestas', categoria: 'vino' },
+    // Grupo Peñaflor (30/11/2026, revisión del manual)
+    penaflor_innovaciones: { tipo: 'propuestas', categoria: 'vino', grupo: 'innovaciones', sinCompraMeses: 6 },
+    penaflor_11t:        { tipo: 'p11t' },
     propuestas_spirit:   { tipo: 'propuestas', categoria: 'spirit' },
     propuestas_futuras:  { tipo: 'propuestas', categoria: 'futuras', cartLabel: 'Futuras incorporaciones' },
     ofertas:             { tipo: 'ofertas' },          // el dataKey se completa con el código de la sección
@@ -4962,6 +4966,7 @@ body { background:transparent !important; }
     const w = widgetDe(sec);
     if (!w) return '';
     if (w.tipo === 'propuestas')        return `<div class="prop-wrap" id="propuestas-incorp-${sec.id}"><div class="prop-loading">Cargando propuestas…</div></div>`;
+    if (w.tipo === 'p11t')              return `<div class="prop-wrap" id="p11t-${sec.id}"><div class="prop-loading">Cargando líneas 11T…</div></div>`;
     if (w.tipo === 'ofertas')           return `<div class="ofertas-wrap" id="ofertas-bodegas-${sec.id}"><div class="prop-loading">Cargando ofertas…</div></div>`;
     if (w.tipo === 'mix_ideal')         return `<div class="mix-wrap" id="mix-ideal-${sec.id}"><div class="prop-loading">Cargando mixes…</div></div>`;
     if (w.tipo === 'frigobar')          return `<div class="mix-wrap" id="frigobar-${sec.id}"><div class="prop-loading">Cargando packs…</div></div>`;
@@ -5117,10 +5122,74 @@ body { background:transparent !important; }
     }).join('');
   }
 
-  async function cargarPropuestasIncorp(secId, categoria, cartLabel) {
+  // ¿El cliente compró este producto en los últimos `dias`? Compara el nombre de la propuesta
+  // con lo que le facturamos (todas las palabras del nombre tienen que estar en el artículo).
+  const _NOM_VACIAS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'x', 'y', 'con', 'ml', 'cc', 'lt']);
+  const _tokensNom = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 1 && !_NOM_VACIAS.has(w));
+  function _compradoReciente(nombre, dias) {
+    const tk = _tokensNom(nombre);
+    if (!tk.length) return false;
+    return (_histProductos || []).some(p => p.diasUlt <= dias && (() => {
+      const pt = _tokensNom(p.nombre);
+      return tk.every(w => pt.some(x => x === w || x.startsWith(w) || w.startsWith(x) && x.length > 3));
+    })());
+  }
+
+  // ── Peñaflor · 11T (30/11/2026, revisión del manual) ──────────────────────
+  // Las líneas 11T con objetivo en el canal del cliente este mes (penaflor_11t_reporte, que
+  // arma plan11t-background con los objetivos de Peñaflor) que el cliente NO compró en los
+  // últimos 6 meses (ventas_cliente + penaflor_11t_skus), como dice la condición del plan 11T.
+  // El plan de la sección va arriba, sin su lista de líneas: la lista es esta.
+  const _CANAL_11T = { restaurante: 'on_premise', hotel: 'on_premise', bar: 'on_premise_noche', disco: 'on_premise_noche',
+    vinoteca: 'vinotecas', 'tienda de bebidas': 'tienda_bebidas', tienda_bebidas: 'tienda_bebidas' };
+  const _CANAL_11T_TX = { on_premise: 'restaurantes y hoteles', on_premise_noche: 'bares y discos', vinotecas: 'vinotecas', tienda_bebidas: 'tiendas de bebidas' };
+  async function cargarPenaflor11T(secId) {
+    const el = document.getElementById(`p11t-${secId}`);
+    if (!el) return;
+    const canal = _CANAL_11T[String(cliente.tipo || '').toLowerCase()];
+    if (!canal) { el.innerHTML = `<div class="prop-loading">Este tipo de cliente no tiene líneas 11T.</div>`; return; }
+    const ar = new Date(Date.now() - 3 * 3600e3).toISOString();
+    const mes = ar.slice(0, 7), desdeMes = mes + '-01';
+    const DIAS = 183;   // 6 meses
+    const mesTx = new Date(desdeMes + 'T12:00:00').toLocaleDateString('es-AR', { month: 'long' });
+    let lineas = [];
+    try {
+      const { data } = await sb.from('penaflor_11t_reporte').select('data').eq('mes', mes).maybeSingle();
+      lineas = ((data && data.data && data.data.lineas) || [])
+        .filter(l => l.canal === canal && String(l.tipo || '11t') === '11t' && Number(l.objetivo) > 0)
+        .map(l => l.linea);
+    } catch (e) {}
+    if (!lineas.length) { el.innerHTML = `<div class="prop-loading">Todavía no están cargados los objetivos 11T de ${esc(mesTx)}.</div>`; return; }
+    const skusDe = {};
+    try {
+      const { data } = await sb.from('penaflor_11t_skus').select('sku,linea').in('linea', lineas);
+      (data || []).forEach(r => (skusDe[r.linea] = skusDe[r.linea] || new Set()).add(String(r.sku)));
+    } catch (e) {}
+    try { await cargarHistorialCompra(); } catch (e) {}
+    const compradas = new Set(lineas.filter(l => (_histProductos || []).some(p => p.diasUlt <= DIAS && skusDe[l] && skusDe[l].has(String(p.sku)))));
+    const faltan = lineas.filter(l => !compradas.has(l));
+    const label = '11T Peñaflor';
+    el.innerHTML = `<div class="prop-head">🎯 Líneas 11T de ${esc(_CANAL_11T_TX[canal] || canal)} que no compró en los últimos 6 meses:</div>`
+      + (faltan.length ? faltan.map((l, i) => {
+          const ya = !!cartFind(label, l);
+          return `<div class="cmp-li"><div class="t"><b>${esc(l)}</b><span>Línea 11T con objetivo en ${esc(mesTx)}</span></div>`
+            + `<button type="button" class="cmp-btn" ${ya ? 'disabled' : ''} onclick="p11tOfrecer(this,'${escJs(l)}')">${ya ? '✓ En el carrito' : '+ Ofrecer'}</button></div>`;
+        }).join('') : `<div class="prop-loading">Ya compró todas las líneas 11T de su canal en los últimos 6 meses.</div>`)
+      + (compradas.size ? `<div class="cmp-nota">Compró en los últimos 6 meses: ${[...compradas].map(esc).join(', ')}.</div>` : '');
+    faltan.forEach(l => marcarOfrecido(l, label));
+  }
+  function p11tOfrecer(btn, linea) {
+    cartAdd('11T Peñaflor', linea, 'Presentada', 1, 'cajas');
+    if (btn) { btn.textContent = '✓ En el carrito'; btn.disabled = true; }
+    showToast(`🛒 Presentada: ${linea}`, 'success');
+  }
+
+  async function cargarPropuestasIncorp(secId, categoria, cartLabel, opts) {
     const el = document.getElementById(`propuestas-incorp-${secId}`);
     if (!el) return;
     const sec = cartLabel || PROP_SECCION_CARRITO;
+    opts = opts || {};
     let props = [];
     try {
       const { data } = await sb.from('propuestas_incorporacion').select('*').eq('activo', true).order('orden');
@@ -5129,6 +5198,26 @@ body { background:transparent !important; }
       const uuidSec = (buscarSec(secId) || {})._uuid;
       props = (data || []).filter(p => segVa(p, uuidSec) && (segMarcado(p) || !categoria || p.categoria === categoria));
     } catch {}
+    // Peñaflor · Innovaciones (30/11/2026): solo las del grupo y solo lo que el cliente no
+    // compró en los últimos N meses (también las líneas de los planes de la sección).
+    let _yaComprado = () => false;
+    if (opts.grupo) {
+      props = props.filter(p => String(p.grupo || '').trim().toLowerCase() === opts.grupo);
+      // "Queda el plan, mostrando solo los productos que corresponden": si la sección tiene plan,
+      // sus líneas son la lista de productos y no se repiten las propuestas del mismo grupo.
+      if (((buscarSec(secId) || {}).planes || []).length) props = [];
+    }
+    if (opts.sinCompraMeses) {
+      try { await cargarHistorialCompra(); } catch (e) {}
+      const dias = Math.round(opts.sinCompraMeses * 30.5);
+      _yaComprado = nombre => _compradoReciente(nombre, dias);
+      const antes = props.length;
+      props = props.filter(p => !_yaComprado(p.nombre));
+      if (antes && !props.length && !((buscarSec(secId) || {}).planes || []).length) {
+        el.innerHTML = `<div class="prop-loading">Este cliente ya compró todas en los últimos ${opts.sinCompraMeses} meses.</div>`;
+        return;
+      }
+    }
     const textosProv = await _getPropTextos();
     // Los planes de la sección también van en esta lista (11/11/2026, pedido del usuario: que
     // aparezcan "todas las que estén cargadas en esa sección", no solo las propuestas; en Vinos
@@ -5153,7 +5242,7 @@ body { background:transparent !important; }
     // productos repetidos).
     const conPropuestas = new Set(Object.keys(porProv));
     planesSec.forEach(pl => { const k = provDe(pl.proveedor || pl.titulo); (planesDe[k] = planesDe[k] || []).push(pl); });
-    const lineasPlan = (pl, prov) => conPropuestas.has(prov) ? [] : ((pl.tags && pl.tags.length) ? pl.tags : [pl.titulo]).filter(Boolean);
+    const lineasPlan = (pl, prov) => conPropuestas.has(prov) ? [] : ((pl.tags && pl.tags.length) ? pl.tags : [pl.titulo]).filter(Boolean).filter(l => !_yaComprado(l));
     Object.values(porProv).flat().forEach(p => marcarOfrecido(p.nombre, sec));   // Mejora 3: registrar lo ofrecido
     Object.entries(planesDe).forEach(([prov, pls]) => pls.forEach(pl => lineasPlan(pl, prov).forEach(l => marcarOfrecido(l, sec))));
     const todos = [...new Set(Object.keys(planesDe).concat(Object.keys(porProv)))];
