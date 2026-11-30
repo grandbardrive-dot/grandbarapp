@@ -307,6 +307,12 @@
   .oferta-qty-u.on { background: #2D6A4F; color: #fff; }
   .oferta-qty-input { width: 46px; padding: 4px 5px; text-align: center; border: 1px solid rgba(45,106,79,.3);
     border-radius: 6px; font-family: 'DM Mono',monospace; font-size: 12px; font-weight: 700; color: var(--azul); }
+  /* Reservas de beneficios exclusivos (30/11/2026) */
+  .resv { margin-top:8px; }
+  .resv-btn { display:inline-flex; align-items:center; gap:5px; padding:7px 12px; border-radius:8px; border:0; background:var(--azul,#1F447F); color:#fff; font:inherit; font-size:12.5px; font-weight:700; cursor:pointer; }
+  .resv-est { font-size:12.5px; font-weight:700; padding:7px 10px; border-radius:8px; margin-bottom:6px; }
+  .resv-est.ok { background:#eaf5ef; color:#2f6f5e; } .resv-est.no { background:#fbeaea; color:#9b2626; } .resv-est.pend { background:#f7efdc; color:#8a6a1f; }
+  .resv-x { background:none; border:0; color:var(--text3); font:inherit; font-size:12px; text-decoration:underline; cursor:pointer; padding:0; }
   /* Degustaciones con fecha (30/11/2026) */
   .degu-btn { display:inline-flex; align-items:center; gap:5px; margin-top:8px; margin-right:6px; padding:6px 11px; border-radius:8px; border:1px solid var(--green,#2D6A4F);
     background:#fff; color:var(--green,#2D6A4F); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
@@ -3019,6 +3025,7 @@ body { background:transparent !important; }
     // El Torneo Doña Paula terminó (16/11/2026): se sacó de la visita de todos los manuales.
     cargarProgresos();
     cargarSeccionesEspeciales();
+    cargarReservas();   // Beneficios exclusivos: estado de las reservas de este cliente (30/11/2026)
     // Evidencias de las acciones de Luciana: botón en cada acción y, en la Introducción,
     // lo que se cerró en visitas anteriores y todavía no tiene fotos (14/10/2026).
     if (window.GBEvid) GBEvid.init({ cliente, token: _hubToken, sb, toast: showToast })
@@ -3137,6 +3144,7 @@ body { background:transparent !important; }
           ${planReglasHtml(p)}
           ${(widgetDe(sec) || {}).tipo === 'p11t' ? '' : `<div class="tags-row">${p.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`}
           ${/degustaci/i.test(sec.titulo || '') ? botonDegustacion({ t: 'plan', id: p.id, titulo: p.titulo, prov: p.proveedor, req: p.requiere_evidencia === true }) : ''}
+          ${sec.especial === 'vt_partners' || /beneficios?\s+exclusiv/i.test(sec.titulo || '') ? `<div class="resv" data-plan="${esc(p.id)}" data-titulo="${esc(p.titulo)}" data-prov="${esc(p.proveedor)}"><button type="button" class="resv-btn" onclick="abrirReserva(this)">🎟️ Reservar</button></div>` : ''}
           ${(window.GBEvid ? GBEvid.boton({ t: 'plan', id: p.id, titulo: p.titulo, prov: p.proveedor, req: p.requiere_evidencia === true, placa: p.placa_url || null }) : '')}
           ${p.pdf_url ? `<a href="${esc(p.pdf_url)}" target="_blank" rel="noopener"
             style="display:inline-flex;align-items:center;gap:6px;margin-top:10px;
@@ -7459,6 +7467,91 @@ body { background:transparent !important; }
     const fs = (it && it.origen && Array.isArray(it.origen.fechas)) ? it.origen.fechas : [];
     return `<button type="button" class="degu-btn${fs.length ? ' ok' : ''}" data-degu-k="${esc(meta.t + '|' + meta.id)}" data-degu="${esc(encodeURIComponent(JSON.stringify(meta)))}"
       onclick="abrirDegustacion(JSON.parse(decodeURIComponent(this.dataset.degu)))">${fs.length ? '📅 ' + fs.map(f => f.slice(8, 10) + '/' + f.slice(5, 7)).join(', ') + ' · cambiar' : '📅 Agendar degustación'}</button>`;
+  }
+
+  // ── Beneficios exclusivos: reservas (30/11/2026, revisión del manual) ─────
+  // El vendedor reserva el beneficio para el cliente con una fecha; lo aprueba el proveedor
+  // desde su portal y al supervisor le llega el estado (función reservas-beneficios).
+  let _reservas = [], _resvPlan = null;
+  async function cargarReservas() {
+    if (!document.querySelector('.resv[data-plan]')) return;
+    try {
+      const token = await _hubToken();
+      if (!token) return;
+      const r = await fetch('/.netlify/functions/reservas-beneficios?vista=cliente&cliente_codigo=' + encodeURIComponent(cliente.codigo_cliente), { headers: { Authorization: 'Bearer ' + token } });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { _reservas = d.reservas || []; pintarReservas(); }
+    } catch (e) {}
+  }
+  function pintarReservas() {
+    const fc = f => String(f || '').slice(8, 10) + '/' + String(f || '').slice(5, 7);
+    document.querySelectorAll('.resv[data-plan]').forEach(el => {
+      const r = _reservas.find(x => String(x.plan_id) === el.dataset.plan && x.estado !== 'cancelada');
+      const btn = '<button type="button" class="resv-btn" onclick="abrirReserva(this)">🎟️ ' + (r ? 'Reservar otra fecha' : 'Reservar') + '</button>';
+      if (!r) { el.innerHTML = btn; return; }
+      const prov = r.proveedor ? esc(r.proveedor) : 'el proveedor';
+      el.innerHTML = r.estado === 'aprobada'
+        ? `<div class="resv-est ok">✅ Aprobada para el ${fc(r.fecha)}${r.nota ? ' · ' + esc(r.nota) : ''}</div>`
+        : r.estado === 'rechazada'
+          ? `<div class="resv-est no">❌ ${prov} no la aprobó para el ${fc(r.fecha)}${r.nota ? ': ' + esc(r.nota) : ''}</div>${btn}`
+          : `<div class="resv-est pend">⏳ Reserva pedida para el ${fc(r.fecha)} · esperando a ${prov}</div><button type="button" class="resv-x" onclick="cancelarReserva('${esc(r.id)}')">Cancelar la reserva</button>`;
+    });
+  }
+  function abrirReserva(btn) {
+    const box = btn.closest('.resv'); if (!box) return;
+    _resvPlan = { id: box.dataset.plan, titulo: box.dataset.titulo, prov: box.dataset.prov };
+    let ov = document.getElementById('resv-ov');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'resv-ov'; ov.className = 'degu-ov';
+      ov.innerHTML = `<div class="degu-md" role="dialog" aria-modal="true" aria-labelledby="resv-tit">
+        <div class="degu-hd"><b id="resv-tit">Reservar beneficio</b><button type="button" class="degu-x" onclick="cerrarReserva()" aria-label="Cerrar">✕</button></div>
+        <div class="degu-bd"><div class="degu-acc" id="resv-acc"></div>
+          <label class="degu-lb" for="resv-fecha">¿Para qué día?</label><input type="date" id="resv-fecha" class="degu-in">
+          <div class="degu-acc" style="background:#fff;border:1px dashed #dfe3e6;font-size:12.5px;color:#6d7d85">La aprueba el proveedor desde su portal. A tu supervisor le llega el aviso y cuando la aprueben te avisamos.</div>
+          <div class="degu-msg" id="resv-msg"></div></div>
+        <div class="degu-ft"><button type="button" class="degu-no" onclick="cerrarReserva()">Cancelar</button><button type="button" class="degu-si" id="resv-ok" onclick="guardarReserva()">Pedir la reserva</button></div>
+      </div>`;
+      ov.addEventListener('click', e => { if (e.target === ov) cerrarReserva(); });
+      document.body.appendChild(ov);
+    }
+    document.getElementById('resv-acc').innerHTML = `<b>${esc(_resvPlan.titulo || 'Beneficio')}</b><small>${esc(_resvPlan.prov || '')}${_resvPlan.prov ? ' · ' : ''}${esc(cliente.nombre || '')}</small>`;
+    const f = document.getElementById('resv-fecha');
+    f.min = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); f.value = '';
+    document.getElementById('resv-msg').textContent = '';
+    ov.classList.add('open');
+  }
+  function cerrarReserva() { const ov = document.getElementById('resv-ov'); if (ov) ov.classList.remove('open'); }
+  async function guardarReserva() {
+    const msg = document.getElementById('resv-msg'), ok = document.getElementById('resv-ok');
+    const fecha = document.getElementById('resv-fecha').value;
+    if (!fecha) { msg.textContent = 'Elegí el día.'; return; }
+    const token = await _hubToken();
+    if (!token) { msg.textContent = 'Para reservar, entrá al manual desde el Portal con tu cuenta.'; return; }
+    ok.disabled = true; const tx = ok.textContent; ok.textContent = 'Enviando…'; msg.textContent = '';
+    try {
+      const r = await fetch('/.netlify/functions/reservas-beneficios', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan_id: _resvPlan.id, fecha, cliente_id: cliente.id, cliente_codigo: cliente.codigo_cliente, cliente_nombre: cliente.nombre }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'No se pudo pedir la reserva.');
+      if (d.reserva) _reservas.unshift(d.reserva);
+      pintarReservas();
+      cartAdd('Beneficios exclusivos', (_resvPlan.titulo || 'Beneficio') + ' · ' + fecha.slice(8, 10) + '/' + fecha.slice(5, 7), 'Reserva pedida');
+      cerrarReserva();
+      showToast(d.proveedor_con_portal ? '🎟️ Reserva pedida: le llegó a ' + (d.proveedor || 'el proveedor') + ' para aprobar' : '🎟️ Reserva pedida. ' + (d.proveedor || 'El proveedor') + ' todavía no tiene usuario en el portal: avisale a Trade.', 'success');
+    } catch (e) { msg.textContent = e.message || String(e); }
+    finally { ok.disabled = false; ok.textContent = tx; }
+  }
+  async function cancelarReserva(id) {
+    if (!confirm('¿Cancelar la reserva?')) return;
+    try {
+      const token = await _hubToken();
+      const r = await fetch('/.netlify/functions/reservas-beneficios', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'cancelar', id }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'No se pudo cancelar.');
+      const x = _reservas.find(z => z.id === id); if (x) x.estado = 'cancelada';
+      pintarReservas();
+    } catch (e) { showToast(e.message || 'No se pudo cancelar.', 'error'); }
   }
 
   // La acción queda cerrada: en los acuerdos de la visita como aceptada.
