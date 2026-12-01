@@ -204,17 +204,6 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const EMBED=new URLSearchParams(location.search).get('embed')==='1';
 // En modo embed, le avisamos al contenedor el alto real para que el iframe crezca
 // al contenido y NO haya doble barra de scroll (scrollea solo la página).
-const VIEW={top:0,vh:0};
-if(EMBED){
-  const postH=()=>{ try{ parent.postMessage({type:'ejec-height', h: Math.ceil(document.body.scrollHeight)}, '*'); }catch(e){} };
-  addEventListener('load', postH); addEventListener('resize', postH);
-  document.addEventListener('click', ()=>{ postH(); setTimeout(postH,120); setTimeout(postH,420); });
-  try{ new ResizeObserver(postH).observe(document.body); }catch(e){}
-  // El contenedor nos dice dónde está mirando el usuario, para abrir el modal ahí
-  // (si no, con el iframe alto, el position:fixed caería arriba de todo).
-  addEventListener('message', e=>{ const d=e&&e.data; if(d&&d.type==='ejec-view'){ VIEW.top=d.top||0; VIEW.vh=d.vh||0; document.querySelectorAll('.ov:not([hidden])').forEach(posOv); } });
-}
-function posOv(o){ if(!EMBED||!o) return; o.style.position='absolute'; o.style.top=(VIEW.top||0)+'px'; o.style.left='0'; o.style.right='0'; o.style.bottom='auto'; o.style.height=(VIEW.vh||window.innerHeight)+'px'; }
 let HUBCLI=null, DATA=null, FOTOS=[], ACTUAL=null, CARTERA=[], PROV=null, ESKAF=false;
 const IC={
   cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 8h3l1.5-2h9L18 8h3v11H3z"/><circle cx="12" cy="13" r="3.2"/></svg>',
@@ -222,8 +211,8 @@ const IC={
 };
 function hub(){ return HUBCLI=HUBCLI||supabase.createClient('https://xqhyemccbwmzxqzkrtwa.supabase.co','sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc'); }
 async function token(){ try{ const {data}=await hub().auth.getSession(); return data&&data.session&&data.session.access_token||null; }catch(e){ return null; } }
-function abrir(id){ const o=document.getElementById(id); o.hidden=false; if(EMBED){ try{ parent.postMessage({type:'ejec-need-view'}, '*'); }catch(e){} posOv(o); } else { document.body.style.overflow='hidden'; } }
-function cerrar(id){ document.getElementById(id).hidden=true; if(!EMBED) document.body.style.overflow=''; }
+function abrir(id){ document.getElementById(id).hidden=false; document.body.style.overflow='hidden'; }
+function cerrar(id){ document.getElementById(id).hidden=true; document.body.style.overflow=''; }
 function money(n){ return '$'+Math.round(n).toLocaleString('es-AR'); }
 function fcorta(f){ if(!f) return ''; const p=String(f).slice(0,10).split('-'); return p[2]+'/'+p[1]; }
 const COMING=[
