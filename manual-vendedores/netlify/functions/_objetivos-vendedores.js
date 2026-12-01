@@ -9,8 +9,10 @@
 //     la última es TOTAL: de ahí sale el orden y los equipos del reporte diario.
 //     La planilla trae el nombre, no el código: se cruza con el nombre del Manual.
 //   · "Objetivo CCC.xlsx": objetivo de clientes con compra, por número de vendedor.
-//  Las dos se leen por gviz (están compartidas por link). El archivo no dice el mes:
-//  Administración los pisa cada mes. Si suben uno nuevo (otro link), cambiar acá.
+//  Las dos se leen por gviz (están compartidas por link). Si suben uno nuevo (otro link), cambiar acá.
+//  01/12/2026: "Objetivo CCC" pasó a tener una hoja por mes ("11-Noviembre-2026"); cada mes
+//  lee la suya (ver hojaParaMes). "Presupuesto Ventas" todavía tiene una sola hoja, que vale
+//  para el mes en curso; si también la pasan a hojas por mes, funciona igual.
 // ============================================================
 const PRESUPUESTO = '10aWYQdhuoZLM9lrhTJdkTwQcia-dClez';   // SHARE / Presupuesto Ventas.xlsx
 const OBJ_CLIENTES = '1Ej_ckOWLEEGVZJKi3TaDItrOkzXOL6YU';  // SHARE / Objetivo CCC.xlsx (clientes con compra)
@@ -64,12 +66,97 @@ async function hoja(id, nombreHoja) {
   return csv(await r.text());
 }
 
+// ---------- Una hoja por mes (01/12/2026) ----------
+// Sebastián pasó "Objetivo CCC" a una hoja por mes ("09-Septiembre-2026", "10-Octubre-2026"…).
+// gviz sin nombre de hoja, o con un nombre que no existe, devuelve la PRIMERA hoja sin avisar
+// (septiembre): por eso primero se bajan los nombres reales de las hojas (xl/workbook.xml del
+// .xlsx) y se pide la del mes. Si una planilla no tiene hojas por mes, su única hoja vale para
+// el mes en curso, como antes.
+const zlib = require('zlib');
+const MESES_N = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const mesActualAR = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 7);
+
+// Nombres de las hojas de un .xlsx (Buffer), en orden: se lee xl/workbook.xml del zip.
+function hojasXlsx(buf) {
+  let e = buf.length - 22;
+  while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('el archivo no es un Excel');
+  const n = buf.readUInt16LE(e + 10);
+  let p = buf.readUInt32LE(e + 16);
+  for (let i = 0; i < n && buf.readUInt32LE(p) === 0x02014b50; i++) {
+    const metodo = buf.readUInt16LE(p + 10), tam = buf.readUInt32LE(p + 20);
+    const ln = buf.readUInt16LE(p + 28), lx = buf.readUInt16LE(p + 30), lc = buf.readUInt16LE(p + 32);
+    const off = buf.readUInt32LE(p + 42);
+    if (buf.toString('utf8', p + 46, p + 46 + ln) === 'xl/workbook.xml') {
+      const ini = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
+      const crudo = buf.subarray(ini, ini + tam);
+      const xml = (metodo === 8 ? zlib.inflateRawSync(crudo) : crudo).toString('utf8');
+      return [...xml.matchAll(/<sheet\b[^>]*\bname="([^"]*)"/g)].map(m => m[1]
+        .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+    }
+    p += 46 + ln + lx + lc;
+  }
+  throw new Error('el Excel no tiene hojas');
+}
+
+// Hojas de un archivo de Drive compartido por link (se guardan 10 minutos).
+const _hojas = {};
+async function hojasDe(id) {
+  const c = _hojas[id];
+  if (c && Date.now() - c.t < 10 * 60 * 1000) return c.hojas;
+  const r = await fetch('https://drive.google.com/uc?export=download&id=' + id, { redirect: 'follow' });
+  if (!r.ok) throw new Error('Drive respondió ' + r.status + ' al bajar el archivo');
+  const hojas = hojasXlsx(Buffer.from(await r.arrayBuffer()));
+  _hojas[id] = { t: Date.now(), hojas };
+  return hojas;
+}
+
+// ¿Esta hoja es de un mes? Devuelve 'AAAA-MM' o null. Acepta "11-Noviembre-2026",
+// "Noviembre 2026", "11-2026"… (número o nombre del mes, y el año).
+function mesDeHoja(nombre) {
+  const t = norm(nombre);
+  const anio = (t.match(/\b(20\d\d)\b/) || [])[1];
+  if (!anio) return null;
+  const palabras = t.split(' ');
+  let m = MESES_N.findIndex(x => palabras.includes(x)) + 1;
+  if (!m && palabras.includes('setiembre')) m = 9;
+  if (!m) { const x = t.match(/^(\d{1,2})\b/); if (x && +x[1] >= 1 && +x[1] <= 12) m = +x[1]; }
+  return m ? anio + '-' + String(m).padStart(2, '0') : null;
+}
+
+// Hoja a leer de una planilla para el mes 'AAAA-MM':
+//  · con hojas por mes → la de ese mes, o null si todavía no está;
+//  · sin hojas por mes → `unica` (o la primera) solo si es el mes en curso; si no, null.
+async function hojaParaMes(id, mes, unica) {
+  const hojas = await hojasDe(id);
+  const porMes = hojas.filter(h => mesDeHoja(h));
+  if (porMes.length) return porMes.find(h => mesDeHoja(h) === mes) || null;
+  if (mes !== mesActualAR()) return null;
+  return unica && hojas.includes(unica) ? unica : hojas[0];
+}
+
 // Fila en MAYÚSCULAS = subtotal de un equipo (o TOTAL).
 const esGrupo = s => { const t = String(s || '').trim(); return /[A-Z]/.test(t) && t === t.toUpperCase(); };
 
-// Presupuesto Ventas, en el orden de la planilla: [{ nombre, vinos, spirits, grupo }].
+// Presupuesto Ventas de un mes 'AAAA-MM' (por defecto el en curso), en el orden de la planilla:
+// [{ nombre, vinos, spirits, grupo }], o null si la planilla no tiene ese mes.
+async function leerPresupuestoMes(mes) {
+  const nombre = await hojaParaMes(PRESUPUESTO, mes || mesActualAR(), 'Presupuesto');
+  return nombre ? leerPresupuestoHoja(nombre) : null;
+}
+
+// Presupuesto Ventas vigente (equipos y orden; lo usan también Apertura y el Comparativo):
+// el del mes en curso o, si todavía no está, el último mes cargado. Siempre devuelve filas.
 async function leerPresupuesto() {
-  const f = await hoja(PRESUPUESTO, 'Presupuesto');
+  const hojas = await hojasDe(PRESUPUESTO).catch(() => null);
+  if (!hojas) return leerPresupuestoHoja('Presupuesto');   // no se pudo bajar: como antes
+  const actual = mesActualAR();
+  const porMes = hojas.filter(h => mesDeHoja(h) && mesDeHoja(h) <= actual).sort((a, b) => mesDeHoja(b).localeCompare(mesDeHoja(a)));
+  return leerPresupuestoHoja(porMes[0] || (hojas.includes('Presupuesto') ? 'Presupuesto' : hojas[0]));
+}
+
+async function leerPresupuestoHoja(nombreHoja) {
+  const f = await hoja(PRESUPUESTO, nombreHoja);
   const cab = (f.shift() || []).map(norm);
   const iVin = cab.findIndex(c => /vino/.test(c) && /objetivo/.test(c));
   const iSpi = cab.findIndex(c => /spirit/.test(c) && /objetivo/.test(c));
@@ -90,9 +177,12 @@ function codigoDeFila(fila, vendedores) {
   return v ? cod3(v.codigo) : null;
 }
 
-// Objetivo CCC: { '027': 85, ... } (0 = sin objetivo este mes).
-async function leerObjetivoCCC() {
-  const f = await hoja(OBJ_CLIENTES);
+// Objetivo CCC de un mes 'AAAA-MM' (por defecto el en curso): { '027': 85, ... }
+// (0 = sin objetivo ese mes), o null si la planilla todavía no tiene la hoja de ese mes.
+async function leerObjetivoCCC(mes) {
+  const nombre = await hojaParaMes(OBJ_CLIENTES, mes || mesActualAR());
+  if (!nombre) return null;
+  const f = await hoja(OBJ_CLIENTES, nombre);
   const cab = (f.shift() || []).map(norm);
   const iCod = cab.findIndex(c => /vendedor/.test(c) && /(nro|num|cod)/.test(c));
   const iObj = cab.findIndex(c => /objetivo/.test(c));
@@ -102,4 +192,4 @@ async function leerObjetivoCCC() {
   return m;
 }
 
-module.exports = { PRESUPUESTO, OBJ_CLIENTES, norm, cod3, entero, ALIAS, esElMismo, csv, leerPresupuesto, filaEs, codigoDeFila, leerObjetivoCCC };
+module.exports = { PRESUPUESTO, OBJ_CLIENTES, norm, cod3, entero, ALIAS, esElMismo, csv, leerPresupuesto, leerPresupuestoMes, filaEs, codigoDeFila, leerObjetivoCCC, hojasDe, mesDeHoja, hojasXlsx };

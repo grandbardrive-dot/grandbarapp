@@ -76,21 +76,29 @@ exports.handler = async (event) => {
     const man = (p, o) => fetch(MAN_URL + '/rest/v1/' + p, Object.assign({}, o || {}, { headers: Object.assign({ apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY }, (o && o.headers) || {}) }));
     const avisos = [];
 
-    // Mes pasado: objetivos y activos de lo que se guardó ese mes.
+    // Objetivos del mes: primero la hoja de ese mes en la planilla (Objetivo CCC tiene una hoja
+    // por mes desde el 01/12/2026); si la planilla no lo tiene, lo guardado ese mes.
+    // Mes pasado: los activos salen de lo guardado ese mes.
     const guardado = enCurso ? null : await HIST.leerMes(mes).catch(e => { avisos.push('No se pudo leer el historial: ' + e.message); return null; });
-    const conObjetivos = enCurso || !!(guardado && Array.isArray(guardado.presupuesto) && guardado.presupuesto.length);
-    let cccLeido = false;
+    let presuDelArchivo = false, cccDelArchivo = false, conObjBotellas = true, conObjCCC = true;
 
     const [vendedores, presupuesto, objCCC, ventas, activos] = await Promise.all([
       man('vendedores?select=codigo,nombre').then(r => r.ok ? r.json() : []).catch(() => []),
-      conObjetivos && !enCurso ? Promise.resolve(guardado.presupuesto)
-        // Mes en curso: la planilla. Mes pasado sin nada guardado: la planilla de hoy solo para los
-        // equipos y el orden, sin sus objetivos (no son de ese mes).
-        : OBJ.leerPresupuesto().then(f => enCurso ? f : f.map(x => Object.assign({}, x, { vinos: null, spirits: null })))
-          .catch(e => ({ error: (e && e.message) || String(e) })),
-      !enCurso ? Promise.resolve((guardado && guardado.obj_ccc) || {})
-        : OBJ.leerObjetivoCCC().then(m => { cccLeido = true; return m; })
-          .catch(() => { avisos.push('No se pudo leer "Objetivo CCC": los objetivos de clientes quedan en blanco.'); return {}; }),
+      (async () => {
+        const delMes = await OBJ.leerPresupuestoMes(mes);
+        if (delMes) { presuDelArchivo = true; return delMes; }
+        if (guardado && Array.isArray(guardado.presupuesto) && guardado.presupuesto.length) return guardado.presupuesto;
+        // Sin objetivos de ese mes: la planilla vigente solo para los equipos y el orden.
+        conObjBotellas = false;
+        return (await OBJ.leerPresupuesto()).map(x => Object.assign({}, x, { vinos: null, spirits: null }));
+      })().catch(e => ({ error: (e && e.message) || String(e) })),
+      (async () => {
+        const delMes = await OBJ.leerObjetivoCCC(mes);
+        if (delMes) { cccDelArchivo = true; return delMes; }
+        if (guardado && guardado.obj_ccc && Object.keys(guardado.obj_ccc).length) return guardado.obj_ccc;
+        conObjCCC = false;
+        return {};
+      })().catch(() => { conObjCCC = false; avisos.push('No se pudo leer "Objetivo CCC": los objetivos de clientes quedan en blanco.'); return {}; }),
       man('rpc/reporte_diario_mes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_desde: desde, p_hasta: hasta }) })
         .then(async r => { if (!r.ok) throw new Error('ventas ' + r.status); return r.json(); }),
       !enCurso ? Promise.resolve((guardado && guardado.activos) || null) : (async () => {
@@ -103,7 +111,7 @@ exports.handler = async (event) => {
 
     // Mes en curso: se guarda lo leído para el historial (lo último del mes queda como su cierre).
     if (enCurso) {
-      await HIST.guardarMes(mes, { presupuesto, obj_ccc: cccLeido ? objCCC : null, activos })
+      await HIST.guardarMes(mes, { presupuesto: presuDelArchivo ? presupuesto : null, obj_ccc: cccDelArchivo ? objCCC : null, activos })
         .catch(e => { avisos.push(e.message); });
     }
 
@@ -148,7 +156,8 @@ exports.handler = async (event) => {
 
     return json(200, {
       mes, meses, en_curso: enCurso, desde, hasta,
-      sin_objetivos: !conObjetivos,                                   // mes pasado sin objetivos guardados
+      sin_obj_botellas: !conObjBotellas,   // ese mes no tiene objetivos de vinos y spirits (ni en la planilla ni guardados)
+      sin_obj_ccc: !conObjCCC,             // ídem objetivos de clientes con compra
       activos_al: enCurso ? hoyAR : ((guardado && guardado.activos && guardado.activos_al) || null),
       codigo_propio: cod3(perfil.codigo_vendedor) || null, grupos, avisos,
     });

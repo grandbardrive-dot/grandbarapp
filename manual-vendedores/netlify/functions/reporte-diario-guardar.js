@@ -20,8 +20,9 @@ const handler = async () => {
   const cob = p => fetch(COB_URL + '/rest/v1/' + p, { headers: { apikey: service, Authorization: 'Bearer ' + service } });
   const errores = [];
   const [presupuesto, objCCC, activos] = await Promise.all([
-    OBJ.leerPresupuesto().catch(e => { errores.push('Presupuesto Ventas: ' + e.message); return null; }),
-    OBJ.leerObjetivoCCC().catch(e => { errores.push('Objetivo CCC: ' + e.message); return null; }),
+    // La hoja del mes en curso de cada planilla (null si todavía no la cargaron: no se guarda nada).
+    OBJ.leerPresupuestoMes(mes).catch(e => { errores.push('Presupuesto Ventas: ' + e.message); return null; }),
+    OBJ.leerObjetivoCCC(mes).catch(e => { errores.push('Objetivo CCC: ' + e.message); return null; }),
     service ? HIST.contarActivos(cob).catch(e => { errores.push('activos: ' + e.message); return null; }) : null,
   ]);
   await HIST.guardarMes(mes, { presupuesto, obj_ccc: objCCC, activos });
