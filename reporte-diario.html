@@ -20,7 +20,9 @@
      Luciana (admin-reporte-diario.html) y Kathy (equipo-panel.html#reporte): los cuatro con ?embed=1.
      Dos tablas con todos los vendedores por equipo: unidades (vinos y spirits contra el
      objetivo, más sin alcohol, cervezas y café) y clientes con compra con las ventas en pesos.
-     Los datos los arma la función reporte-diario. */
+     Los datos los arma la función reporte-diario.
+     Historial (01/12/2026): botones "Mes" con el mes en curso y los dos anteriores (?mes=AAAA-MM);
+     un mes cerrado se compara contra el objetivo entero y avisa lo que no tiene guardado. */
   :root{
     --navy:#0d2230; --navy-2:#123043; --cream:#f6f1e8; --card:#ffffff;
     --ink:#1b2a32; --muted:#6d7d85; --line:#e7ded0; --line-2:#ece4d6;
@@ -69,6 +71,18 @@
   .mes .track{height:6px;border-radius:6px;background:#e6dccb;overflow:hidden}
   .mes .fill{height:100%;background:var(--navy);border-radius:6px}
 
+  [hidden]{display:none!important}   /* .leyenda y .selmes son flex: sin esto, hidden no las esconde */
+  /* Historial (01/12/2026): el mes en curso y los dos anteriores. */
+  .selmes{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px}
+  .selmes .lbl{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .selmes .seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+  .selmes button{font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:none;border:0;border-radius:7px;padding:7px 14px;cursor:pointer;white-space:nowrap}
+  .selmes button:hover{background:var(--cream)}
+  .selmes button.on{background:var(--navy);color:#fff}
+  .selmes button small{font-weight:500;opacity:.75;margin-left:5px}
+  .selmes button:disabled{cursor:default}
+  .nota{font-size:13px;color:var(--ink);background:var(--gold-soft);border:1px solid #ecdcb4;border-radius:12px;padding:10px 14px;margin:0 0 14px;line-height:1.45}
+  @media(max-width:560px){ .selmes button{padding:7px 10px} .selmes button small{display:none} }
   .leyenda{font-size:12px;color:var(--muted);margin:0 0 14px;display:flex;flex-wrap:wrap;gap:6px 16px}
   .leyenda span{display:inline-flex;align-items:center;gap:6px}
   .leyenda i{width:9px;height:9px;border-radius:50%;display:inline-block}
@@ -153,6 +167,8 @@
         <div class="track"><div class="fill" id="mesBar" style="width:0"></div></div>
       </div>
     </div>
+    <div class="selmes" id="selmes" hidden><span class="lbl">Mes</span><div class="seg" id="seg"></div></div>
+    <div class="nota" id="nota" hidden></div>
     <div class="leyenda" id="leyenda" hidden></div>
     <div id="cont"><div class="loading">Armando el reporte…</div></div>
   </div>
@@ -233,22 +249,52 @@
     return h;
   }
 
+  const nombreMes = mes => { const [a, m] = mes.split('-').map(Number); return MESES[m - 1][0].toUpperCase() + MESES[m - 1].slice(1) + ' ' + a; };
+  const ddmm = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) : '';
+
+  // Botones del mes: el en curso y los dos anteriores (los manda la función).
+  function pintarMeses(d){
+    if (!(d.meses || []).length) return;
+    $('seg').innerHTML = d.meses.map((ms, i) => `<button type="button" data-mes="${esc(ms)}" class="${ms === d.mes ? 'on' : ''}">${esc(nombreMes(ms).split(' ')[0])}${i === 0 ? '<small>en curso</small>' : ''}</button>`).join('');
+    $('seg').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.mes !== MES) cargar(b.dataset.mes); });
+    $('selmes').hidden = false;
+  }
+
   function render(d){
     const [a, m, dia] = d.hasta.split('-').map(Number);
     const diasMes = new Date(a, m, 0).getDate();
-    RITMO = Math.round(dia * 100 / diasMes);
-    $('who').textContent = `${MESES[m - 1][0].toUpperCase() + MESES[m - 1].slice(1)} ${a} · del 1 al ${dia} · datos de CUBO, se actualizan cada 20 minutos`;
-    $('mesTxt').textContent = `Van ${dia} de ${diasMes} días del mes`;
-    $('mesPct').textContent = RITMO + '%';
-    $('mesBar').style.width = RITMO + '%';
-    $('mes').hidden = false;
-    $('leyenda').innerHTML = `<span><i style="background:var(--green-d)"></i>Avance al ritmo del mes o mejor (${RITMO}% o más)</span>`
-      + `<span><i style="background:var(--red)"></i>Menos de la mitad del ritmo (menos de ${Math.round(RITMO / 2)}%)</span>`;
-    $('leyenda').hidden = false;
+    const etiqueta = nombreMes(d.mes);
+    if (d.en_curso) {
+      RITMO = Math.round(dia * 100 / diasMes);
+      $('who').textContent = `${etiqueta} · del 1 al ${dia} · datos de CUBO, se actualizan cada 20 minutos`;
+      $('mesTxt').textContent = `Van ${dia} de ${diasMes} días del mes`;
+      $('mesPct').textContent = RITMO + '%';
+      $('mesBar').style.width = RITMO + '%';
+      $('mes').hidden = false;
+      $('leyenda').innerHTML = `<span><i style="background:var(--green-d)"></i>Avance al ritmo del mes o mejor (${RITMO}% o más)</span>`
+        + `<span><i style="background:var(--red)"></i>Menos de la mitad del ritmo (menos de ${Math.round(RITMO / 2)}%)</span>`;
+    } else {
+      // Mes cerrado: se compara contra el objetivo entero.
+      RITMO = 100;
+      $('who').textContent = `${etiqueta} · mes cerrado, del 1 al ${dia} · datos de CUBO`;
+      $('mes').hidden = true;
+      $('leyenda').innerHTML = `<span><i style="background:var(--green-d)"></i>Cumplió el objetivo (100% o más)</span>`
+        + `<span><i style="background:var(--red)"></i>Menos de la mitad del objetivo (menos de 50%)</span>`;
+    }
+    $('leyenda').hidden = !!d.sin_objetivos;
+
+    // Lo que un mes pasado no tiene guardado se dice, en vez de dejar columnas en blanco sin explicación.
+    const notas = [];
+    if (d.sin_objetivos) notas.push(`${etiqueta} no tiene objetivos guardados: el portal empezó a guardar los objetivos de Administración en noviembre de 2026. Se ven las botellas, los clientes con compra y las ventas del mes.`);
+    if (!d.en_curso && !d.activos_al) notas.push(`Tampoco hay registro de los clientes activos de ${etiqueta.split(' ')[0].toLowerCase()}.`);
+    $('nota').textContent = notas.join(' ');
+    $('nota').hidden = !notas.length;
+    const perUnid = d.en_curso ? 'Mes en curso' : etiqueta;
+    const perCli = d.en_curso ? 'Mes en curso' : etiqueta + (d.activos_al ? ' · activos al ' + ddmm(d.activos_al) : '');
 
     $('cont').innerHTML = `
       <section class="card">
-        <div class="card-h"><h2>Avance de ventas en unidades</h2><span class="per">Mes en curso</span></div>
+        <div class="card-h"><h2>Avance de ventas en unidades</h2><span class="per">${esc(perUnid)}</span></div>
         <div class="scroll"><table id="t1">
           <thead>
             <tr class="g"><th></th><th colspan="3" class="ini">Vinos</th><th colspan="3" class="ini">Spirits</th><th colspan="3" class="ini">Seguimiento</th></tr>
@@ -261,7 +307,7 @@
         </table></div>
       </section>
       <section class="card">
-        <div class="card-h"><h2>Clientes con compra (CCC)</h2><span class="per">Mes en curso</span></div>
+        <div class="card-h"><h2>Clientes con compra (CCC)</h2><span class="per">${esc(perCli)}</span></div>
         <div class="scroll"><table id="t2">
           <thead>
             <tr class="g"><th></th><th colspan="4" class="ini">Clientes</th><th class="ini">Ventas</th></tr>
@@ -275,14 +321,26 @@
     if ((d.avisos || []).length) console.warn('reporte-diario:', d.avisos);
   }
 
-  async function cargar(){
+  let MES = null, PEDIDO = 0;
+  async function cargar(mes){
+    const yo = ++PEDIDO;   // si tocan otro mes antes de que llegue este, gana el último
+    if (mes) {
+      MES = mes;
+      $('seg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mes === mes));
+      $('cont').innerHTML = '<div class="loading">Armando el reporte de ' + esc(nombreMes(mes).toLowerCase()) + '…</div>';
+      $('nota').hidden = true; $('leyenda').hidden = true;
+    }
     try{
-      const r = await fetch('/.netlify/functions/reporte-diario', { headers:{ Authorization:'Bearer ' + TOKEN } });
+      const r = await fetch('/.netlify/functions/reporte-diario' + (mes ? '?mes=' + encodeURIComponent(mes) : ''), { headers:{ Authorization:'Bearer ' + TOKEN } });
       const d = await r.json().catch(() => ({}));
+      if (yo !== PEDIDO) return;
       if (!r.ok) throw new Error(d.error || ('Error ' + r.status));
+      MES = d.mes || mes || null;
+      if (!$('seg').children.length) pintarMeses(d);
       if (!d.grupos || !d.grupos.length) { $('cont').innerHTML = '<div class="error">Todavía no hay vendedores cargados en la planilla de presupuesto.</div>'; $('who').textContent = ''; return; }
       render(d);
     }catch(e){
+      if (yo !== PEDIDO) return;
       $('who').textContent = '';
       $('cont').innerHTML = '<div class="error"><b>No se pudo armar el reporte.</b><br>' + esc(e.message || e) + '</div>';
     }

@@ -21,15 +21,18 @@
 //  Administración, solo Kathy (por su mail, REP_MAILS; equipo-panel.html#reporte).
 //  El subtotal "Distribución" deja afuera a Mayorista Mendoza (014) y Mayorista San Luis
 //  (008), como la planilla de Administración: lo arma la pantalla con `distribucion`.
-//  Env: COBRANZAS_SERVICE_ROLE (sin ella, los activos quedan en blanco).
+//  Historial (01/12/2026, pedido del usuario: "seleccionar hasta dos meses atrás"): ?mes=AAAA-MM
+//  con el mes en curso o uno de los dos anteriores. Las ventas de un mes pasado se recalculan de
+//  CUBO (mes completo); los objetivos y los activos salen de lo guardado ese mes
+//  (_reporte-guardado.js). Un mes sin nada guardado sale sin objetivos ni activos.
+//  Env: COBRANZAS_SERVICE_ROLE (sin ella, los activos quedan en blanco) y HUB_SERVICE_ROLE (historial).
 // ============================================================
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
 const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
 const COB_URL  = 'https://qpaoyfubyaloyhepatlm.supabase.co';
 const MAN_URL  = 'https://fzaxwuuodseyyinveknn.supabase.co';
 const MAN_KEY  = process.env.MANUAL_ANON_KEY || 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
-const { traerTodo } = require('./_paginar.js');
-const { filtroVigentes } = require('./_cuentas-vigentes');
+const HIST = require('./_reporte-guardado');   // historial: objetivos y activos de cada mes (01/12/2026)
 const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 const OBJ = require('./_objetivos-vendedores');
 const { cod3, norm } = OBJ;
@@ -57,32 +60,52 @@ exports.handler = async (event) => {
     const mail = String(user.email || '').trim().toLowerCase();
     if (!perfil.es_supervisor && !PUEDEN.includes(rol) && !REP_MAILS.includes(mail) && !miraDireccion(mail)) return json(403, { error: 'El reporte diario es para supervisores y Dirección.' });
 
-    // Mes en curso, en hora de Argentina.
-    const hoyAR = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
-    const desde = hoyAR.slice(0, 8) + '01';
+    // Mes en curso (en hora de Argentina) o uno de los dos anteriores (?mes=AAAA-MM).
+    const hoyAR = HIST.hoyAR();
+    const mesActual = hoyAR.slice(0, 7);
+    const meses = HIST.mesesDisponibles(mesActual);
+    const qs = event.queryStringParameters || {};
+    const mes = qs.mes ? String(qs.mes).trim() : mesActual;
+    if (!meses.includes(mes)) return json(400, { error: 'Se puede ver el mes en curso y los ' + HIST.MESES_ATRAS + ' anteriores.' });
+    const enCurso = mes === mesActual;
+    const desde = mes + '-01';
+    const hasta = enCurso ? hoyAR : HIST.ultimoDia(mes);
 
     const service = process.env.COBRANZAS_SERVICE_ROLE;
     const cob = (p, o) => fetch(COB_URL + '/rest/v1/' + p, { headers: Object.assign({ apikey: service, Authorization: 'Bearer ' + service }, (o && o.headers) || {}) });
     const man = (p, o) => fetch(MAN_URL + '/rest/v1/' + p, Object.assign({}, o || {}, { headers: Object.assign({ apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY }, (o && o.headers) || {}) }));
     const avisos = [];
 
+    // Mes pasado: objetivos y activos de lo que se guardó ese mes.
+    const guardado = enCurso ? null : await HIST.leerMes(mes).catch(e => { avisos.push('No se pudo leer el historial: ' + e.message); return null; });
+    const conObjetivos = enCurso || !!(guardado && Array.isArray(guardado.presupuesto) && guardado.presupuesto.length);
+    let cccLeido = false;
+
     const [vendedores, presupuesto, objCCC, ventas, activos] = await Promise.all([
       man('vendedores?select=codigo,nombre').then(r => r.ok ? r.json() : []).catch(() => []),
-      OBJ.leerPresupuesto().catch(e => ({ error: (e && e.message) || String(e) })),
-      OBJ.leerObjetivoCCC().catch(() => { avisos.push('No se pudo leer "Objetivo CCC": los objetivos de clientes quedan en blanco.'); return {}; }),
-      man('rpc/reporte_diario_mes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_desde: desde, p_hasta: hoyAR }) })
+      conObjetivos && !enCurso ? Promise.resolve(guardado.presupuesto)
+        // Mes en curso: la planilla. Mes pasado sin nada guardado: la planilla de hoy solo para los
+        // equipos y el orden, sin sus objetivos (no son de ese mes).
+        : OBJ.leerPresupuesto().then(f => enCurso ? f : f.map(x => Object.assign({}, x, { vinos: null, spirits: null })))
+          .catch(e => ({ error: (e && e.message) || String(e) })),
+      !enCurso ? Promise.resolve((guardado && guardado.obj_ccc) || {})
+        : OBJ.leerObjetivoCCC().then(m => { cccLeido = true; return m; })
+          .catch(() => { avisos.push('No se pudo leer "Objetivo CCC": los objetivos de clientes quedan en blanco.'); return {}; }),
+      man('rpc/reporte_diario_mes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_desde: desde, p_hasta: hasta }) })
         .then(async r => { if (!r.ok) throw new Error('ventas ' + r.status); return r.json(); }),
-      (async () => {
+      !enCurso ? Promise.resolve((guardado && guardado.activos) || null) : (async () => {
         if (!service) { avisos.push('Falta la clave de la base de Cobranzas: los clientes activos quedan en blanco.'); return null; }
-        const vig = await filtroVigentes(cob);
-        const filas = await traerTodo(cob, 'cuentas_cubo?select=vendedor' + (vig ? '&' + vig : ''));
-        const m = {};
-        filas.forEach(f => { const c = cod3(f.vendedor); if (c) m[c] = (m[c] || 0) + 1; });
-        return m;
+        return HIST.contarActivos(cob);
       })().catch(() => { avisos.push('No se pudieron contar los clientes activos.'); return null; }),
     ]);
 
     if (!Array.isArray(presupuesto)) return json(502, { error: 'No se pudo leer la planilla "Presupuesto Ventas" (' + (presupuesto && presupuesto.error) + ').' });
+
+    // Mes en curso: se guarda lo leído para el historial (lo último del mes queda como su cierre).
+    if (enCurso) {
+      await HIST.guardarMes(mes, { presupuesto, obj_ccc: cccLeido ? objCCC : null, activos })
+        .catch(e => { avisos.push(e.message); });
+    }
 
     const porVendedor = {};
     (Array.isArray(ventas) ? ventas : []).forEach(v => { porVendedor[cod3(v.vendedor)] = v; });
@@ -123,7 +146,12 @@ exports.handler = async (event) => {
     }
     if (actual.length) grupos.push({ nombre: 'OTROS', filas: actual });
 
-    return json(200, { desde, hasta: hoyAR, codigo_propio: cod3(perfil.codigo_vendedor) || null, grupos, avisos });
+    return json(200, {
+      mes, meses, en_curso: enCurso, desde, hasta,
+      sin_objetivos: !conObjetivos,                                   // mes pasado sin objetivos guardados
+      activos_al: enCurso ? hoyAR : ((guardado && guardado.activos && guardado.activos_al) || null),
+      codigo_propio: cod3(perfil.codigo_vendedor) || null, grupos, avisos,
+    });
   } catch (e) {
     return json(500, { error: (e && e.message) || String(e) });
   }
