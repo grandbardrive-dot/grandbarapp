@@ -611,7 +611,36 @@
         ${rows||'<div class="empty">Sin vendedores en tu alcance.</div>'}
       </div></div>`;
   }
+  // Incentivo Campari "Exhibidores" (convivencia): por vendedor, exhibidores colocados vs
+  // objetivo (todo o nada). Mendoza 2 Skyy+1 Camperol → $100k; San Luis 2 Camperol → $75k.
+  function planExhibidoresHTML(p){
+    const money=n=>'$'+fN(n);
+    const rows=(p.vendedores||[]).map(v=>{
+      const det = (v.obj_skyy>0 && v.obj_camperol>0)
+        ? 'Skyy '+v.placed_skyy+'/'+v.obj_skyy+' · Camperol '+v.placed_camperol+'/'+v.obj_camperol
+        : (v.obj_skyy>0 ? 'Skyy '+v.placed_skyy+'/'+v.obj_skyy : 'Camperol '+v.placed_camperol+'/'+v.obj_camperol);
+      return '<div class="vr '+(v.cumple?'':'cero')+'"><div class="vn"><b>'+esc(v.nombre)+'</b><small>'+esc(det)+' · premio '+money(v.premio)+'</small></div>'
+        +'<div style="display:flex;align-items:center;gap:10px"><span class="chip '+(v.cumple?'si':'no')+'">'+(v.cumple?'Cobra':'No llega')+'</span><div class="vpct">'+(v.pct||0)+'%</div></div></div>';
+    }).join('');
+    return '<div class="plan"><div class="body">'
+      +(p.corte?'<div class="corte">📅 Diciembre 2026 · al '+esc(fFechaCorte(p.corte))+'</div>':'')
+      +'<div class="hero">'+ring(p.pct)+'<div class="heroR">'
+      +'<div class="stat"><span class="n">'+p.cumplen+'</span><span class="l">de '+p.total+' vendedores cumplen</span></div>'
+      +'<div class="obj">🏆 <b>Exhibidores Campari · convivencia.</b> Hay que COLOCAR todos los exhibidores del objetivo (todo o nada). Mendoza: 2 Skyy Jungle + 1 Camperol → $100.000. San Luis: 2 Camperol → $75.000.</div>'
+      +'</div></div>'
+      +'<div class="secT">Por vendedor</div><div class="vlist">'+(rows||'<div class="empty">Sin vendedores en tu alcance.</div>')+'</div>'
+      +'</div></div>';
+  }
+  // Qué vendedores ve cada quién: Dirección todos; supervisor por región; vendedor el suyo.
+  function scopeExhib(d, vendedores){
+    if(d.alcance==='todo') return vendedores;
+    if(d.alcance==='vendedor'){ const me=stripA(d.nombre||''); return vendedores.filter(v=>{ const n=stripA(v.nombre); return n&&me&&(n.includes(me)||me.includes(n)); }); }
+    const reg = d.region==='san_luis'?'san_luis':(d.region==='mendoza'?'mendoza':null);
+    return reg ? vendedores.filter(v=>v.region===reg) : vendedores;
+  }
+
   function planDetailHTML(p){
+    if(p.tipo==='exhibidores') return planExhibidoresHTML(p);
     if(p.tipo==='plan11t') return planPlan11tHTML(p);
     if(p.tipo==='ontrade') return planOntradeHTML(p);
     if(p.tipo==='septima') return planSeptimaHTML(p);
@@ -665,7 +694,9 @@
     </button>`;
   }
   function planCard(prov,p){
-    const sub = p.tipo==='ontrade'
+    const sub = p.tipo==='exhibidores'
+      ? `${p.cumplen||0} de ${p.total||0} cumplen`
+      : p.tipo==='ontrade'
       ? `${p.avanceTotal||0} de ${p.targetTotal||0} clientes`
       : p.tipo==='septima'
       ? `${p.avanceTotal||0} de ${p.targetTotal||0} clientes`
@@ -808,6 +839,25 @@
     if(plan){ (prov.planes = prov.planes||[]).push(plan); }
   }
 
+  // Suma el incentivo "Exhibidores Campari" (convivencia) como plan del proveedor Campari,
+  // scopeado por región/alcance. No toca incentivos.js: se arma acá con incentivo-exhibidores.js.
+  async function sumarExhibidores(d){
+    const r = await fetch('/.netlify/functions/incentivo-exhibidores');
+    const rep = await r.json().catch(()=>null);
+    if(!rep || !rep.ok || !(rep.vendedores||[]).length) return;
+    const scoped = scopeExhib(d, rep.vendedores);
+    if(!scoped.length) return;
+    const cumplen = scoped.filter(v=>v.cumple).length;
+    const plan = { id:'exhibidores', tipo:'exhibidores', nombre:'Exhibidores Campari',
+      detalle:'Colocar los exhibidores de la convivencia Campari (todo o nada)',
+      vendedores:scoped, cumplen, total:scoped.length,
+      pct: scoped.length?Math.round(100*cumplen/scoped.length):0,
+      avanceTotal:cumplen, targetTotal:scoped.length, corte: rep.corte||'' };
+    let prov = (d.proveedores||[]).find(p=>String(p.id||p.nombre||'').toLowerCase().includes('campari'));
+    if(!prov){ prov={ id:'campari', nombre:'Campari', planes:[] }; (d.proveedores=d.proveedores||[]).push(prov); }
+    if(!(prov.planes||[]).some(p=>p.tipo==='exhibidores')){ (prov.planes=prov.planes||[]).push(plan); }
+  }
+
   // Engancha la lista de CLIENTES al plan Séptima (quiénes compraron / quiénes faltan por
   // vendedor), desde septima-clientes.js. No toca incentivos.js: matchea por nombre de vendedor.
   async function sumarSeptimaClientes(d){
@@ -833,7 +883,7 @@
       const r = await fetch('/.netlify/functions/incentivos', { headers:{ Authorization:'Bearer '+TOKEN } });
       const d = await r.json();
       if(!r.ok) throw new Error(d.error||('Error '+r.status));
-      try{ await Promise.all([ sumar11t(d), sumarSeptimaClientes(d) ]); }catch(e){}
+      try{ await Promise.all([ sumar11t(d), sumarSeptimaClientes(d), sumarExhibidores(d) ]); }catch(e){}
       render(d);
     }catch(e){ $('#cont').innerHTML = '<div class="empty">No se pudieron cargar los planes.<br>'+esc(e.message||e)+'</div>'; }
   }
