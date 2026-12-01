@@ -47,8 +47,8 @@ async function objetivos(codigo, nombre) {
 // Objetivo de clientes con compra del mes (Objetivo CCC.xlsx). null si no figura o no se pudo leer;
 // 0 si Administración le puso 0 (no tiene objetivo este mes).
 async function objetivoClientes(codigo) {
-  const m = await OBJ.leerObjetivoCCC();
-  return codigo in m ? m[codigo] : null;
+  const m = await OBJ.leerObjetivoCCC();   // la hoja del mes en curso (01/12/2026: una hoja por mes)
+  return m && codigo in m ? m[codigo] : null;
 }
 
 exports.handler = async (event) => {

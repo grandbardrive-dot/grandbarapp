@@ -1,6 +1,7 @@
 // ============================================================
 //  Historial del Reporte diario (01/12/2026).
 //  Pedido del usuario: "un historial del reporte diario... seleccionar hasta dos meses atrás"
+//  01/12/2026: el usuario sumó septiembre ("también tenemos esa info"): mes en curso + 3 anteriores.
 //  (supervisores y Fernando; los vendedores quedan para después).
 //  Las ventas de cualquier mes salen de CUBO, pero dos cosas no quedan guardadas en ningún lado:
 //   · los objetivos: "Presupuesto Ventas" y "Objetivo CCC" son planillas de Drive que
@@ -18,7 +19,7 @@ const { traerTodo } = require('./_paginar.js');
 const { filtroVigentes } = require('./_cuentas-vigentes');
 const { cod3 } = require('./_objetivos-vendedores');
 
-const MESES_ATRAS = 2;   // se ve el mes en curso y los dos anteriores
+const MESES_ATRAS = 3;   // se ve el mes en curso y los tres anteriores (01/12/2026: el usuario sumó septiembre)
 
 // Hoy en Argentina, 'AAAA-MM-DD'.
 const hoyAR = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
