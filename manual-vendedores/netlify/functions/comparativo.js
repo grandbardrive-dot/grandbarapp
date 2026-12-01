@@ -194,12 +194,23 @@ exports.handler = async (event) => {
     const excluidos = new Set(src.excluidos);
 
     // ── Filtros ──
+    // Vendedor, equipo, tipo de cliente y provincia con varios valores a la vez (01/12/2026, pedido
+    // del usuario: "comparar entre más de un vendedor, entre equipos, entre tipo de cliente y entre
+    // provincias... que se puedan mezclar"). Dentro de un filtro se suma lo elegido; entre filtros
+    // distintos se cruzan (equipo ON + tipo Bares = lo que ON les vendió a los bares).
+    // vend=025,039 (códigos, con coma); equipo, tipo y prov con "|" (son nombres: ON|OFF, Bares|Disco).
+    // Un solo valor, como antes, sigue andando.
+    const lista = (txt, sep) => [...new Set(String(txt || '').split(sep).map(s => s.trim()).filter(Boolean))];
+    const vendSel = new Set(lista(q.vend, ',').map(cod3));
+    const eqSel = new Set(lista(q.equipo, '|'));
+    const provSel = new Set(lista(q.prov, '|'));
+    const tipoSel = new Set(lista(q.tipo, '|'));
     let incl = null;
     const filtVend = vend.filter(v => !excluidos.has(v.codigo)
-      && (!q.vend || v.codigo === cod3(q.vend))
-      && (!q.equipo || v.equipo === q.equipo)
-      && (!q.prov || v.provincia === q.prov));
-    if (q.vend || q.equipo || q.prov) incl = filtVend.map(v => v.codigo).concat(['__ninguno__']);
+      && (!vendSel.size || vendSel.has(v.codigo))
+      && (!eqSel.size || eqSel.has(v.equipo))
+      && (!provSel.size || provSel.has(v.provincia)));
+    if (vendSel.size || eqSel.size || provSel.size) incl = filtVend.map(v => v.codigo).concat(['__ninguno__']);
     // Tipo de producto: uno o varios, separados por coma (20/11/2026: "f1=01,02" = Vinos y Spirits).
     const f1Pedidos = [...new Set(String(q.f1 || '').split(',').map(s => s.trim()).filter(k => FAMILIA1[k]))];
     const f1 = f1Pedidos.length ? f1Pedidos : Object.keys(FAMILIA1);
@@ -213,8 +224,10 @@ exports.handler = async (event) => {
     }
     const f3 = q.f3 && /^\d{6}$/.test(q.f3) ? [q.f3] : null;
     let clientesFiltro = null;
-    if (q.tipo) {
-      clientesFiltro = Object.keys(cli.tipo).filter(k => (q.tipo === 'Sin tipo' ? false : cli.tipo[k] === q.tipo));
+    // Tipo de cliente: los clientes de los tipos elegidos (la RPC los cruza con una tabla hash desde el
+    // 01/12/2026: antes, con muchos clientes, tardaba 10 s y la base la cortaba).
+    if (tipoSel.size) {
+      clientesFiltro = Object.keys(cli.tipo).filter(k => tipoSel.has(cli.tipo[k]));
       if (!clientesFiltro.length) clientesFiltro = ['__ninguno__'];
     }
 

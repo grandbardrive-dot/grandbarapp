@@ -63,7 +63,7 @@
   .filtros .chk{flex-direction:row;align-items:center;gap:8px;align-self:end;padding:8px 2px;font-size:13px;text-transform:none;letter-spacing:0;color:var(--ink);font-weight:600;cursor:pointer}
   .filtros .chk input{width:17px;height:17px;accent-color:var(--navy)}
   .filtros .limpiar{align-self:end;justify-self:start;font:inherit;font-size:12.5px;font-weight:700;color:var(--gold-d);background:none;border:0;padding:8px 2px;cursor:pointer}
-  /* Tipo de producto con varias opciones a la vez (20/11/2026) */
+  /* Listas con casillas: Tipo de producto (20/11/2026); Vendedor, Equipo, Tipo de cliente y Provincia (01/12/2026) */
   .multi{position:relative;display:flex;flex-direction:column;gap:4px;min-width:0}
   .multi .ml{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
   .multi .mbtn{display:flex;align-items:center;gap:6px;font:inherit;font-size:13.5px;font-weight:500;color:var(--ink);text-align:left;border:1px solid var(--line);border-radius:9px;padding:7px 9px;background:#fff;cursor:pointer;min-width:0}
@@ -75,6 +75,15 @@
   .multi .mpanel input{width:16px;height:16px;margin:0;accent-color:var(--navy)}
   .multi .mpanel .mtodos{border-bottom:1px solid var(--line-2);border-radius:7px 7px 0 0;margin-bottom:3px}
   .multi .maplicar{display:block;width:100%;margin-top:5px;font:inherit;font-size:13px;font-weight:700;color:#fff;background:var(--navy);border:0;border-radius:8px;padding:8px;cursor:pointer}
+  /* 01/12/2026: también Vendedor, Equipo, Tipo de cliente y Provincia con varias opciones. Las listas
+     largas tienen buscador y scroll; en el celular el panel no pasa del ancho de la pantalla. */
+  .multi .mpanel.plista{width:max-content;max-width:min(340px,calc(100vw - 32px))}
+  .multi .mpanel.plista label{white-space:normal}
+  .multi .mlista{max-height:300px;overflow-y:auto;overscroll-behavior:contain}
+  .multi .mpanel .mbuscar{display:block;width:100%;height:auto;font:inherit;font-size:13.5px;text-transform:none;letter-spacing:0;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin:0 0 5px;background:#fff}
+  .multi .msub{font-weight:400;color:var(--muted);font-size:12px}
+  .multi .mvacio{font-size:12.5px;color:var(--muted);padding:8px}
+  .multi .mlista label[hidden]{display:none}
   /* Meses y "Contra" con varios meses de cada lado (27/11/2026): grilla de meses por año */
   .multi .mpanel.pmeses{min-width:252px;padding:8px}
   .multi .mpanel.pder{left:auto;right:0}
@@ -190,14 +199,22 @@
       <div class="multi"><span class="ml" id="fContraL">Contra</span>
         <button type="button" class="mbtn" id="fContraB" aria-haspopup="true" aria-expanded="false" aria-labelledby="fContraL fContraT"><span id="fContraT">Mismos meses del año anterior</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="mpanel pmeses pder" id="fContraP" hidden></div></div>
-      <label>Vendedor<select id="fVend"><option value="">Todos</option></select></label>
-      <label>Equipo<select id="fEquipo"><option value="">Todos</option></select></label>
-      <label>Tipo de cliente<select id="fTipo"><option value="">Todos</option></select></label>
-      <label>Provincia<select id="fProv"><option value="">Todas</option></select></label>
+      <div class="multi"><span class="ml" id="fVendL">Vendedor</span>
+        <button type="button" class="mbtn" id="fVendB" aria-haspopup="true" aria-expanded="false" aria-labelledby="fVendL fVendT"><span id="fVendT">Todos</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="mpanel" id="fVendP" hidden></div></div>
+      <div class="multi"><span class="ml" id="fEquipoL">Equipo</span>
+        <button type="button" class="mbtn" id="fEquipoB" aria-haspopup="true" aria-expanded="false" aria-labelledby="fEquipoL fEquipoT"><span id="fEquipoT">Todos</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="mpanel" id="fEquipoP" hidden></div></div>
+      <div class="multi"><span class="ml" id="fTipoL">Tipo de cliente</span>
+        <button type="button" class="mbtn" id="fTipoB" aria-haspopup="true" aria-expanded="false" aria-labelledby="fTipoL fTipoT"><span id="fTipoT">Todos</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="mpanel" id="fTipoP" hidden></div></div>
+      <div class="multi"><span class="ml" id="fProvL">Provincia</span>
+        <button type="button" class="mbtn" id="fProvB" aria-haspopup="true" aria-expanded="false" aria-labelledby="fProvL fProvT"><span id="fProvT">Todas</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="mpanel" id="fProvP" hidden></div></div>
       <label>Proveedor<select id="fF2"><option value="">Todos</option></select></label>
-      <div class="multi"><span class="ml" id="fF1l">Tipo de producto</span>
-        <button type="button" class="mbtn" id="fF1b" aria-haspopup="true" aria-expanded="false" aria-labelledby="fF1l fF1t"><span id="fF1t">Todos</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="mpanel" id="fF1p" hidden></div></div>
+      <div class="multi"><span class="ml" id="fF1L">Tipo de producto</span>
+        <button type="button" class="mbtn" id="fF1B" aria-haspopup="true" aria-expanded="false" aria-labelledby="fF1L fF1T"><span id="fF1T">Todos</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="mpanel" id="fF1P" hidden></div></div>
       <label class="chk"><input type="checkbox" id="fPenaflor"> Solo Grupo Peñaflor</label>
       <button class="limpiar" id="limpiar" type="button">Limpiar filtros</button>
     </div>
@@ -261,12 +278,9 @@
   function opciones(F){
     MESES_DISP = F.meses || [];
     pintarMeses();
-    llenar($('fVend'), F.vendedores.map(v => [v.codigo, v.nombre + (v.equipo ? ' · ' + v.equipo : '')]), ESTADO.vend, 'Todos');
-    llenar($('fEquipo'), F.equipos.map(e => [e, e]), ESTADO.equipo, 'Todos');
-    llenar($('fTipo'), F.tipos.map(t => [t, t]), ESTADO.tipo, 'Todos');
-    llenar($('fProv'), F.provincias.map(p => [p, p === 'MDZ' ? 'Mendoza' : p === 'SL' ? 'San Luis' : p]), ESTADO.prov, 'Todas');
+    FIL = F; opcionesMulti();
+    Object.keys(MULTI).forEach(k => textoMulti(k, ESTADO[k]));
     llenar($('fF2'), F.proveedores.map(p => [p.codigo, p.nombre]), ESTADO.f2, 'Todos');
-    pintarF1(F.familias1);
     $('fPenaflor').checked = ESTADO.penaflor;
     opcionesListas = true;
   }
@@ -390,39 +404,110 @@
     } finally { cont.classList.remove('cargando'); }
   }
 
-  // Tipo de producto: varias opciones a la vez (20/11/2026). ESTADO.f1 = códigos separados por coma
-  // ('' = todos). Lo tildado se aplica al tocar "Aplicar" o al cerrar la lista.
-  let F1_NOMBRES = {}, f1Pend = '';
-  const textoF1 = cods => { const c = cods ? cods.split(',') : []; $('fF1t').textContent = c.length ? c.map(k => F1_NOMBRES[k] || k).join(', ') : 'Todos'; };
-  function pintarF1(fams){
-    F1_NOMBRES = Object.fromEntries(fams.map(f => [f.codigo, f.nombre]));
-    const sel = new Set(ESTADO.f1 ? ESTADO.f1.split(',') : []);
-    $('fF1p').innerHTML = '<label class="mtodos"><input type="checkbox" data-todos' + (sel.size ? '' : ' checked') + '> Todos</label>'
-      + fams.map(f => '<label><input type="checkbox" value="' + esc(f.codigo) + '"' + (sel.has(f.codigo) ? ' checked' : '') + '> ' + esc(f.nombre) + '</label>').join('')
+  // Listas con casillas: Tipo de producto (20/11/2026) y, desde el 01/12/2026, Vendedor, Equipo, Tipo de
+  // cliente y Provincia (pedido del usuario: "comparar entre más de un vendedor, entre equipos, entre tipo
+  // de cliente y entre provincias... que se puedan mezclar esos filtros").
+  //  · ESTADO[k] = lo elegido separado por M.sep ('' = todos). Se aplica con "Aplicar" o al cerrar la
+  //    lista (tocar afuera o Esc). Ninguno o todos tildados = "Todos".
+  //  · Dentro de una lista se suma lo elegido; entre listas se cruzan (lo hace la función).
+  //  · Vendedor muestra solo los vendedores del equipo y la provincia elegidos, y Equipo y Provincia se
+  //    acotan entre sí: así no se puede armar una combinación que no tenga a nadie.
+  const MULTI = {
+    vend:   { id:'fVend',   todos:'Todos', sep:',', plural:'vendedores', buscar:true },
+    equipo: { id:'fEquipo', todos:'Todos', sep:'|', plural:'equipos' },
+    tipo:   { id:'fTipo',   todos:'Todos', sep:'|', plural:'tipos', buscar:true },
+    prov:   { id:'fProv',   todos:'Todas', sep:'|', plural:'provincias' },
+    f1:     { id:'fF1',     todos:'Todos', sep:',', plural:'tipos' },
+  };
+  Object.values(MULTI).forEach(M => { M.ops = []; M.nombres = {}; M.pend = ''; });
+  let FIL = null;   // los filtros que mandó la función
+  const elegidosDe = k => ESTADO[k] ? ESTADO[k].split(MULTI[k].sep) : [];
+  const nomProv = p => p === 'MDZ' ? 'Mendoza' : p === 'SL' ? 'San Luis' : p;
+
+  // Opciones de cada lista según lo elegido en las otras.
+  function opcionesMulti(){
+    const F = FIL; if (!F) return;
+    const eq = new Set(elegidosDe('equipo')), pr = new Set(elegidosDe('prov'));
+    const vs = F.vendedores || [];
+    MULTI.vend.ops = vs.filter(v => (!eq.size || eq.has(v.equipo)) && (!pr.size || pr.has(v.provincia))).map(v => ({ v: v.codigo, t: v.nombre, s: v.equipo || '' }));
+    MULTI.equipo.ops = (F.equipos || []).filter(e => !pr.size || vs.some(v => v.equipo === e && pr.has(v.provincia))).map(e => ({ v: e, t: e }));
+    MULTI.prov.ops = (F.provincias || []).filter(p => !eq.size || vs.some(v => v.provincia === p && eq.has(v.equipo))).map(p => ({ v: p, t: nomProv(p) }));
+    MULTI.tipo.ops = (F.tipos || []).map(t => ({ v: t, t }));
+    MULTI.f1.ops = (F.familias1 || []).map(f => ({ v: f.codigo, t: f.nombre }));
+    Object.values(MULTI).forEach(M => M.ops.forEach(o => { M.nombres[o.v] = o.t; }));
+  }
+  // "Todos", el nombre, "Vinos, Spirits" o "3 vendedores" si no entra.
+  function textoMulti(k, val){
+    const M = MULTI[k], sel = val ? val.split(M.sep) : [], nombres = sel.map(v => M.nombres[v] || v);
+    $(M.id + 'T').textContent = !sel.length ? M.todos : (sel.length === 1 || nombres.join(', ').length <= 26 ? nombres.join(', ') : sel.length + ' ' + M.plural);
+    $(M.id + 'B').title = nombres.join(', ');
+  }
+  function pintarMulti(k){
+    const M = MULTI[k], sel = new Set(M.pend ? M.pend.split(M.sep) : []);
+    // Lo elegido que ya no está entre las opciones (por ejemplo, un vendedor sin ventas en estos meses) sigue a la vista.
+    const ops = M.ops.concat([...sel].filter(v => !M.ops.some(o => o.v === v)).map(v => ({ v, t: M.nombres[v] || v })));
+    const P = $(M.id + 'P');
+    P.classList.add('plista');
+    P.innerHTML = (M.buscar && ops.length > 8 ? '<input type="search" class="mbuscar" placeholder="Buscar…" aria-label="Buscar en la lista">' : '')
+      + '<label class="mtodos"><input type="checkbox" data-todos' + (sel.size ? '' : ' checked') + '> ' + M.todos + '</label>'
+      + '<div class="mlista">' + (ops.length
+          ? ops.map(o => '<label data-q="' + esc((o.t + ' ' + (o.s || '')).toLowerCase()) + '"><input type="checkbox" value="' + esc(o.v) + '"' + (sel.has(o.v) ? ' checked' : '') + '> <span>' + esc(o.t) + (o.s ? ' <span class="msub">· ' + esc(o.s) + '</span>' : '') + '</span></label>').join('')
+          : '<div class="mvacio">No hay opciones con los otros filtros.</div>') + '</div>'
       + '<button type="button" class="maplicar">Aplicar</button>';
-    textoF1(ESTADO.f1);
   }
-  function cerrarF1(){
-    const p = $('fF1p'); if (p.hidden) return;
-    p.hidden = true; $('fF1b').setAttribute('aria-expanded', 'false');
-    if (f1Pend !== ESTADO.f1) { ESTADO.f1 = f1Pend; ESTADO.limite = 100; cargar(); }
+  function abrirMulti(k){
+    cerrarTodo(k);
+    const M = MULTI[k], P = $(M.id + 'P');
+    M.pend = ESTADO[k]; pintarMulti(k);
+    P.classList.remove('pder'); P.hidden = false; $(M.id + 'B').setAttribute('aria-expanded', 'true');
+    // Si se sale de la pantalla por la derecha, se abre hacia la izquierda.
+    if (P.getBoundingClientRect().right > document.documentElement.clientWidth - 8) P.classList.add('pder');
+    const b = P.querySelector('.mbuscar'); if (b && matchMedia('(pointer:fine)').matches) b.focus();
   }
-  function enlazarF1(){
-    $('fF1b').onclick = e => { e.stopPropagation(); const p = $('fF1p');
-      if (p.hidden) { cerrarMeses('meses'); cerrarMeses('contra'); f1Pend = ESTADO.f1; p.hidden = false; $('fF1b').setAttribute('aria-expanded', 'true'); } else cerrarF1(); };
-    $('fF1p').onclick = e => { e.stopPropagation(); if (e.target.closest('.maplicar')) cerrarF1(); };
-    $('fF1p').onchange = e => {
-      const t = e.target; if (!t.matches('input')) return;
-      const cajas = [...$('fF1p').querySelectorAll('input[value]')], todos = $('fF1p').querySelector('[data-todos]');
-      if (t === todos) cajas.forEach(c => { c.checked = false; });
-      const elegidos = cajas.filter(c => c.checked);
-      // Ninguno o todos tildados = "Todos".
-      if (!elegidos.length || elegidos.length === cajas.length) { cajas.forEach(c => { c.checked = false; }); todos.checked = true; f1Pend = ''; }
-      else { todos.checked = false; f1Pend = elegidos.map(c => c.value).join(','); }
-      textoF1(f1Pend);
-    };
-    document.addEventListener('click', cerrarF1);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarF1(); });
+  function cerrarMulti(k){
+    const M = MULTI[k], P = $(M.id + 'P'); if (P.hidden) return;
+    P.hidden = true; $(M.id + 'B').setAttribute('aria-expanded', 'false');
+    if (M.pend === ESTADO[k]) return;
+    ESTADO[k] = M.pend;
+    if (k === 'equipo' || k === 'prov') acotar(k);
+    ESTADO.limite = 100; cargar();
+  }
+  // Al cambiar Equipo o Provincia se saca de las otras listas lo que ya no corresponde (si no, no daría nada).
+  function acotar(k){
+    const vs = (FIL && FIL.vendedores) || [];
+    const eq = new Set(elegidosDe('equipo')), pr = new Set(elegidosDe('prov'));
+    if (k === 'equipo' && eq.size) ESTADO.prov = elegidosDe('prov').filter(p => vs.some(v => v.provincia === p && eq.has(v.equipo))).join('|');
+    if (k === 'prov' && pr.size) ESTADO.equipo = elegidosDe('equipo').filter(e => vs.some(v => v.equipo === e && pr.has(v.provincia))).join('|');
+    const eq2 = new Set(elegidosDe('equipo')), pr2 = new Set(elegidosDe('prov'));
+    ESTADO.vend = elegidosDe('vend').filter(c => { const v = vs.find(x => x.codigo === c); return !v || ((!eq2.size || eq2.has(v.equipo)) && (!pr2.size || pr2.has(v.provincia))); }).join(',');
+  }
+  // Cierra todas las listas abiertas (menos la que se está abriendo).
+  function cerrarTodo(excepto){
+    Object.keys(MULTI).forEach(k => { if (k !== excepto) cerrarMulti(k); });
+    ['meses', 'contra'].forEach(k => { if (k !== excepto) cerrarMeses(k); });
+  }
+  function enlazarMultis(){
+    Object.keys(MULTI).forEach(k => {
+      const M = MULTI[k], P = $(M.id + 'P');
+      $(M.id + 'B').onclick = e => { e.stopPropagation(); if (P.hidden) abrirMulti(k); else cerrarMulti(k); };
+      P.onclick = e => { e.stopPropagation(); if (e.target.closest('.maplicar')) cerrarMulti(k); };
+      P.oninput = e => {
+        if (!e.target.matches('.mbuscar')) return;
+        const q = e.target.value.trim().toLowerCase();
+        P.querySelectorAll('.mlista label').forEach(l => { l.hidden = !!q && !l.dataset.q.includes(q); });
+      };
+      P.onchange = e => {
+        const t = e.target; if (!t.matches('input[type=checkbox]')) return;
+        const cajas = [...P.querySelectorAll('.mlista input[value]')], todos = P.querySelector('[data-todos]');
+        if (t === todos) cajas.forEach(c => { c.checked = false; });
+        const marcadas = cajas.filter(c => c.checked);
+        if (!marcadas.length || marcadas.length === cajas.length) { cajas.forEach(c => { c.checked = false; }); todos.checked = true; M.pend = ''; }
+        else { todos.checked = false; M.pend = marcadas.map(c => c.value).join(M.sep); }
+        textoMulti(k, M.pend);
+      };
+    });
+    document.addEventListener('click', () => cerrarTodo());
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarTodo(); });
   }
 
   // Meses y "Contra" (27/11/2026, pedido del usuario: "julio y junio de 2025 contra agosto y septiembre
@@ -458,7 +543,7 @@
     Object.keys(SEL).forEach(k => {
       const s = SEL[k];
       $(s.b).onclick = e => { e.stopPropagation(); const p = $(s.p);
-        if (p.hidden) { cerrarF1(); cerrarMeses(k === 'meses' ? 'contra' : 'meses'); s.pend = ESTADO[k]; p.hidden = false; $(s.b).setAttribute('aria-expanded', 'true'); }
+        if (p.hidden) { cerrarTodo(k); s.pend = ESTADO[k]; p.hidden = false; $(s.b).setAttribute('aria-expanded', 'true'); }
         else cerrarMeses(k); };
       $(s.p).onclick = e => { e.stopPropagation(); if (e.target.closest('.maplicar')) cerrarMeses(k); };
       $(s.p).onchange = e => {
@@ -479,9 +564,9 @@
   }
 
   function enlazarFiltros(){
-    enlazarF1();
+    enlazarMultis();
     enlazarMeses();
-    const m = { fVend:'vend', fEquipo:'equipo', fTipo:'tipo', fProv:'prov', fF2:'f2' };
+    const m = { fF2:'f2' };
     Object.keys(m).forEach(id => $(id).onchange = () => { ESTADO[m[id]] = $(id).value; if (id === 'fF2') { ESTADO.f3 = ''; ESTADO.f3n = ''; } ESTADO.limite = 100; cargar(); });
     $('fPenaflor').onchange = () => { ESTADO.penaflor = $('fPenaflor').checked; ESTADO.limite = 100; cargar(); };
     $('limpiar').onclick = () => { Object.assign(ESTADO, { vend:'', equipo:'', tipo:'', prov:'', f2:'', f1:'', penaflor:false, f3:'', f3n:'', q:'', limite:100 }); cargar(); };
