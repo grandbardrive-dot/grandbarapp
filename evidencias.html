@@ -333,12 +333,19 @@
 <script>
 (function(){
   var frame=document.getElementById('ejFrame');
-  function loadFrame(){ if(frame && !frame.src) frame.src='manual-vendedores/ejecuciones.html?embed=1&v=5'; }
+  function loadFrame(){ if(frame && !frame.src) frame.src='manual-vendedores/ejecuciones.html?embed=1&v=6'; }
   loadFrame();
+  // Le avisamos al iframe dónde está mirando el usuario (para que el modal del Manual/Cargar
+  // se abra en pantalla y no arriba de todo, ya que el iframe crece al contenido).
+  function postView(){ if(!frame||!frame.contentWindow) return; var r=frame.getBoundingClientRect(); try{ frame.contentWindow.postMessage({type:'ejec-view', top:Math.max(0,-r.top), vh:window.innerHeight}, '*'); }catch(e){} }
   // El iframe de ejecuciones nos avisa su alto real → crece al contenido (sin doble barra).
   window.addEventListener('message', function(e){
-    var d=e&&e.data; if(d && d.type==='ejec-height' && frame && d.h>0){ frame.style.height=Math.max(560,(d.h+4))+'px'; }
+    var d=e&&e.data; if(!d) return;
+    if(d.type==='ejec-height' && frame && d.h>0){ frame.style.height=Math.max(560,(d.h+4))+'px'; postView(); }
+    else if(d.type==='ejec-need-view'){ postView(); }
   });
+  window.addEventListener('scroll', postView, {passive:true});
+  window.addEventListener('resize', postView);
   document.querySelectorAll('.ejtab').forEach(function(t){
     t.onclick=function(){
       document.querySelectorAll('.ejtab').forEach(function(x){x.classList.remove('on');});
