@@ -22,7 +22,7 @@
 //  El subtotal "Distribución" deja afuera a Mayorista Mendoza (014) y Mayorista San Luis
 //  (008), como la planilla de Administración: lo arma la pantalla con `distribucion`.
 //  Historial (01/12/2026, pedido del usuario: "seleccionar hasta dos meses atrás"): ?mes=AAAA-MM
-//  con el mes en curso o uno de los dos anteriores. Las ventas de un mes pasado se recalculan de
+//  con el mes en curso o uno de los tres anteriores (septiembre sumado el mismo 01/12). Las ventas de un mes pasado se recalculan de
 //  CUBO (mes completo); los objetivos y los activos salen de lo guardado ese mes
 //  (_reporte-guardado.js). Un mes sin nada guardado sale sin objetivos ni activos.
 //  Env: COBRANZAS_SERVICE_ROLE (sin ella, los activos quedan en blanco) y HUB_SERVICE_ROLE (historial).
@@ -60,7 +60,7 @@ exports.handler = async (event) => {
     const mail = String(user.email || '').trim().toLowerCase();
     if (!perfil.es_supervisor && !PUEDEN.includes(rol) && !REP_MAILS.includes(mail) && !miraDireccion(mail)) return json(403, { error: 'El reporte diario es para supervisores y Dirección.' });
 
-    // Mes en curso (en hora de Argentina) o uno de los dos anteriores (?mes=AAAA-MM).
+    // Mes en curso (en hora de Argentina) o uno de los tres anteriores (?mes=AAAA-MM).
     const hoyAR = HIST.hoyAR();
     const mesActual = hoyAR.slice(0, 7);
     const meses = HIST.mesesDisponibles(mesActual);
