@@ -16,7 +16,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
 <style>
   /* Comparativo (19/11/2026): un mes contra el mismo mes del año anterior (si es el mes en curso,
-     hasta el mismo día). Filtros, panel de variaciones, drop y la tabla en cuatro modos.
+     hasta el mismo día). Filtros, panel de variaciones, drop y la tabla en cuatro modos
+     (seis desde el 01/12/2026: Vendedores y Equipos, para comparar vendedores uno al lado del otro).
      Supervisores (Mi equipo) y Fernando (dir-comparativo.html, con ?embed=1&dir=1).
      Los datos los arma la función comparativo. */
   :root{
@@ -124,8 +125,8 @@
 
   /* Modos y tabla */
   .barra{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
-  .modos{display:flex;gap:4px;background:#ece4d6;border-radius:11px;padding:4px}
-  .modos button{font:inherit;font-size:13px;font-weight:700;border:0;background:none;color:var(--muted);padding:7px 13px;border-radius:8px;cursor:pointer}
+  .modos{display:flex;flex-wrap:wrap;max-width:100%;gap:4px;background:#ece4d6;border-radius:11px;padding:4px}
+  .modos button{font:inherit;font-size:13px;font-weight:700;border:0;background:none;color:var(--muted);padding:7px 13px;border-radius:8px;cursor:pointer;white-space:nowrap}
   .modos button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
   .buscar{font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:9px;padding:8px 11px;background:#fff;min-width:230px}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
@@ -237,7 +238,9 @@
   let TOKEN = null, D = null, opcionesListas = false;
 
   const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-  const MODOS = [['clientes','Clientes'],['familia3','Familia 3 (líneas)'],['proveedor','Proveedores'],['articulo','Artículos']];
+  // Vendedores y Equipos (01/12/2026, "¿cómo comparo dos vendedores?"): una fila por vendedor o por
+  // equipo; tildando dos vendedores en el filtro quedan uno debajo del otro.
+  const MODOS = [['clientes','Clientes'],['familia3','Familia 3 (líneas)'],['proveedor','Proveedores'],['articulo','Artículos'],['vendedor','Vendedores'],['equipo','Equipos']];
   // meses = los elegidos ('YYYY-MM,YYYY-MM'; '' = el mes en curso). contra = '' → los mismos meses del año anterior.
   const ESTADO = { meses:'', contra:'', modo:'proveedor', vend:'', equipo:'', tipo:'', prov:'', f2:'', f1:'', penaflor:false, f3:'', f3n:'', q:'', orden:'mb', dir:-1, limite:100 };
 
@@ -323,12 +326,14 @@
     const filas = filtrarOrdenar();
     const tot = filas.reduce((t, f) => ({ ua: t.ua + f.ua, ma: t.ma + f.ma, ub: t.ub + f.ub, mb: t.mb + f.mb }), { ua:0, ma:0, ub:0, mb:0 });
     const visibles = filas.slice(0, ESTADO.limite);
-    const nomCol = { clientes:'Cliente', familia3:'Familia 3 (línea)', proveedor:'Proveedor', articulo:'Artículo' }[D.modo];
-    const clic = D.modo === 'proveedor' || D.modo === 'familia3';
+    const nomCol = { clientes:'Cliente', familia3:'Familia 3 (línea)', proveedor:'Proveedor', articulo:'Artículo', vendedor:'Vendedor', equipo:'Equipo' }[D.modo];
+    const clic = ['proveedor','familia3','vendedor','equipo'].includes(D.modo);
+    const nota = { proveedor:'un proveedor para ver sus líneas', familia3:'una línea para ver sus artículos',
+      vendedor:'un vendedor para ver sus proveedores', equipo:'un equipo para ver sus vendedores' }[D.modo];
     const th = (campo, t, cls) => `<th class="${cls||''}" data-orden="${campo}">${t}${ESTADO.orden === campo ? `<span class="fl">${ESTADO.dir < 0 ? '▼' : '▲'}</span>` : ''}</th>`;
     const celda = (v, cls, fmt) => `<td class="${cls||''}${!v ? ' vacio' : ''}">${v ? fmt(v) : '—'}</td>`;
     const fila = f => { const p = varPct(f.ua, f.ub);
-      return `<tr class="${clic ? 'clic' : ''}" data-k="${esc(f.k)}" data-n="${esc(f.n)}"><td class="nom" title="${esc(f.n)}">${esc(f.n)}${f.t ? `<small>${esc(f.t)}</small>` : ''}</td>
+      return `<tr class="${clic && f.k ? 'clic' : ''}" data-k="${esc(f.k)}" data-n="${esc(f.n)}"><td class="nom" title="${esc(f.n)}">${esc(f.n)}${f.t ? `<small>${esc(f.t)}</small>` : ''}</td>
         ${celda(f.ua,'ini ant',n0)}${celda(f.ma,'ant',pesos)}${celda(f.ub,'ini',n0)}${celda(f.mb,'',pesos)}
         <td class="ini var ${(f.ua || f.ub) ? clase(p) : ''}">${(f.ua || f.ub) ? fmtPct(p) : '—'}</td></tr>`; };
     const pt = varPct(tot.ua, tot.ub);
@@ -364,7 +369,7 @@
       </table></div>
       ${filas.length > ESTADO.limite ? `<button class="mas" id="mas" type="button">Ver ${Math.min(100, filas.length - ESTADO.limite)} más (de ${n0(filas.length - ESTADO.limite)} que faltan)</button>` : ''}
       </section>
-      ${clic ? `<p class="nota">Tocá ${D.modo === 'proveedor' ? 'un proveedor para ver sus líneas' : 'una línea para ver sus artículos'}.</p>` : ''}`;
+      ${clic ? `<p class="nota">Tocá ${nota}.</p>` : ''}`;
 
     document.querySelectorAll('.modos button').forEach(b => b.onclick = () => { ESTADO.modo = b.dataset.modo; ESTADO.limite = 100; ESTADO.q = ''; ESTADO.orden = 'mb'; ESTADO.dir = -1; cargar(); });
     document.querySelectorAll('th[data-orden]').forEach(t => t.onclick = () => { const c = t.dataset.orden; ESTADO.dir = ESTADO.orden === c ? -ESTADO.dir : (c === 'n' ? 1 : -1); ESTADO.orden = c; render(); });
@@ -373,7 +378,11 @@
     const s3 = $('sacarF3'); if (s3) s3.onclick = () => { ESTADO.f3 = ''; ESTADO.f3n = ''; cargar(); };
     if (clic) document.querySelectorAll('tbody tr.clic[data-k]').forEach(tr => tr.onclick = () => {
       if (D.modo === 'proveedor') { ESTADO.f2 = tr.dataset.k; ESTADO.modo = 'familia3'; }
-      else { ESTADO.f3 = tr.dataset.k; ESTADO.f3n = tr.dataset.n; ESTADO.modo = 'articulo'; }
+      else if (D.modo === 'familia3') { ESTADO.f3 = tr.dataset.k; ESTADO.f3n = tr.dataset.n; ESTADO.modo = 'articulo'; }
+      // Vendedor: queda filtrado ese vendedor (se ve en el filtro de arriba) y se abren sus proveedores.
+      else if (D.modo === 'vendedor') { ESTADO.vend = tr.dataset.k; ESTADO.modo = 'proveedor'; }
+      // Equipo: queda filtrado ese equipo y se ven sus vendedores (los tildados de otro equipo se sacan).
+      else { ESTADO.equipo = tr.dataset.k; acotar('equipo'); ESTADO.modo = 'vendedor'; }
       ESTADO.q = ''; ESTADO.limite = 100; ESTADO.orden = 'mb'; ESTADO.dir = -1; cargar();
     });
   }

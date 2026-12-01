@@ -8,6 +8,9 @@
 //   · Va a la izquierda (base) el período que empieza antes; la variación es del otro contra ese.
 //   · En "contra" libre, el mes en curso va hasta hoy y los demás meses completos (se avisa).
 //   · RPC comparativo_datos_rangos: cada período es una lista de rangos de fechas.
+//  01/12/2026 (pedido del usuario: "¿cómo comparo dos vendedores?"): vistas "Vendedores" y "Equipos",
+//  una fila por vendedor o por equipo. La RPC agrupa por vendedor (p_modo 'vendedor'); los equipos
+//  se arman acá juntando a sus vendedores (el equipo no está en la base, sale de Presupuesto Ventas).
 //
 //  Datos: RPC comparativo_datos (base del Manual, ventas_cliente que baja de CUBO cada 20 min).
 //   · Monto con IVA, igual que "Ventas acumuladas" (decisión del usuario).
@@ -40,7 +43,7 @@ const { norm, cod3 } = OBJ;
 
 const PUEDEN = ['admin', 'direccion', 'duenio', 'desarrollo', 'diseno'];   // + es_supervisor
 const FAMILIA1 = { '01': 'Vinos', '02': 'Spirits', '05': 'Cervezas', '07': 'Bebidas sin alcohol', '04': 'Café' };
-const MODOS = ['clientes', 'familia3', 'proveedor', 'articulo'];
+const MODOS = ['clientes', 'familia3', 'proveedor', 'articulo', 'vendedor', 'equipo'];
 const TIPO_MANUAL = { vinoteca: 'Vinoteca', bar: 'Bares', restaurante: 'Restaurant', autoservicio: 'Autoservicio', disco: 'Disco',
   'tienda de bebidas': 'Tienda de Bebidas', hotel: 'Hotel', mayorista: 'Distribuidores y Mayoristas', evento: 'Evento' };
 
@@ -234,14 +237,21 @@ exports.handler = async (event) => {
     const { r, d } = await datosRangos({
       p_a_desde: P.a.rangos.map(x => x.desde), p_a_hasta: P.a.rangos.map(x => x.hasta),
       p_b_desde: P.b.rangos.map(x => x.desde), p_b_hasta: P.b.rangos.map(x => x.hasta),
-      p_modo: modo, p_f1: f1, p_f2: f2, p_f3: f3, p_vend_incl: incl, p_vend_excl: [...excluidos], p_clientes: clientesFiltro });
+      p_modo: modo === 'equipo' ? 'vendedor' : modo, p_f1: f1, p_f2: f2, p_f3: f3, p_vend_incl: incl, p_vend_excl: [...excluidos], p_clientes: clientesFiltro });
     if (!r.ok && d && d.code === '57014') return json(504, { error: 'Son muchos meses para calcular de una vez. Probá con menos meses o con algún filtro (vendedor, equipo, proveedor).' });
     if (!r.ok || !d) return json(502, { error: 'No se pudieron leer las ventas (' + r.status + ').' });
 
     // Nombres que la base no tiene: proveedor (Familia 2) y clientes que no están en el Manual.
     const nomProv = k => FAMILIA2[k] || ('Proveedor ' + k);
-    const filas = (d.filas || []).map(f => {
+    const vendPorCod = {};
+    vend.forEach(v => { vendPorCod[v.codigo] = v; });
+    let filas = (d.filas || []).map(f => {
       let n = f.n;
+      if (modo === 'vendedor' || modo === 'equipo') {
+        // k = código del vendedor; t = su equipo (se ve debajo del nombre).
+        const c = f.k ? cod3(f.k) : '', v = vendPorCod[c];
+        return { k: c, n: v ? v.nombre : (c ? 'Vendedor ' + c : 'Sin vendedor'), t: (v && v.equipo) || null, ua: f.ua, ma: f.ma, ub: f.ub, mb: f.mb };
+      }
       if (modo === 'proveedor') n = nomProv(f.k);
       else if (modo === 'clientes' && !n) n = cli.nombre[f.k] || ('Cliente ' + f.k);
       else if (!n) n = f.k;
@@ -249,6 +259,17 @@ exports.handler = async (event) => {
       if (modo === 'clientes') out.t = cli.tipo[f.k] || null;
       return out;
     });
+    // Equipos: la suma de sus vendedores; el que no tiene equipo en Presupuesto Ventas va a "Sin equipo"
+    // (k vacío: no se puede tocar para abrirlo, porque no hay filtro para eso).
+    if (modo === 'equipo') {
+      const eq = {};
+      filas.forEach(f => {
+        const k = f.t || '';
+        const e = eq[k] || (eq[k] = { k, n: k || 'Sin equipo', vendedores: 0, ua: 0, ma: 0, ub: 0, mb: 0 });
+        e.vendedores++; e.ua += f.ua; e.ma += f.ma; e.ub += f.ub; e.mb += f.mb;
+      });
+      filas = Object.values(eq).map(e => ({ ...e, t: e.vendedores === 1 ? '1 vendedor' : e.vendedores + ' vendedores' }));
+    }
 
     const conVentas = new Set((d.vendedores || []).map(cod3));
     const tipos = [...new Set(Object.values(cli.tipo))].sort((a, b) => a.localeCompare(b));
