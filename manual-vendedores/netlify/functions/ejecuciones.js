@@ -150,9 +150,13 @@ exports.handler = async (event) => {
         const prov = texto(qp.proveedor, 120);
         if (esKaf && provKaf && prov && !matchProv(prov)) return json(403, { error: 'Solo ves las ejecuciones de ' + provKaf + '.' });
         const fProv = prov ? '&proveedor=eq.' + encodeURIComponent(prov) : '';
-        const tipos = await hub('ejecuciones_tipos?activo=eq.true' + fProv + fCanal + '&select=id,proveedor,nombre,categoria,canal,descripcion,puntos,icono,manual_objetivo,manual_si,manual_no,foto_si,foto_no,orden&order=orden.asc,nombre.asc');
+        const tipos = await hub('ejecuciones_tipos?activo=eq.true' + fProv + fCanal + '&select=id,proveedor,marca,nombre,categoria,canal,descripcion,puntos,icono,manual_objetivo,manual_si,manual_no,foto_si,foto_no,orden&order=orden.asc,nombre.asc');
         const mias0 = await hub('ejecuciones?usuario_id=eq.' + encodeURIComponent(user.id) + fProv + '&select=id,tipo_nombre,proveedor,puntos,cliente_nombre,fotos,estado,validacion_comentario,resultado,created_at,validado_at&order=created_at.desc&limit=100');
-        const tiposF = (esKaf && provKaf) ? (Array.isArray(tipos) ? tipos : []).filter(t => matchProv(t.proveedor)) : (Array.isArray(tipos) ? tipos : []);
+        let tiposF = (esKaf && provKaf) ? (Array.isArray(tipos) ? tipos : []).filter(t => matchProv(t.proveedor)) : (Array.isArray(tipos) ? tipos : []);
+        // Logo por marca (para dividir el catálogo por marca en el front).
+        const marcasLogo = await hub('ejecuciones_marcas?select=marca,logo_url');
+        const logoMarca = {}; (Array.isArray(marcasLogo) ? marcasLogo : []).forEach(m => { if (m.marca) logoMarca[m.marca] = m.logo_url; });
+        tiposF = tiposF.map(t => ({ ...t, marca_logo: t.marca ? (logoMarca[t.marca] || null) : null }));
         return json(200, { config: await config(), proveedor: prov || null, tipos: tiposF, mias: await firmar(Array.isArray(mias0) ? mias0 : []), puntos: await puntosDe(user.id), esKaf, preguntas: esKaf ? PREGUNTAS : PREGUNTAS_VEND, vendedor: { nombre: perfil.nombre, codigo: perfil.codigo_vendedor } });
       }
 

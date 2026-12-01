@@ -70,6 +70,9 @@
   .canh{display:flex;align-items:center;gap:12px;border-bottom:3px solid var(--ink);padding-bottom:6px;margin-bottom:4px}
   .canh span{font-family:'Archivo',sans-serif;font-weight:900;text-transform:uppercase;letter-spacing:-.5px;font-size:clamp(17px,3.6vw,22px);color:var(--ink)}
   .canh em{font-family:'Permanent Marker',cursive;font-style:normal;color:var(--red);font-size:15px;transform:rotate(-4deg)}
+  .marcah{display:flex;align-items:center;margin:20px 0 10px}
+  .marcah img{height:34px;width:auto;max-width:190px;object-fit:contain;background:#fff;border:1px solid #e3dccb;border-radius:9px;padding:7px 14px;box-shadow:1.5px 2.5px 0 rgba(0,0,0,.14);transform:rotate(-1.5deg)}
+  .marcah b{font-family:'Archivo',sans-serif;font-weight:900;text-transform:uppercase;font-size:18px;color:var(--ink)}
   /* card ejecución = recorte polaroid pegado al tablero */
   .card{position:relative;background:#fff;padding:9px 9px 0;border:1px solid #e3dccb;box-shadow:0 12px 26px rgba(0,0,0,.18)}
   .card:nth-child(3n+1){transform:rotate(-2deg)}.card:nth-child(3n+2){transform:rotate(1.5deg)}.card:nth-child(3n){transform:rotate(-.7deg)}
@@ -299,7 +302,20 @@ function catGrid(tipos){
   defs.forEach(d=>{
     const g=tipos.filter(t=>String(t.canal||'').toLowerCase()===d[0]);
     if(!g.length) return;
-    out+='<div class="cangrp"><div class="canh"><span>'+esc(d[1])+'</span><em>'+g.length+'</em></div><div class="cgrid">'+g.map(cardTipo).join('')+'</div></div>';
+    out+='<div class="cangrp"><div class="canh"><span>'+esc(d[1])+'</span><em>'+g.length+'</em></div>';
+    // Sub-grupos por MARCA (en orden de aparición). El logo separa cada marca.
+    const orden=[]; const porM={};
+    g.forEach(t=>{ const m=t.marca||''; if(!(m in porM)){ porM[m]=[]; orden.push(m); } porM[m].push(t); });
+    const variasMarcas = orden.filter(m=>m).length>1;
+    orden.forEach(m=>{
+      const gm=porM[m];
+      if(m && variasMarcas){
+        const logo=(gm.find(t=>t.marca_logo)||{}).marca_logo;
+        out+='<div class="marcah">'+(logo?'<img src="'+esc(logo)+'" alt="'+esc(m)+'">':'<b>'+esc(m)+'</b>')+'</div>';
+      }
+      out+='<div class="cgrid">'+gm.map(cardTipo).join('')+'</div>';
+    });
+    out+='</div>';
   });
   if(!out){ // canales no previstos: todo junto
     out='<div class="cgrid">'+tipos.map(cardTipo).join('')+'</div>';
