@@ -212,7 +212,7 @@ function fcorta(f){ if(!f) return ''; const p=String(f).slice(0,10).split('-'); 
 const COMING=[
  {proveedor:'Pernod Ricard',logo:'https://fzaxwuuodseyyinveknn.supabase.co/storage/v1/object/public/Activaciones/proveedores/1785239741013-3840.png'},
  {proveedor:'Grupo Peñaflor',logo:'https://fzaxwuuodseyyinveknn.supabase.co/storage/v1/object/public/Activaciones/proveedores/1785252078237-916.png'},
- {proveedor:'Diageo',logo:'https://fzaxwuuodseyyinveknn.supabase.co/storage/v1/object/public/Activaciones/proveedores/1785258345219-5671.png'}
+ {proveedor:'Diageo',logo:null}
 ];
 
 // ===== PANTALLA PROVEEDORES =====
@@ -231,8 +231,11 @@ async function cargarProveedores(){
     document.getElementById('app').innerHTML='<div class="load">Todavía no hay ejecuciones cargadas para tu marca. En cuanto Trade las publique, aparecen acá.</div>';
     return;
   }
-  const activNombres=activos.map(p=>p.proveedor.toLowerCase());
-  const soon=COMING.filter(c=>!activNombres.includes(c.proveedor.toLowerCase()));
+  // Match tolerante: una marca activa saca su placeholder aunque el nombre no sea idéntico
+  // ("Peñaflor" activa quita "Grupo Peñaflor" de los Pronto; si no, quedaban duplicadas).
+  const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
+  const activNrm=activos.map(p=>nrm(p.proveedor)).filter(Boolean);
+  const soon=COMING.filter(c=>{ const cn=nrm(c.proveedor); return !activNrm.some(a=>a===cn||a.includes(cn)||cn.includes(a)); });
   const logoHTML=p=>p.logo?'<img src="'+esc(p.logo)+'" alt="'+esc(p.proveedor)+'">':'<span class="mono">'+esc(p.proveedor)+'</span>';
   const app=document.getElementById('app');
   app.innerHTML=
