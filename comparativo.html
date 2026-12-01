@@ -332,11 +332,13 @@
       vendedor:'un vendedor para ver sus proveedores', equipo:'un equipo para ver sus vendedores' }[D.modo];
     const th = (campo, t, cls) => `<th class="${cls||''}" data-orden="${campo}">${t}${ESTADO.orden === campo ? `<span class="fl">${ESTADO.dir < 0 ? '▼' : '▲'}</span>` : ''}</th>`;
     const celda = (v, cls, fmt) => `<td class="${cls||''}${!v ? ' vacio' : ''}">${v ? fmt(v) : '—'}</td>`;
-    const fila = f => { const p = varPct(f.ua, f.ub);
+    // Variación en botellas y, desde el 01/12/2026, también en monto (pedido del usuario).
+    const fila = f => { const p = varPct(f.ua, f.ub), pm = varPct(f.ma, f.mb);
       return `<tr class="${clic && f.k ? 'clic' : ''}" data-k="${esc(f.k)}" data-n="${esc(f.n)}"><td class="nom" title="${esc(f.n)}">${esc(f.n)}${f.t ? `<small>${esc(f.t)}</small>` : ''}</td>
         ${celda(f.ua,'ini ant',n0)}${celda(f.ma,'ant',pesos)}${celda(f.ub,'ini',n0)}${celda(f.mb,'',pesos)}
-        <td class="ini var ${(f.ua || f.ub) ? clase(p) : ''}">${(f.ua || f.ub) ? fmtPct(p) : '—'}</td></tr>`; };
-    const pt = varPct(tot.ua, tot.ub);
+        <td class="ini var ${(f.ua || f.ub) ? clase(p) : ''}">${(f.ua || f.ub) ? fmtPct(p) : '—'}</td>
+        <td class="var ${(f.ma || f.mb) ? clase(pm) : ''}">${(f.ma || f.mb) ? fmtPct(pm) : '—'}</td></tr>`; };
+    const pt = varPct(tot.ua, tot.ub), ptm = varPct(tot.ma, tot.mb);
 
     const titA = D.comp === 'anio' ? 'Año anterior · ' + etq(D.a) : etq(D.a);
     const titB = D.comp === 'anio' ? 'Año actual · ' + etq(D.b) : etq(D.b);
@@ -361,11 +363,11 @@
       ${ESTADO.f3 ? `<div class="chips"><span class="chip">Línea: ${esc(ESTADO.f3n || ESTADO.f3)} <button type="button" id="sacarF3" title="Sacar">✕</button></span></div>` : ''}
       <section class="card"><div class="scroll"><table>
         <thead>
-          <tr class="g"><th class="sin"></th><th colspan="2" class="ini sin">${esc(etq(D.a))}</th><th colspan="2" class="ini sin">${esc(etq(D.b))}</th><th class="ini sin">Variación</th></tr>
-          <tr>${th('n', nomCol)}${th('ua','Botellas','ini')}${th('ma','Monto')}${th('ub','Botellas','ini')}${th('mb','Monto')}${th('var','Botellas %','ini')}</tr>
+          <tr class="g"><th class="sin"></th><th colspan="2" class="ini sin">${esc(etq(D.a))}</th><th colspan="2" class="ini sin">${esc(etq(D.b))}</th><th colspan="2" class="ini sin">Variación</th></tr>
+          <tr>${th('n', nomCol)}${th('ua','Botellas','ini')}${th('ma','Monto')}${th('ub','Botellas','ini')}${th('mb','Monto')}${th('var','Botellas %','ini')}${th('varm','Monto %')}</tr>
         </thead>
-        <tbody>${visibles.map(fila).join('') || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:26px">No hay ventas con estos filtros.</td></tr>`}
-          ${filas.length ? `<tr class="tot"><td>Total (${n0(filas.length)})</td><td class="ini">${n0(tot.ua)}</td><td>${pesos(tot.ma)}</td><td class="ini">${n0(tot.ub)}</td><td>${pesos(tot.mb)}</td><td class="ini var ${clase(pt)}">${fmtPct(pt)}</td></tr>` : ''}</tbody>
+        <tbody>${visibles.map(fila).join('') || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:26px">No hay ventas con estos filtros.</td></tr>`}
+          ${filas.length ? `<tr class="tot"><td>Total (${n0(filas.length)})</td><td class="ini">${n0(tot.ua)}</td><td>${pesos(tot.ma)}</td><td class="ini">${n0(tot.ub)}</td><td>${pesos(tot.mb)}</td><td class="ini var ${clase(pt)}">${fmtPct(pt)}</td><td class="var ${clase(ptm)}">${fmtPct(ptm)}</td></tr>` : ''}</tbody>
       </table></div>
       ${filas.length > ESTADO.limite ? `<button class="mas" id="mas" type="button">Ver ${Math.min(100, filas.length - ESTADO.limite)} más (de ${n0(filas.length - ESTADO.limite)} que faltan)</button>` : ''}
       </section>
@@ -391,7 +393,8 @@
     const q = ESTADO.q.trim().toLowerCase();
     let f = (D.filas || []).filter(x => !q || String(x.n || '').toLowerCase().includes(q) || String(x.k).toLowerCase().includes(q));
     const k = ESTADO.orden, s = ESTADO.dir;
-    const val = x => k === 'var' ? (x.ua ? (x.ub - x.ua) / Math.abs(x.ua) : (x.ub ? Infinity : 0)) : (k === 'n' ? String(x.n || '') : Number(x[k]) || 0);
+    const val = x => k === 'var' ? (x.ua ? (x.ub - x.ua) / Math.abs(x.ua) : (x.ub ? Infinity : 0))
+      : k === 'varm' ? (x.ma ? (x.mb - x.ma) / Math.abs(x.ma) : (x.mb ? Infinity : 0)) : (k === 'n' ? String(x.n || '') : Number(x[k]) || 0);
     return f.slice().sort((a, b) => { const va = val(a), vb = val(b); return (typeof va === 'string' ? va.localeCompare(vb) : (va - vb)) * s; });
   }
 
