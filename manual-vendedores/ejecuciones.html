@@ -201,6 +201,14 @@
 const FN='/.netlify/functions/ejecuciones';
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const EMBED=new URLSearchParams(location.search).get('embed')==='1';
+// En modo embed, le avisamos al contenedor el alto real para que el iframe crezca
+// al contenido y NO haya doble barra de scroll (scrollea solo la página).
+if(EMBED){
+  const postH=()=>{ try{ parent.postMessage({type:'ejec-height', h: Math.ceil(document.body.scrollHeight)}, '*'); }catch(e){} };
+  addEventListener('load', postH); addEventListener('resize', postH);
+  document.addEventListener('click', ()=>{ postH(); setTimeout(postH,120); setTimeout(postH,420); });
+  try{ new ResizeObserver(postH).observe(document.body); }catch(e){}
+}
 let HUBCLI=null, DATA=null, FOTOS=[], ACTUAL=null, CARTERA=[], PROV=null, ESKAF=false;
 const IC={
   cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 8h3l1.5-2h9L18 8h3v11H3z"/><circle cx="12" cy="13" r="3.2"/></svg>',
