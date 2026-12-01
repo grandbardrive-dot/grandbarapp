@@ -155,22 +155,74 @@ async function leerPresupuesto() {
   return leerPresupuestoHoja(porMes[0] || (hojas.includes('Presupuesto') ? 'Presupuesto' : hojas[0]));
 }
 
+// Equipos del presupuesto (01/12/2026). El formato nuevo de "Presupuesto Ventas" (una hoja por
+// mes con "Cod Vendedor", "Obj. Vinos" y "Obj. Spirits") ya no trae las filas de subtotal
+// (EQUIPO ON, EQUIPO OFF…), que eran las que decían el equipo de cada vendedor. Hasta que la
+// planilla vuelva a decirlo, los equipos son los de la última planilla que los traía
+// (noviembre de 2026), en su mismo orden. Si cambia un equipo o entra alguien, cambiar acá.
+// Lo usan el Reporte diario, Apertura Presupuesto y el Comparativo/Diagnóstico.
+const EQUIPOS_PRESUPUESTO = [
+  { nombre: 'EQUIPO ON', codigos: ['025', '039', '007', '005', '029'] },
+  { nombre: 'EQUIPO OFF', codigos: ['011', '027', '015', '024', '047'] },
+  { nombre: 'MAYORISTA MDZ', codigos: ['014', '031'] },
+  { nombre: 'EQUIPO SL', codigos: ['006', '041', '017', '010', '043'] },
+  { nombre: 'MAYORISTA SL', codigos: ['008', '032'] },
+];
+
+// Filas de una hoja de Presupuesto Ventas, en el formato de siempre:
+// [{ nombre, codigo, vinos, spirits, grupo }], con una fila grupo:true (en MAYÚSCULAS) que cierra
+// cada equipo. Acepta los dos formatos de la planilla:
+//  · viejo: VENDEDOR | … | VINOS Objetivo | … | SPIRITS Objetivo, con filas de subtotal por equipo;
+//  · nuevo (01/12/2026): (vacía) | Vendedor | Cod Vendedor | Obj. Vinos | Obj. Spirits, sin
+//    subtotales: los equipos salen de EQUIPOS_PRESUPUESTO. Quien no está en ningún equipo entra
+//    al final (el reporte lo muestra en "OTROS") solo si tiene objetivo; con 0 y 0 (Fernando,
+//    Atamisque) queda afuera, como cuando la planilla no los traía.
 async function leerPresupuestoHoja(nombreHoja) {
   const f = await hoja(PRESUPUESTO, nombreHoja);
-  const cab = (f.shift() || []).map(norm);
-  const iVin = cab.findIndex(c => /vino/.test(c) && /objetivo/.test(c));
-  const iSpi = cab.findIndex(c => /spirit/.test(c) && /objetivo/.test(c));
-  if (iVin < 0 || iSpi < 0) throw new Error('No se encontraron las columnas de objetivo');
-  return f.filter(x => String(x[0] || '').trim()).map(x => ({
-    nombre: String(x[0]).trim(), vinos: entero(x[iVin]), spirits: entero(x[iSpi]), grupo: esGrupo(x[0]),
-  }));
+  const iCab = f.slice(0, 6).findIndex(r => r.map(norm).some(c => /vino/.test(c) && /\bobj/.test(c)));
+  if (iCab < 0) throw new Error('No se encontraron las columnas de objetivo');
+  const cab = f[iCab].map(norm);
+  const filas = f.slice(iCab + 1);
+  const iVin = cab.findIndex(c => /vino/.test(c) && /\bobj/.test(c));
+  const iSpi = cab.findIndex(c => /spirit/.test(c) && /\bobj/.test(c));
+  if (iSpi < 0) throw new Error('No se encontraron las columnas de objetivo');
+  const iCod = cab.findIndex(c => /vendedor/.test(c) && /\b(cod|codigo|nro|num|numero)\b/.test(c));
+  let iNom = cab.findIndex((c, i) => i !== iCod && /vendedor/.test(c));
+  if (iNom < 0) iNom = 0;
+
+  if (iCod < 0) {   // formato viejo
+    return filas.filter(x => String(x[iNom] || '').trim()).map(x => ({
+      nombre: String(x[iNom]).trim(), codigo: null, vinos: entero(x[iVin]), spirits: entero(x[iSpi]), grupo: esGrupo(x[iNom]),
+    }));
+  }
+
+  const porCodigo = new Map();
+  filas.forEach(x => {
+    const codigo = cod3(x[iCod]);
+    if (!/^\d+$/.test(codigo) || porCodigo.has(codigo)) return;
+    porCodigo.set(codigo, { nombre: String(x[iNom] || '').trim().replace(/\s+/g, ' '), codigo, vinos: entero(x[iVin]), spirits: entero(x[iSpi]), grupo: false });
+  });
+  const out = [], usados = new Set();
+  for (const eq of EQUIPOS_PRESUPUESTO) {
+    const del = eq.codigos.filter(c => porCodigo.has(c)).map(c => porCodigo.get(c));
+    if (!del.length) continue;
+    del.forEach(x => { out.push(x); usados.add(x.codigo); });
+    const suma = k => del.reduce((a, x) => a + (x[k] || 0), 0);
+    out.push({ nombre: eq.nombre, codigo: null, vinos: suma('vinos'), spirits: suma('spirits'), grupo: true });
+  }
+  for (const x of porCodigo.values()) if (!usados.has(x.codigo) && ((x.vinos || 0) > 0 || (x.spirits || 0) > 0)) out.push(x);
+  return out;
 }
 
 // ¿Esta fila del presupuesto es este vendedor?
-const filaEs = (fila, codigo, nombre) => { const n = norm(fila.nombre); return ALIAS[n] ? ALIAS[n] === codigo : esElMismo(fila.nombre, nombre); };
+const filaEs = (fila, codigo, nombre) => {
+  if (fila.codigo) return cod3(fila.codigo) === cod3(codigo);
+  const n = norm(fila.nombre); return ALIAS[n] ? ALIAS[n] === codigo : esElMismo(fila.nombre, nombre);
+};
 
 // Código del vendedor de una fila (null si no se encuentra). vendedores = [{ codigo, nombre }] del Manual.
 function codigoDeFila(fila, vendedores) {
+  if (fila.codigo) return cod3(fila.codigo);   // formato nuevo: la planilla trae el código
   const n = norm(fila.nombre);
   if (ALIAS[n]) return ALIAS[n];
   const v = vendedores.find(v => esElMismo(fila.nombre, v.nombre));
