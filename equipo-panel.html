@@ -14,6 +14,7 @@
 <title>GrandBar — Equipo de administración</title>
 <link rel="stylesheet" href="assets/panel-admin.css">
 <link rel="stylesheet" href="assets/cobranzas.css">
+<script src="assets/embed-panel.js?v=1"></script>
 <style>
   /* Panel del equipo de administración (05/10/2026): Sebastián (análisis de datos),
      Andrea (facturación), Laura (pagos y proveedores) y Kathy (contadora).
@@ -60,8 +61,18 @@
       <a class="sb-item" href="#tareas" data-v="tareas"><span class="i">✅</span> Mis tareas</a>
       <a class="sb-item" href="#agenda" data-v="agenda"><span class="i">📅</span> Agenda del equipo</a>
       <a class="sb-item" href="#mi-agenda" data-v="mi-agenda"><span class="i">🗓️</span> Mi agenda</a>
+      <div class="sb-rol" id="ep-dir-tit" style="display:none;margin-top:16px">Dirección · solo lectura</div>
+      <a class="sb-item ep-dir" href="#dir-inicio" data-v="dir-inicio" style="display:none"><span class="i">🏠</span> Inicio de Dirección</a>
       <a class="sb-item" href="#ventas" data-v="ventas" id="ep-ventas-nav" style="display:none"><span class="i">📈</span> Ventas</a>
       <a class="sb-item" href="#reporte" data-v="reporte" id="ep-reporte-nav" style="display:none"><span class="i">📋</span> Reporte diario</a>
+      <a class="sb-item ep-dir" href="#comparativo" data-v="comparativo" style="display:none"><span class="i">📊</span> Comparativo</a>
+      <a class="sb-item ep-dir" href="#diagnostico" data-v="diagnostico" style="display:none"><span class="i">🩺</span> Diagnóstico de ventas</a>
+      <a class="sb-item ep-dir" href="#dir-cobranzas" data-v="dir-cobranzas" style="display:none"><span class="i">💳</span> Cobranzas</a>
+      <a class="sb-item ep-dir" href="#indicadores" data-v="indicadores" style="display:none"><span class="i">⏱️</span> Indicadores financieros</a>
+      <a class="sb-item ep-dir" href="#presupuestos" data-v="presupuestos" style="display:none"><span class="i">🧾</span> Presupuestos</a>
+      <a class="sb-item ep-dir" href="#reportes" data-v="reportes" style="display:none"><span class="i">📑</span> Reportes</a>
+      <a class="sb-item ep-dir" href="#calendario" data-v="calendario" style="display:none"><span class="i">🗓️</span> Calendario de acciones</a>
+      <a class="sb-item ep-dir" href="#incentivos" data-v="incentivos" style="display:none"><span class="i">🏅</span> Incentivos</a>
       <a class="sb-item" href="#stock" data-v="stock" id="ep-stock-nav" style="display:none"><span class="i">🧮</span> Stock del depósito</a>
       <a class="sb-item" href="#materiales" data-v="materiales" id="ep-mat-nav" style="display:none"><span class="i">📦</span> Pedidos de materiales <span id="ep-mat-n" style="margin-left:auto;font-size:11px;font-weight:800;background:rgba(255,255,255,.16);border-radius:999px;padding:1px 7px;display:none"></span></a>
     </nav>
@@ -179,6 +190,15 @@
       main.innerHTML = '<iframe class="ep-marco" src="/mi-agenda.html?embed=1" title="Mi agenda"></iframe>';
       return;
     }
+    // Panel de Dirección solo para mirar (01/12/2026, pedido del usuario: "todo lo que se creó en el
+    // panel de Fernando replicalo en el de Sebastián, a modo de lectura"). Lo decide el servidor
+    // (_ver-direccion.js) y la base (mira_direccion()); acá solo se arma el menú. La Agenda de
+    // Fernando no va: es privada.
+    if (MARCOS_DIR[v] && veDireccion()) {
+      main.classList.add('sin-pad');
+      main.innerHTML = '<iframe class="ep-marco" src="' + MARCOS_DIR[v][0] + '" title="' + MARCOS_DIR[v][1] + '"></iframe>';
+      return;
+    }
     // Ventas (30/10/2026): la pantalla de Fernando, solo para mirar. La ve Sebastián (el servidor
     // controla quién: dir-ventas.js, VEN_MAILS).
     if (v === 'ventas' && veVentas()) {
@@ -248,7 +268,20 @@
   const esStock = () => !!SES && (String((SES.user && SES.user.email) || '').toLowerCase() === 'proveedores@grandbar.com.ar' || ['desarrollo', 'diseno'].includes(String(SES.role || '').toLowerCase()));
   // Del equipo, Ventas la ve solo Sebastián (sbertoldi@); Diseño y Desarrollo, para revisarla.
   // Del equipo, el Reporte diario lo ve solo Kathy (kolivares@); Diseño y Desarrollo, para revisarlo.
-  const veReporte = () => !!SES && (String((SES.user && SES.user.email) || '').toLowerCase() === 'kolivares@grandbar.com.ar' || ['desarrollo', 'diseno'].includes(String(SES.role || '').toLowerCase()));
+  const veReporte = () => !!SES && (String((SES.user && SES.user.email) || '').toLowerCase() === 'kolivares@grandbar.com.ar' || veDireccion() || ['desarrollo', 'diseno'].includes(String(SES.role || '').toLowerCase()));
+  // Panel de Dirección solo para mirar: Sebastián (lista en assets/embed-panel.js); Diseño y Desarrollo, para revisarlo.
+  const veDireccion = () => !!SES && ((window.gbMiraDireccion && window.gbMiraDireccion(SES.user && SES.user.email)) || ['desarrollo', 'diseno'].includes(String(SES.role || '').toLowerCase()));
+  const MARCOS_DIR = {
+    'dir-inicio':    ['/direccion.html?embed=1', 'Inicio de Dirección'],
+    comparativo:     ['/comparativo.html?embed=1', 'Comparativo'],
+    diagnostico:     ['/diagnostico.html?embed=1', 'Diagnóstico de ventas'],
+    'dir-cobranzas': ['/dir-cobranzas.html?embed=1', 'Cobranzas'],
+    indicadores:     ['/dir-indicadores.html?embed=1', 'Indicadores financieros'],
+    presupuestos:    ['/presupuestos.html?embed=1', 'Presupuestos'],
+    reportes:        ['/reportes.html?embed=1', 'Reportes'],
+    calendario:      ['/crm-calendario.html?embed=1', 'Calendario de acciones'],
+    incentivos:      ['/supervisor-incentivos.html?embed=1', 'Incentivos'],
+  };
   const veVentas = () => !!SES && (String((SES.user && SES.user.email) || '').toLowerCase() === 'sbertoldi@grandbar.com.ar' || ['desarrollo', 'diseno'].includes(String(SES.role || '').toLowerCase()));
 
   (async function () {
@@ -264,6 +297,10 @@
     if (esStock()) eqQ('ep-stock-nav').style.display = '';
     if (veVentas()) eqQ('ep-ventas-nav').style.display = '';
     if (veReporte()) eqQ('ep-reporte-nav').style.display = '';
+    if (veDireccion()) {
+      eqQ('ep-dir-tit').style.display = '';
+      document.querySelectorAll('.ep-dir').forEach(a => { a.style.display = ''; });
+    }
     ir();
     contarMateriales();
   })();

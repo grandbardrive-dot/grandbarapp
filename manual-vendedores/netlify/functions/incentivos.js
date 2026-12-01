@@ -19,6 +19,7 @@
 
 const { regionDe } = require('./_equipo.js');
 const { traerTodo } = require('./_paginar.js');
+const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 const { excluidos, esExcluido } = require('./_vendedores-excluidos');
 
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
@@ -327,7 +328,8 @@ exports.handler = async (event) => {
     if (!uRes.ok) return json(401, { error: 'Sesión inválida' });
     const user = await uRes.json();
     const hub = (path) => fetch(HUB_URL + '/rest/v1/' + path, { headers: { apikey: hubService || HUB_ANON, Authorization: 'Bearer ' + (hubService || token) } });
-    const perfil = (await (await hub('usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=nombre,rol,canal,region,codigo_vendedor,es_supervisor')).json())[0] || {};
+    const perfil0 = (await (await hub('usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=nombre,rol,canal,region,codigo_vendedor,es_supervisor')).json())[0] || {};
+    const perfil = miraDireccion(user.email) ? { ...perfil0, rol: 'direccion', es_supervisor: false, codigo_vendedor: null } : perfil0;
     const rol = String(perfil.rol || '').toLowerCase();
     const esSup = !!perfil.es_supervisor;
     // Supervisores → su equipo. Marketing/Dirección/Trade → toda la empresa (panorama).

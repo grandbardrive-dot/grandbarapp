@@ -22,6 +22,7 @@ const DIR_ROLES = ['direccion', 'admin', 'duenio'];
 // Los IDs están en _finanzas-archivos.js (17/11/2026: Efectivo y Cheques pasaron a la
 // carpeta "Disponibilidad"; se leían los viejos, que quedaron en la papelera al 23/10).
 const ARCHIVOS = require('./_finanzas-archivos');
+const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 
 const json = (s, b) => ({ statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) });
 const url = (id, hoja) => 'https://docs.google.com/spreadsheets/d/' + id + '/gviz/tq?tqx=out:csv&sheet=' + encodeURIComponent(hoja);
@@ -199,7 +200,7 @@ exports.handler = async (event) => {
     const user = await uRes.json();
     const pRes = await fetch(HUB_URL + '/rest/v1/usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=rol', { headers: { apikey: HUB_ANON, Authorization: 'Bearer ' + token } });
     const perfil = ((await pRes.json()) || [])[0] || {};
-    if (!DIR_ROLES.includes(String(perfil.rol || '').toLowerCase())) return json(403, { error: 'Solo Dirección.' });
+    if (!DIR_ROLES.includes(String(perfil.rol || '').toLowerCase()) && !miraDireccion(user.email)) return json(403, { error: 'Solo Dirección.' });
 
     const fns = { efectivo, cheques, pagos, ordenes };
     const partes = Object.keys(fns);

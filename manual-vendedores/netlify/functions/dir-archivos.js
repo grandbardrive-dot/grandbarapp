@@ -17,6 +17,7 @@ const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
 const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
 const DIR_ROLES = ['direccion', 'admin', 'duenio'];
 const FIN = require('./_finanzas-archivos');
+const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 
 const ARCHIVOS = {
   comparativa: { id: FIN.comparativa, nombre: 'Comparativa anual' },
@@ -34,7 +35,7 @@ exports.handler = async (event) => {
     const user = await uRes.json();
     const pRes = await fetch(HUB_URL + '/rest/v1/usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=rol', { headers: { apikey: HUB_ANON, Authorization: 'Bearer ' + token } });
     const perfil = ((await pRes.json()) || [])[0] || {};
-    if (!DIR_ROLES.includes(String(perfil.rol || '').toLowerCase())) return json(403, { error: 'Solo Dirección.' });
+    if (!DIR_ROLES.includes(String(perfil.rol || '').toLowerCase()) && !miraDireccion(user.email)) return json(403, { error: 'Solo Dirección.' });
 
     const q = event.queryStringParameters || {};
     const a = ARCHIVOS[q.archivo || 'comparativa'];

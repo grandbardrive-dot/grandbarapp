@@ -30,6 +30,7 @@ const MAN_URL  = 'https://fzaxwuuodseyyinveknn.supabase.co';
 const MAN_KEY  = process.env.MANUAL_ANON_KEY || 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
 const { traerTodo } = require('./_paginar.js');
 const { filtroVigentes } = require('./_cuentas-vigentes');
+const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 const OBJ = require('./_objetivos-vendedores');
 const { cod3, norm } = OBJ;
 // Vendedores excluidos (25/11/2026): si alguno del archivo "Vendedores Excluidos.xlsx" (SHARE)
@@ -54,7 +55,7 @@ exports.handler = async (event) => {
     const perfil = ((await pRes.json()) || [])[0] || {};
     const rol = String(perfil.rol || '').toLowerCase();
     const mail = String(user.email || '').trim().toLowerCase();
-    if (!perfil.es_supervisor && !PUEDEN.includes(rol) && !REP_MAILS.includes(mail)) return json(403, { error: 'El reporte diario es para supervisores y Dirección.' });
+    if (!perfil.es_supervisor && !PUEDEN.includes(rol) && !REP_MAILS.includes(mail) && !miraDireccion(mail)) return json(403, { error: 'El reporte diario es para supervisores y Dirección.' });
 
     // Mes en curso, en hora de Argentina.
     const hoyAR = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);

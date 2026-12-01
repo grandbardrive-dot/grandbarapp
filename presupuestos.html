@@ -25,6 +25,7 @@
   .emb body{background:transparent} .emb .top,.emb .hero{display:none} .emb .wrap{padding-top:4px}
 </style>
 <script>if(/[?&]embed=1/.test(location.search)) document.documentElement.classList.add('emb');</script>
+<script src="assets/embed-panel.js?v=1"></script>
 </head>
 <body>
   <div class="top">
@@ -51,7 +52,10 @@
     const PANEL = { diseno:'mi-panel.html', desarrollo:'panel-desarrollo.html',
                     torneo:'trade-acciones.html', direccion:'direccion.html', admin:'direccion.html', duenio:'direccion.html' };
     const rol = String(s.role || '').toLowerCase();
-    if(!s.demo && !PANEL[rol]){
+    // Sebastián: solo para mirar, dentro de su panel (01/12/2026). La base le deja solo leer.
+    const MIRA = !PANEL[rol] && window.gbMiraDireccion((s.user && s.user.email) || '');
+    if(MIRA){ const st=document.createElement('style'); st.textContent='#presupuestos-app .pz-form,#presupuestos-app .pz-acts{display:none!important}'; document.head.appendChild(st); }
+    if(!s.demo && !PANEL[rol] && !MIRA){
       document.querySelector('.wrap').innerHTML = '<div style="text-align:center;color:var(--muted);padding:60px 16px">Los presupuestos son del equipo de Marketing (Diseño, Desarrollo, Trade y Dirección).<br><a href="hub.html" style="color:var(--gold-d);font-weight:700">Volver al Hub</a></div>';
       return;
     }
@@ -59,7 +63,7 @@
     if(['direccion','admin','duenio'].includes(rol) && !document.documentElement.classList.contains('emb')){ location.replace('dir-presupuestos.html'); return; }
     if(PANEL[rol]) document.getElementById('volver').href = PANEL[rol];
     // A Dirección no se le explica quién más lo usa (17/11/2026).
-    if(['direccion','admin','duenio'].includes(rol)){ const q=document.getElementById('quienes'); if(q) q.remove(); }
+    if(['direccion','admin','duenio'].includes(rol) || MIRA){ const q=document.getElementById('quienes'); if(q) q.remove(); }
     const sb = GBAuth.client;
     const YO = s.nombre || (s.user && s.user.email) || 'GrandBar';
     document.getElementById('me').textContent = YO;

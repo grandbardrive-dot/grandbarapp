@@ -160,6 +160,7 @@
   .apbtn:disabled{opacity:.5;cursor:default}
   .apev{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px;vertical-align:middle}
 </style>
+<script src="assets/embed-panel.js?v=1"></script>
 </head>
 <body>
   <div class="top">
@@ -296,7 +297,7 @@
   // Una acción puede tener varios rubros. rubrosDe() devuelve el array siempre.
   const rubrosDe=a=>(Array.isArray(a.rubros)&&a.rubros.length)?a.rubros:(a.rubro?[a.rubro]:[]);
 
-  let sb=null, man=null, YO='', ACC=[], FILTRO='todos', CUR=new Date(), _file=null, DETID=null, SEL_RUBROS=new Set(), ESDIR=false;
+  let sb=null, man=null, YO='', ACC=[], FILTRO='todos', CUR=new Date(), _file=null, DETID=null, SEL_RUBROS=new Set(), ESDIR=false, ESMIRA=false;
 
   // Cliente para subir la placa al bucket de imágenes (proyecto Manual)
   function manClient(){
@@ -313,12 +314,15 @@
                     compras: 'manual-vendedores/admin-comercial.html', torneo: 'trade-acciones.html',
                     admin: 'direccion.html', direccion: 'direccion.html', duenio: 'direccion.html' };
     const rol = String(s.role || '').toLowerCase();
-    if(!s.demo && !PANEL[rol]){
+    // Sebastián: solo para mirar, dentro de su panel (01/12/2026). La base le deja solo leer.
+    ESMIRA = !PANEL[rol] && window.gbMiraDireccion((s.user && s.user.email) || '');
+    if(!s.demo && !PANEL[rol] && !ESMIRA){
       document.querySelector('.wrap').innerHTML = '<div style="text-align:center;color:var(--muted);padding:60px 16px">Este calendario es del equipo de Diseño, Desarrollo, Compras, Trade Marketing y Dirección.<br><a href="hub.html" style="color:var(--gold-d);font-weight:700">Volver al Hub</a></div>';
       return;
     }
     // Dirección (Fernando) entra en modo REVISIÓN: ve el calendario y aprueba/pide cambios, sin crear/editar/borrar.
-    ESDIR = ['admin','direccion','duenio'].includes(rol);
+    ESDIR = ['admin','direccion','duenio'].includes(rol) || ESMIRA;
+    if(ESMIRA){ const st=document.createElement('style'); st.textContent='.rcenv input{pointer-events:none;opacity:.55}button.add[onclick^="abrirNueva"]{display:none!important}'; document.head.appendChild(st); document.body.classList.add('mira'); }
     if(PANEL[rol]) $('volver').href = PANEL[rol];
     if(ESDIR) document.body.classList.add('dir');
     sb = GBAuth.client;
@@ -446,6 +450,7 @@
   window.toggleConv=toggleConv;
 
   async function setEnviada(id, val){
+    if(ESMIRA) return;
     const a=ACC.find(x=>String(x.id)===String(id)); if(!a) return;
     const at = val ? (a.enviada_at || a.fecha) : a.enviada_at;
     a.enviada=val; a.enviada_at=at;
@@ -453,6 +458,7 @@
     cargarReporte();
   }
   async function setEnviadaFecha(id, val){
+    if(ESMIRA) return;
     const a=ACC.find(x=>String(x.id)===String(id)); if(!a) return;
     a.enviada_at=val||null;
     try{ await sb.from('crm_acciones').update({ enviada_at:val||null }).eq('id',id); }catch(e){ alert('No se pudo guardar: '+(e.message||e)); }
@@ -646,7 +652,7 @@
       h+=`<span style="font-size:11.5px;color:var(--muted);margin-left:8px">${esc(a.aprobacion_por||'')}${when?' · '+when:''}</span>`;
     }
     if(a.aprobacion_comentario) h+=`<div class="coment"><b>Comentario de Dirección:</b> ${esc(a.aprobacion_comentario)}</div>`;
-    if(ESDIR){
+    if(ESDIR && !ESMIRA){
       h+=`<textarea id="apCom" placeholder="Comentario (obligatorio para «Pedir cambios» o «Desaprobar»)">${esc(a.aprobacion_comentario||'')}</textarea>
         <div class="aprow">
           <button class="apbtn ok" onclick="setAprob('aprobada')">✓ Aprobar</button>

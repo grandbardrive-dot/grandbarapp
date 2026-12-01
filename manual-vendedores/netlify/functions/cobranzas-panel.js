@@ -40,6 +40,7 @@
 
 const { zonaDe, armarZona } = require('./_zona-cobranzas');
 const compVend = require('./_comp-vendedor');
+const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 const { filtroVigentes } = require('./_cuentas-vigentes');
 
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
@@ -78,7 +79,7 @@ exports.handler = async (event) => {
     const pRes = await fetch(HUB_URL + '/rest/v1/usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=rol,nombre,region',
       { headers: { apikey: HUB_ANON, Authorization: 'Bearer ' + token } });
     const perfil = ((await pRes.json()) || [])[0] || {};
-    const rol = String(perfil.rol || '').toLowerCase();
+    const rol = miraDireccion(user.email) ? 'direccion' : String(perfil.rol || '').toLowerCase();
     if (!ROLES_OK.includes(rol)) return json(403, { error: 'Esta sección es del área de administración y cobranzas.' });
 
     const cob = (path, opts = {}) => fetch(COB_URL + '/rest/v1/' + path, {

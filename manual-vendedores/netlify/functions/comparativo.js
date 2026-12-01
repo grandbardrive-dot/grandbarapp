@@ -31,6 +31,7 @@ const MAN_URL  = 'https://fzaxwuuodseyyinveknn.supabase.co';
 const MAN_KEY  = process.env.MANUAL_ANON_KEY || 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
 const { traerTodo } = require('./_paginar.js');
 const OBJ = require('./_objetivos-vendedores');
+const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 const FAMILIA2 = require('./_familia2');
 // Excluidos, provincias, Peñaflor y equipos: _fuente-comparativo.js (24/11/2026, lo comparte con
 // el Diagnóstico de ventas). Antes estaba escrito acá; se movió sin cambios.
@@ -173,7 +174,7 @@ exports.handler = async (event) => {
     const user = await uRes.json();
     const pRes = await fetch(HUB_URL + '/rest/v1/usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=rol,es_supervisor', { headers: { apikey: HUB_ANON, Authorization: 'Bearer ' + token } });
     const perfil = ((await pRes.json()) || [])[0] || {};
-    if (!perfil.es_supervisor && !PUEDEN.includes(String(perfil.rol || '').toLowerCase())) return json(403, { error: 'El Comparativo es para supervisores y Dirección.' });
+    if (!perfil.es_supervisor && !PUEDEN.includes(String(perfil.rol || '').toLowerCase()) && !miraDireccion(user.email)) return json(403, { error: 'El Comparativo es para supervisores y Dirección.' });
 
     const q = event.queryStringParameters || {};
     const hoyAR = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);

@@ -22,6 +22,7 @@ const DIR_ROLES = ['direccion', 'admin', 'duenio'];
 const PRIMER_MES = '2026-11';            // los cortes se guardan desde el 24/11/2026
 const CAMPOS = ['saldo_clientes', 'cheques_cartera', 'saldo_proveedores', 'cheques_propios'];
 const { tomarCorte, ventasPorDia, hoyAR } = require('./_indicadores');
+const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 
 const json = (s, b) => ({ statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) });
 const p2 = n => String(n).padStart(2, '0');
@@ -67,7 +68,7 @@ exports.handler = async (event) => {
     const user = await uRes.json();
     const pRes = await fetch(HUB_URL + '/rest/v1/usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=rol,activo', { headers: { apikey: HUB_ANON, Authorization: 'Bearer ' + token } });
     const perfil = ((await pRes.json()) || [])[0] || {};
-    if (perfil.activo === false || !DIR_ROLES.includes(String(perfil.rol || '').toLowerCase())) return json(403, { error: 'Solo Dirección.' });
+    if (perfil.activo === false || (!DIR_ROLES.includes(String(perfil.rol || '').toLowerCase()) && !miraDireccion(user.email))) return json(403, { error: 'Solo Dirección.' });
 
     const hoy = hoyAR(), mesHoy = hoy.slice(0, 7);
     const meses = [];

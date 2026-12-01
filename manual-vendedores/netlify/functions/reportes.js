@@ -11,6 +11,7 @@ const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
 const DIR_ROLES = ['direccion', 'admin', 'duenio'];
 const ESTADOS = ['pendiente', 'aprobado', 'rechazado', 'revision'];
 const { pushA } = require('./_notificar');
+const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 
 function json(s, b) { return { statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) }; }
 
@@ -139,9 +140,11 @@ exports.handler = async (event) => {
       return json(200, { usuarios: arr });
     }
 
-    // Vista Dirección: todos los reportes
+    // Vista Dirección: todos los reportes. Sebastián la ve solo para mirar (solo_mira: la pantalla
+    // no muestra aprobar, reenviar ni IA, y los POST de revisar/reenviar siguen exigiendo Dirección).
+    const mira = !isDir && miraDireccion(user.email);
     if (qp.admin) {
-      if (!isDir) return json(403, { error: 'Solo Dirección.' });
+      if (!isDir && !mira) return json(403, { error: 'Solo Dirección.' });
       let path = 'reportes?select=*&order=created_at.desc&limit=500';
       if (qp.estado && ESTADOS.includes(qp.estado)) path += '&estado=eq.' + qp.estado;
       const rows = await (await sb(path)).json();
@@ -150,7 +153,7 @@ exports.handler = async (event) => {
       const arr = (Array.isArray(rows) ? rows : []).filter((r) => !/^↪/.test(String(r.titulo || '')));
       const cont = { total: arr.length, pendiente: 0, aprobado: 0, rechazado: 0, revision: 0 };
       arr.forEach(r => { if (cont[r.estado] !== undefined) cont[r.estado]++; });
-      return json(200, { reportes: arr, conteo: cont, es_direccion: true });
+      return json(200, { reportes: arr, conteo: cont, es_direccion: true, solo_mira: mira });
     }
 
     // Vista usuario: mis reportes

@@ -56,6 +56,7 @@
 <style>
 </style>
 <link rel="stylesheet" href="assets/mobile.css?v=3">
+<script src="assets/embed-panel.js?v=1"></script>
 </head>
 <body>
 <div class="app">
@@ -382,6 +383,13 @@
       const d=await r.json(); if(!r.ok) throw new Error(d.error||'Error');
       if(silencioso && abierto) return;
       DATA=d.reportes||[];
+      if(d.solo_mira && !document.body.classList.contains('solo-mira')){
+        // Sebastián mira la bandeja de Dirección (01/12/2026): sin acciones.
+        document.body.classList.add('solo-mira');
+        ['mAprob','mRev','mRech','mDevo','mIaBtn'].forEach(id=>{ const el=$(id); if(el) el.style.display='none'; });
+        const dv=$('mDevo'); if(dv && dv.previousElementSibling && dv.previousElementSibling.tagName==='LABEL') dv.previousElementSibling.style.display='none';
+        const fw=$('mFwdBtn'); const caja=fw && fw.closest('div[style*="border:1px solid"]'); if(caja) caja.style.display='none';
+      }
       if($('kpiTotal')) $('kpiTotal').textContent=d.conteo.total;
       if($('kpiPend')) $('kpiPend').textContent=d.conteo.pendiente;
       if($('kpiRev')) $('kpiRev').textContent=d.conteo.revision;

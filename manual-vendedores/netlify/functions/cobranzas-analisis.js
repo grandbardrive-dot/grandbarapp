@@ -21,6 +21,7 @@
 
 const { zonaDe, armarZona } = require('./_zona-cobranzas');
 const { filtroVigentes } = require('./_cuentas-vigentes');
+const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 // Cobranzas no excluye a ningún vendedor (decisión del usuario, 25/11/2026): cada cuenta y cada
 // movimiento salen con su cartera real, aunque el vendedor esté en "Vendedores Excluidos.xlsx".
 
@@ -52,7 +53,7 @@ exports.handler = async (event) => {
     const user = await uRes.json();
     const pRes = await fetch(HUB_URL + '/rest/v1/usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=rol,nombre,region', { headers: { apikey: HUB_ANON, Authorization: 'Bearer ' + token } });
     const perfil = ((await pRes.json()) || [])[0] || {};
-    const rol = String(perfil.rol || '').toLowerCase();
+    const rol = miraDireccion(user.email) ? 'direccion' : String(perfil.rol || '').toLowerCase();
     if (!ROLES_OK.includes(rol)) return json(403, { error: 'El análisis de cobranzas es del área de administración y Dirección.' });
 
     const cob = (path, opts = {}) => fetch(COB_URL + '/rest/v1/' + path, { ...opts, headers: { apikey: service, Authorization: 'Bearer ' + service, ...(opts.headers || {}) } });

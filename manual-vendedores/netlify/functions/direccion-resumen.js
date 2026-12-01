@@ -30,6 +30,7 @@ const DIR_ROLES = ['direccion', 'admin', 'duenio'];
 
 const { traerTodo } = require('./_paginar');
 const { armarZona } = require('./_zona-cobranzas');
+const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 const { filtroVigentes } = require('./_cuentas-vigentes');
 const cod3 = c => { const s = String(c == null ? '' : c).trim(); return /^\d{1,3}$/.test(s) ? s.padStart(3, '0') : s; };
 function json(s, b) { return { statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) }; }
@@ -53,7 +54,7 @@ exports.handler = async (event) => {
 
     const hub = (path, opts = {}) => fetch(HUB_URL + '/rest/v1/' + path, { ...opts, headers: { apikey: hubService || HUB_ANON, Authorization: 'Bearer ' + (hubService || token), ...(opts.headers || {}) } });
     const perfil = (await (await hub('usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=rol')).json())[0] || {};
-    if (!DIR_ROLES.includes(String(perfil.rol || '').toLowerCase())) return json(403, { error: 'Solo Dirección.' });
+    if (!DIR_ROLES.includes(String(perfil.rol || '').toLowerCase()) && !miraDireccion(user.email)) return json(403, { error: 'Solo Dirección.' });
 
     const qp = event.queryStringParameters || {};
     const reg = String(qp.region || '').toLowerCase().replace(/[\s_]/g, '');
