@@ -256,13 +256,13 @@ async function leerObjetivoCCC(mes) {
   return m;
 }
 
-// Clientes activos de un mes 'AAAA-MM' según "Clientes activos.xlsx" (02/12/2026, pedido del
-// usuario: "Sebastián subió el archivo con los clientes activos de los meses anteriores").
-// Cada hoja ("11-Noviembre-2026"…) es la lista de clientes activos de ese mes, con
-// "Cod. Cliente" y "Nro vendedor". Devuelve { '027': 94, ... } (clientes distintos por
-// vendedor), o null si el archivo no tiene la hoja de ese mes. Las filas sin número de
-// vendedor ("-" u OTROS) no cuentan para nadie.
-async function leerActivosMes(mes) {
+// Lista de clientes activos de un mes 'AAAA-MM' según "Clientes activos.xlsx" (02/12/2026,
+// pedido del usuario: "Sebastián subió el archivo con los clientes activos de los meses
+// anteriores"). Cada hoja ("11-Noviembre-2026"…) es la lista de ese mes: "Cod. Cliente",
+// "Cliente", "Razon social", "Tipo de cliente", "Nro vendedor", "Equipo"…
+// Devuelve [{ codigo, nombre, razon_social, tipo, vendedor, equipo }] (un cliente por fila;
+// vendedor null si la planilla dice "-" u OTROS), o null si el archivo no tiene ese mes.
+async function leerListaActivosMes(mes) {
   const nombre = await hojaParaMes(CLIENTES_ACTIVOS, mes || mesActualAR());
   if (!nombre) return null;
   const f = await hoja(CLIENTES_ACTIVOS, nombre);
@@ -273,15 +273,28 @@ async function leerActivosMes(mes) {
   const iVen = cab.findIndex(esNroVend);
   const iCli = cab.findIndex(c => /cliente/.test(c) && /\b(cod|codigo|nro)\b/.test(c));
   if (iCli < 0) throw new Error('No se encontró la columna "Cod. Cliente" en Clientes activos');
-  const porVend = {};
+  const iNom = cab.findIndex(c => c === 'cliente');
+  const iRs = cab.findIndex(c => /razon social/.test(c));
+  const iTipo = cab.findIndex(c => /tipo/.test(c));
+  const iEq = cab.findIndex(c => /equipo/.test(c));
+  const t = (x, i) => { const s = i < 0 ? '' : String(x[i] == null ? '' : x[i]).trim().replace(/\s+/g, ' '); return s || null; };
+  const porCodigo = new Map();
   f.slice(iCab + 1).forEach(x => {
-    const cli = String(x[iCli] || '').trim(), ven = cod3(x[iVen]);
-    if (!cli || !/^\d+$/.test(ven)) return;
-    (porVend[ven] = porVend[ven] || new Set()).add(cli);
+    const codigo = String(x[iCli] || '').trim(), ven = cod3(x[iVen]);
+    if (!codigo || porCodigo.has(codigo)) return;
+    porCodigo.set(codigo, { codigo, nombre: t(x, iNom), razon_social: t(x, iRs), tipo: t(x, iTipo), vendedor: /^\d+$/.test(ven) ? ven : null, equipo: t(x, iEq) });
   });
+  return [...porCodigo.values()];
+}
+
+// Clientes activos por vendedor de ese mes según el archivo: { '027': 94, ... }, o null si
+// no tiene ese mes. Las filas sin número de vendedor no cuentan para nadie.
+async function leerActivosMes(mes) {
+  const lista = await leerListaActivosMes(mes);
+  if (!lista) return null;
   const m = {};
-  Object.keys(porVend).forEach(v => { m[v] = porVend[v].size; });
+  lista.forEach(c => { if (c.vendedor) m[c.vendedor] = (m[c.vendedor] || 0) + 1; });
   return m;
 }
 
-module.exports = { PRESUPUESTO, OBJ_CLIENTES, CLIENTES_ACTIVOS, norm, cod3, entero, ALIAS, esElMismo, csv, leerPresupuesto, leerPresupuestoMes, filaEs, codigoDeFila, leerObjetivoCCC, leerActivosMes, hojasDe, mesDeHoja, hojasXlsx };
+module.exports = { PRESUPUESTO, OBJ_CLIENTES, CLIENTES_ACTIVOS, norm, cod3, entero, ALIAS, esElMismo, csv, leerPresupuesto, leerPresupuestoMes, filaEs, codigoDeFila, leerObjetivoCCC, leerActivosMes, leerListaActivosMes, hojasDe, mesDeHoja, hojasXlsx };

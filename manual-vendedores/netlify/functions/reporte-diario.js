@@ -45,6 +45,11 @@ const { excluidos, esExcluido } = require('./_vendedores-excluidos');
 
 const PUEDEN = ['admin', 'direccion', 'duenio', 'desarrollo', 'diseno', 'torneo', 'compras'];   // + es_supervisor
 const REP_MAILS = ['kolivares@grandbar.com.ar'];   // Kathy (contadora), rol equipo_admin
+// Bajar la lista de clientes activos de un mes cerrado (?lista=1, 02/12/2026). El usuario eligió
+// "Fernando, Sebastián y los supervisores": Fernando tiene el rol admin (es el único), Sebastián
+// entra por mail (miraDireccion) y los supervisores por es_supervisor. Los demás que ven el
+// reporte (Trade, Luciana, Kathy, Desarrollo/Diseño) no.
+const PUEDEN_LISTA = ['admin', 'direccion', 'duenio'];
 const FUERA_DE_DISTRIBUCION = ['014', '008'];   // Mayorista Mendoza y Mayorista San Luis
 const NOMBRE_EQUIPO = { 'EQUIPO SL': 'EQUIPO SAN LUIS', 'MAYORISTA MDZ': 'MAYORISTA MENDOZA', 'MAYORISTA SL': 'MAYORISTA SAN LUIS' };
 
@@ -74,9 +79,19 @@ exports.handler = async (event) => {
     const desde = mes + '-01';
     const hasta = enCurso ? hoyAR : HIST.ultimoDia(mes);
 
+    const puedeLista = !!perfil.es_supervisor || PUEDEN_LISTA.includes(rol) || miraDireccion(mail);
+    const man = (p, o) => fetch(MAN_URL + '/rest/v1/' + p, Object.assign({}, o || {}, { headers: Object.assign({ apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY }, (o && o.headers) || {}) }));
+
+    // ?lista=1: la lista de clientes activos del mes, para bajarla en Excel.
+    if (qs.lista) {
+      if (!puedeLista) return json(403, { error: 'La lista de clientes activos es para Dirección y supervisores.' });
+      if (enCurso) return json(400, { error: 'La lista de clientes activos queda guardada al cerrar el mes.' });
+      const l = await listaActivos(mes, man);
+      return l ? json(200, l) : json(404, { error: 'No hay lista de clientes activos de ese mes.' });
+    }
+
     const service = process.env.COBRANZAS_SERVICE_ROLE;
     const cob = (p, o) => fetch(COB_URL + '/rest/v1/' + p, { headers: Object.assign({ apikey: service, Authorization: 'Bearer ' + service }, (o && o.headers) || {}) });
-    const man = (p, o) => fetch(MAN_URL + '/rest/v1/' + p, Object.assign({}, o || {}, { headers: Object.assign({ apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY }, (o && o.headers) || {}) }));
     const avisos = [];
 
     // Objetivos del mes: primero la hoja de ese mes en la planilla (Objetivo CCC tiene una hoja
@@ -171,11 +186,47 @@ exports.handler = async (event) => {
       sin_obj_ccc: !conObjCCC,             // ídem objetivos de clientes con compra
       activos_al: enCurso ? hoyAR : activosDelArchivo ? null : ((guardado && guardado.activos && guardado.activos_al) || null),
       activos_planilla: activosDelArchivo,   // mes cerrado con sus activos de "Clientes activos.xlsx"
+      // Hay lista de clientes activos para bajar (mes cerrado, y quien mira puede): la del archivo
+      // de Sebastián o la que guardó reporte-diario-guardar ese mes.
+      lista: puedeLista && !enCurso && (activosDelArchivo || !!(guardado && guardado.activos_al && String(guardado.activos_al).slice(0, 7) === mes)),
       codigo_propio: cod3(perfil.codigo_vendedor) || null, grupos, avisos,
     });
   } catch (e) {
     return json(500, { error: (e && e.message) || String(e) });
   }
 };
+
+// Lista de clientes activos de un mes cerrado: la que guardó reporte-diario-guardar (desde
+// diciembre de 2026) o, si no hay, la hoja de ese mes en "Clientes activos.xlsx". En el archivo,
+// "Compró" se recalcula con la regla del reporte (una nota de crédito sola no cuenta). Los
+// clientes de vendedores excluidos no salen, como en todo lo de ventas.
+async function listaActivos(mes, man) {
+  let filas = await HIST.leerLista(mes), fuente = 'cierre';
+  if (!filas.length) {
+    const delArchivo = await OBJ.leerListaActivosMes(mes);
+    if (!delArchivo) return null;
+    const compraron = await HIST.compraronEntre(mes + '-01', HIST.ultimoDia(mes)).catch(() => null);
+    const set = compraron ? new Set(compraron) : null;
+    filas = delArchivo.map(c => Object.assign({}, c, { compro: set ? set.has(c.codigo) : null }));
+    fuente = 'planilla';
+  }
+  const [EX, vendedores] = await Promise.all([
+    excluidos(),
+    man('vendedores?select=codigo,nombre').then(r => r.ok ? r.json() : []).catch(() => []),
+  ]);
+  const nombreDe = {};
+  (Array.isArray(vendedores) ? vendedores : []).forEach(v => { nombreDe[cod3(v.codigo)] = v.nombre; });
+  const al = fuente === 'cierre'
+    ? filas.reduce((m, f) => (f.guardado_at > m ? f.guardado_at : m), '')
+    : null;
+  const lista = filas
+    .filter(f => !(f.vendedor && esExcluido(EX, f.vendedor)))
+    .map(f => ({ vendedor: f.vendedor || null, vendedor_nombre: (f.vendedor && nombreDe[f.vendedor]) || null, equipo: f.equipo || null,
+      codigo: f.codigo, nombre: f.nombre || null, razon_social: f.razon_social || null, tipo: f.tipo || null, compro: f.compro == null ? null : !!f.compro }))
+    .sort((a, b) => String(a.vendedor || '999').localeCompare(String(b.vendedor || '999')) || String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es'));
+  // Fecha (Argentina) en que se guardó el cierre.
+  const alAR = al ? new Date(new Date(al).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10) : null;
+  return { mes, fuente, al: alAR, filas: lista };
+}
 
 module.exports.handler = require('./_errores').conErrores('reporte-diario', module.exports.handler);

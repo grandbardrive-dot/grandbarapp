@@ -57,15 +57,24 @@ async function contarActivos(cob) {
 // la lista del mes en curso en clientes_activos_mes (Portal, solo clave de servicio): un
 // cliente por fila, con su vendedor y si compró. La última noche del mes queda como su cierre.
 
-// Clientes activos (cuentas_cubo vigentes), uno por fila. Si no vienen todos (la base corta
-// en 1000 y una página puede fallar), error: una lista a medias no se guarda.
+// Todas las filas de una consulta, o error si no vinieron todas (la base corta en 1000 y una
+// página puede fallar en el medio: una lista a medias no se guarda ni se entrega).
+async function traerCompleto(fetcher, q, que) {
+  const cuenta = await fetcher(q + '&limit=1', { headers: { Prefer: 'count=exact' } });
+  if (!cuenta || !cuenta.ok) throw new Error(que + ': la base respondió ' + (cuenta ? cuenta.status : 'nada'));
+  const total = Number(String(cuenta.headers.get('content-range') || '').split('/')[1]);
+  if (!total) return [];
+  const filas = await traerTodo(fetcher, q);
+  if (filas.length !== total) throw new Error(que + ' incompleta (' + filas.length + ' de ' + total + ')');
+  return filas;
+}
+
+// Clientes activos (cuentas_cubo vigentes), uno por fila.
 async function listarActivos(cob) {
   const vig = await filtroVigentes(cob);
   const q = 'cuentas_cubo?select=codigo,nombre,razon_social,rubro,vendedor,equipo&order=codigo' + (vig ? '&' + vig : '');
-  const cuenta = await cob(q + '&limit=1', { headers: { Prefer: 'count=exact' } });
-  const total = Number(String((cuenta && cuenta.headers.get('content-range')) || '').split('/')[1]);
-  const filas = await traerTodo(cob, q);
-  if (!total || filas.length !== total) throw new Error('lista de activos incompleta (' + filas.length + ' de ' + (total || '?') + ')');
+  const filas = await traerCompleto(cob, q, 'lista de activos');
+  if (!filas.length) throw new Error('lista de activos vacía');
   const porCodigo = new Map();
   filas.forEach(f => {
     const codigo = String(f.codigo || '').trim();
@@ -119,6 +128,14 @@ async function guardarLista(mes, lista, compraron) {
   return true;
 }
 
+// La lista guardada de un mes (para bajarla desde el reporte), o [] si no hay.
+async function leerLista(mes) {
+  const h = hubServicio();
+  if (!h) return [];
+  const get = (p, o) => fetch(HUB_URL + '/rest/v1/' + p, { headers: Object.assign({}, h, (o && o.headers) || {}) });
+  return traerCompleto(get, 'clientes_activos_mes?mes=eq.' + encodeURIComponent(mes) + '&select=codigo,nombre,razon_social,tipo,vendedor,equipo,compro,guardado_at&order=codigo', 'lista guardada');
+}
+
 function hubServicio() {
   const k = process.env.HUB_SERVICE_ROLE;
   return k ? { apikey: k, Authorization: 'Bearer ' + k } : null;
@@ -151,4 +168,4 @@ async function guardarMes(mes, { presupuesto, obj_ccc, activos }) {
   return true;
 }
 
-module.exports = { MESES_ATRAS, hoyAR, mesesDisponibles, ultimoDia, contarActivos, leerMes, guardarMes, listarActivos, contarLista, compraronEntre, guardarLista };
+module.exports = { MESES_ATRAS, hoyAR, mesesDisponibles, ultimoDia, contarActivos, leerMes, guardarMes, listarActivos, contarLista, compraronEntre, guardarLista, leerLista };

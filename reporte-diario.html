@@ -91,6 +91,13 @@
   .card-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:14px 18px 12px;border-bottom:1px solid var(--line-2)}
   .card-h h2{margin:0;font-size:16px;font-weight:800}
   .card-h .per{font-size:12px;color:var(--muted);font-weight:600}
+  /* Bajar la lista de clientes activos de un mes cerrado (02/12/2026): Fernando, Sebastián y supervisores. */
+  .card-h{flex-wrap:wrap}
+  .card-h .der{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-left:auto}
+  .card-h .excel{font:inherit;font-size:12.5px;font-weight:700;color:var(--navy);background:#fff;border:1px solid var(--line);border-radius:9px;padding:6px 11px;cursor:pointer}
+  .card-h .excel:hover{border-color:var(--navy)}
+  .card-h .excel:disabled{opacity:.6;cursor:default}
+  .card-h .excel-err{font-size:12px;color:var(--red);font-weight:600}
   .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 
   table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
@@ -309,7 +316,7 @@
         </table></div>
       </section>
       <section class="card">
-        <div class="card-h"><h2>Clientes con compra (CCC)</h2><span class="per">${esc(perCli)}</span></div>
+        <div class="card-h"><h2>Clientes con compra (CCC)</h2><div class="der"><span class="per">${esc(perCli)}</span>${d.lista ? '<button type="button" class="excel" id="bajarActivos">Bajar clientes activos</button><span class="excel-err" id="bajarErr" hidden></span>' : ''}</div></div>
         <div class="scroll"><table id="t2">
           <thead>
             <tr class="g"><th></th><th colspan="4" class="ini">Clientes</th><th class="ini">Ventas</th></tr>
@@ -321,6 +328,40 @@
         </table></div>
       </section>`;
     if ((d.avisos || []).length) console.warn('reporte-diario:', d.avisos);
+    if (d.lista && $('bajarActivos')) $('bajarActivos').onclick = () => bajarActivos(d.mes);
+  }
+
+  // Lista de clientes activos del mes cerrado, en CSV con ";" y BOM (lo abre bien el Excel en
+  // castellano), como "Bajar en Excel" del Diagnóstico.
+  async function bajarActivos(mes){
+    const b = $('bajarActivos'), err = $('bajarErr');
+    if (!b) return;
+    const texto = b.textContent;
+    b.disabled = true; b.textContent = 'Armando la lista…'; err.hidden = true;
+    try{
+      const r = await fetch('/.netlify/functions/reporte-diario?lista=1&mes=' + encodeURIComponent(mes), { headers:{ Authorization:'Bearer ' + TOKEN } });
+      const l = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(l.error || ('Error ' + r.status));
+      const cab = ['Nro vendedor', 'Vendedor', 'Equipo', 'Cód. cliente', 'Cliente', 'Razón social', 'Tipo de cliente', 'Compró en el mes'];
+      const filas = (l.filas || []).map(f => [f.vendedor, f.vendedor_nombre, f.equipo, f.codigo, f.nombre, f.razon_social, f.tipo, f.compro == null ? '' : (f.compro ? 'Sí' : 'No')]);
+      const titulo = 'Clientes activos · ' + nombreMes(mes) + (l.al ? ' · guardado el ' + ddmm(l.al) : '');
+      // Los códigos van como texto ("=""00042""") para que el Excel no les saque los ceros.
+      const celda = (v, i) => {
+        const s = String(v == null ? '' : v);
+        if ((i === 0 || i === 3) && /^\d+$/.test(s)) return '="' + s + '"';
+        return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      };
+      const txt = '﻿' + [[titulo].map(celda), cab.map(celda)].concat(filas.map(f => f.map(celda))).map(f => f.join(';')).join('\r\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'clientes-activos-' + mes + '.csv';
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }catch(e){
+      err.textContent = 'No se pudo bajar: ' + (e.message || e);
+      err.hidden = false;
+    }finally{
+      b.disabled = false; b.textContent = texto;
+    }
   }
 
   let MES = null, PEDIDO = 0;
