@@ -16,7 +16,122 @@
 //     estaba vencido pero el refresh todavía servía, igual te echaban.
 //     → getSession ahora intenta renovar antes de contestar que no hay sesión.
 //
+//  4. (02/12/2026, "en todos los paneles después de unos minutos le aparece sesión
+//     inválida".) Las pantallas guardan el token UNA vez al abrir (TOKEN = ...) y lo
+//     mandan en cada pedido a las funciones. El token dura una hora desde que se
+//     emitió, no desde que se abrió la pantalla: si quedaban 5 minutos, a los 5
+//     minutos todo contestaba "Sesión inválida" aunque el navegador ya tuviera uno
+//     nuevo (el cliente de Supabase lo renueva solo). Eran unos 4.000 pedidos
+//     rechazados por día.
+//     → Antes de cada pedido con un token del Hub vencido o por vencer, se lo cambia
+//       por el vigente del mismo usuario (y si hace falta, se renueva). Si igual
+//       vuelve "sesión inválida", se renueva y se reintenta una vez.
+//
 // Se carga justo después del SDK de Supabase y antes del código de cada página.
+(function () {
+  var REF = 'xqhyemccbwmzxqzkrtwa';
+  var HUB_URL = 'https://' + REF + '.supabase.co';
+  var HUB_KEY = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';   // clave pública del Hub
+  var CLAVE = 'sb-' + REF + '-auth-token';                         // donde guarda la sesión el SDK
+  var MARGEN = 60;                                                  // segundos antes de vencer
+  if (!window.fetch || window.fetch.__gbSesionViva) return;
+  var fetchOriginal = window.fetch;
+
+  // Lo que dice adentro un token del Hub (usuario y vencimiento); null si no es del Hub.
+  function datos(jwt) {
+    try {
+      var p = String(jwt || '').split('.');
+      if (p.length !== 3) return null;
+      var b = p[1].replace(/-/g, '+').replace(/_/g, '/');
+      while (b.length % 4) b += '=';
+      var d = JSON.parse(decodeURIComponent(escape(atob(b))));
+      return d && d.sub && d.exp && String(d.iss || '').indexOf(REF) >= 0 ? d : null;
+    } catch (e) { return null; }
+  }
+  function ahora() { return Date.now() / 1000; }
+  function vigente(d) { return d && d.exp > ahora() + MARGEN; }
+
+  // El token que la página puso en "Authorization: Bearer ...".
+  function tokenDe(input, init) {
+    var hs = init && init.headers;
+    if (!hs && typeof Request !== 'undefined' && input instanceof Request) hs = input.headers;
+    if (!hs) return null;
+    var v = null;
+    try { v = new Headers(hs).get('Authorization'); } catch (e) { return null; }
+    var m = /^Bearer\s+(\S+)$/i.exec(String(v || '').trim());
+    return m ? m[1] : null;
+  }
+  function conToken(input, init, t) {
+    if (init && init.headers) {
+      var n = {}; for (var k in init) n[k] = init[k];
+      n.headers = new Headers(init.headers); n.headers.set('Authorization', 'Bearer ' + t);
+      return [input, n];
+    }
+    var hs = new Headers(input.headers); hs.set('Authorization', 'Bearer ' + t);
+    return [new Request(input, { headers: hs }), init];
+  }
+  // Se puede volver a mandar igual (el cuerpo no se gastó).
+  function repetible(input, init) {
+    if (typeof Request !== 'undefined' && input instanceof Request) return false;
+    var b = init && init.body;
+    return b == null || typeof b === 'string' || b instanceof URLSearchParams ||
+      (typeof FormData !== 'undefined' && b instanceof FormData) || (typeof Blob !== 'undefined' && b instanceof Blob);
+  }
+
+  // El token vigente que tiene guardado el navegador (lo renueva el cliente de la página).
+  function guardado() {
+    try { var s = JSON.parse(localStorage.getItem(CLAVE) || 'null'); return s && s.access_token ? s.access_token : null; } catch (e) { return null; }
+  }
+  // Renovar con el cliente del Hub de la página (el mismo, gracias al createClient de abajo).
+  var renovando = null;
+  function renovar(forzar) {
+    if (renovando) return renovando;
+    var c = null;
+    try { c = window.supabase && window.supabase.createClient ? window.supabase.createClient(HUB_URL, HUB_KEY) : null; } catch (e) {}
+    if (!c || !c.auth) return Promise.resolve(null);
+    renovando = (forzar ? c.auth.refreshSession() : c.auth.getSession())
+      .then(function (r) { return r && r.data && r.data.session ? r.data.session.access_token : null; })
+      .catch(function () { return null; })
+      .then(function (t) { renovando = null; return t; });
+    return renovando;
+  }
+  function mismoUsuario(t, d) { var d2 = datos(t); return d2 && d2.sub === d.sub ? t : null; }
+
+  function sesionViva(input, init) {
+    var t = tokenDe(input, init), d = t && datos(t);
+    if (!d) return fetchOriginal.apply(window, arguments);
+    var url = typeof input === 'string' ? input : (input && input.url) || String(input);
+    // Los pedidos del propio SDK a /auth/v1/ los maneja él (y si se esperara una
+    // renovación acá adentro, se trabaría con la suya): solo el cambio directo.
+    var esAuth = url.indexOf('/auth/v1/') >= 0;
+    var elegir;
+    if (vigente(d)) elegir = Promise.resolve(t);
+    else {
+      var g = mismoUsuario(guardado(), d);
+      if (g && vigente(datos(g))) elegir = Promise.resolve(g);
+      else if (esAuth) elegir = Promise.resolve(t);
+      else elegir = renovar(false).then(function (n) { return mismoUsuario(n, d) || t; });
+    }
+    return elegir.then(function (usado) {
+      var args = usado === t ? [input, init] : conToken(input, init, usado);
+      return fetchOriginal.apply(window, args).then(function (r) {
+        if (r.status !== 401 || esAuth || !repetible(input, init)) return r;
+        // Solo si la función dice que es la sesión (no por otros 401).
+        return r.clone().text().then(function (txt) {
+          if (!/sesi[oó]n|venci|token|jwt/i.test(txt)) return r;
+          return renovar(true).then(function (n) {
+            n = mismoUsuario(n, d);
+            if (!n || n === usado) return r;
+            return fetchOriginal.apply(window, conToken(input, init, n));
+          });
+        }).catch(function () { return r; });
+      });
+    });
+  }
+  sesionViva.__gbSesionViva = true;
+  window.fetch = sesionViva;
+})();
+
 (function () {
   if (!window.supabase || !window.supabase.createClient) return;
 
