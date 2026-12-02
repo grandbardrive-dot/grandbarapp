@@ -25,6 +25,8 @@
 //  con el mes en curso o uno de los tres anteriores (septiembre sumado el mismo 01/12). Las ventas de un mes pasado se recalculan de
 //  CUBO (mes completo); los objetivos y los activos salen de lo guardado ese mes
 //  (_reporte-guardado.js). Un mes sin nada guardado sale sin objetivos ni activos.
+//  02/12/2026: los activos de un mes cerrado salen primero de su hoja en "Clientes activos.xlsx"
+//  (Sebastián, SHARE, desde septiembre); si no está, de lo guardado. El mes en curso, de CUBO.
 //  Env: COBRANZAS_SERVICE_ROLE (sin ella, los activos quedan en blanco) y HUB_SERVICE_ROLE (historial).
 // ============================================================
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
@@ -80,7 +82,7 @@ exports.handler = async (event) => {
     // por mes desde el 01/12/2026); si la planilla no lo tiene, lo guardado ese mes.
     // Mes pasado: los activos salen de lo guardado ese mes.
     const guardado = enCurso ? null : await HIST.leerMes(mes).catch(e => { avisos.push('No se pudo leer el historial: ' + e.message); return null; });
-    let presuDelArchivo = false, cccDelArchivo = false, conObjBotellas = true, conObjCCC = true;
+    let presuDelArchivo = false, cccDelArchivo = false, conObjBotellas = true, conObjCCC = true, activosDelArchivo = false;
 
     const [vendedores, presupuesto, objCCC, ventas, activos] = await Promise.all([
       man('vendedores?select=codigo,nombre').then(r => r.ok ? r.json() : []).catch(() => []),
@@ -101,7 +103,12 @@ exports.handler = async (event) => {
       })().catch(() => { conObjCCC = false; avisos.push('No se pudo leer "Objetivo CCC": los objetivos de clientes quedan en blanco.'); return {}; }),
       man('rpc/reporte_diario_mes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_desde: desde, p_hasta: hasta }) })
         .then(async r => { if (!r.ok) throw new Error('ventas ' + r.status); return r.json(); }),
-      !enCurso ? Promise.resolve((guardado && guardado.activos) || null) : (async () => {
+      !enCurso ? (async () => {
+        // Mes cerrado: la hoja de ese mes en "Clientes activos.xlsx"; si no está, lo guardado.
+        const delMes = await OBJ.leerActivosMes(mes).catch(e => { avisos.push('No se pudo leer "Clientes activos": ' + e.message); return null; });
+        if (delMes && Object.keys(delMes).length) { activosDelArchivo = true; return delMes; }
+        return (guardado && guardado.activos) || null;
+      })() : (async () => {
         if (!service) { avisos.push('Falta la clave de la base de Cobranzas: los clientes activos quedan en blanco.'); return null; }
         return HIST.contarActivos(cob);
       })().catch(() => { avisos.push('No se pudieron contar los clientes activos.'); return null; }),
@@ -158,7 +165,8 @@ exports.handler = async (event) => {
       mes, meses, en_curso: enCurso, desde, hasta,
       sin_obj_botellas: !conObjBotellas,   // ese mes no tiene objetivos de vinos y spirits (ni en la planilla ni guardados)
       sin_obj_ccc: !conObjCCC,             // ídem objetivos de clientes con compra
-      activos_al: enCurso ? hoyAR : ((guardado && guardado.activos && guardado.activos_al) || null),
+      activos_al: enCurso ? hoyAR : activosDelArchivo ? null : ((guardado && guardado.activos && guardado.activos_al) || null),
+      activos_planilla: activosDelArchivo,   // mes cerrado con sus activos de "Clientes activos.xlsx"
       codigo_propio: cod3(perfil.codigo_vendedor) || null, grupos, avisos,
     });
   } catch (e) {
