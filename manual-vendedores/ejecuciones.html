@@ -259,6 +259,30 @@ async function cargarProveedores(){
 }
 function abrirProveedor(prov){ PROV=prov; document.getElementById('app').innerHTML='<div class="load">Cargando '+esc(prov)+'…</div>'; cargarCatalogo(); }
 
+// ===== SURTIDO INFALTABLE (informativo · Campari, del Manual de Ejecución Off Premise) =====
+const SURTIDO_CAMPARI={
+  nucleo:[
+    {cat:'Aperitivos & Gin',items:[['Aperol 750 ml','7891136057029'],['Campari 750 ml','7791200200781'],['Campari 450 ml','7791200000565'],['Cynar Regular 750 ml','7791200000626'],['Cynar 70 750 ml','7791200000619'],['Bulldog Gin 700 ml','897076002010']]},
+    {cat:'Vodka Skyy',items:[['Skyy Vodka 700 ml','7791200200828'],['Skyy Infusions Raspberry 700 ml','7791200200866'],['Skyy Infusions Apricot 700 ml','7791200200873'],['Skyy Infusions Pineapple 700 ml','7791200200859'],['Skyy Infusions Blood Orange 700 ml','7791200200842'],['Skyy Cosmic 700 ml','7791200200835']]}
+  ],
+  pdv:[['Supermercado','11'],['Tienda de bebidas','11'],['Drugstore','9'],['Autoservicio A','9'],['Autoservicio B','7'],['Autoservicio C','5'],['Almacén / Kiosco','5']]
+};
+function surtidoHTML(){
+  const S=SURTIDO_CAMPARI;
+  const card=(t,b)=>'<div style="background:#fff;border:1px solid #e7e2d6;border-radius:14px;padding:16px;margin-bottom:12px"><div style="font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#8a3d10;margin-bottom:10px">'+t+'</div>'+b+'</div>';
+  const nucleo=S.nucleo.map(g=>'<div style="margin-bottom:10px"><div style="font-weight:700;font-size:12px;color:#6c6258;margin-bottom:6px">'+esc(g.cat)+'</div>'+g.items.map(it=>'<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0;border-bottom:1px solid #f0ebe0"><span>'+esc(it[0])+'</span><span style="color:#9a9388;font-variant-numeric:tabular-nums">'+esc(it[1])+'</span></div>').join('')+'</div>').join('');
+  const matriz='<div style="display:flex;flex-wrap:wrap;gap:8px">'+S.pdv.map(p=>'<div style="flex:1 1 120px;background:#faf6ef;border:1px solid #e7e2d6;border-radius:10px;padding:10px"><div style="font-size:12px;color:#6c6258">'+esc(p[0])+'</div><div style="font-weight:800;font-size:20px;color:#8a3d10">'+esc(p[1])+' <small style="font-size:11px;font-weight:600;color:#9a9388">SKU infaltables</small></div></div>').join('')+'</div>';
+  const planoAp='<b>Bloque de marca:</b> Campari + Aperol + Cynar juntos, en el <b>Diamond Spot</b> (altura de los ojos), <b>a continuación de la góndola de Fernet (Branca)</b>. Facing: <b>1/3 de los aperitivos</b> (sin contar Fernet). Circulación de izquierda a derecha.';
+  const planoVo='<b>Skyy ≈ 50%</b> de la góndola de vodka, en bloque, en el Diamond Spot. <b>Skyy va primero que Smirnoff</b> (izquierda a derecha). Dentro de Skyy: <b>Regular 30% / Infusions 70%</b>. Orden: Regular → Raspberry → Apricot → Pineapple → Blood Orange → Cosmic.';
+  return '<div style="max-width:760px">'+
+    '<p style="color:#6c6258;font-size:14px;margin:4px 0 14px">Referencia del <b>Manual de Ejecución Off Premise (Campari Group)</b>: los productos que no pueden faltar en el punto de venta y cómo exhibirlos. Es informativo — no suma puntos.</p>'+
+    card('Surtido núcleo (infaltable)',nucleo)+
+    card('¿Cuántos infaltables según el PDV?',matriz)+
+    card('Planograma · Aperitivos','<div style="font-size:13px;line-height:1.55">'+planoAp+'</div>')+
+    card('Planograma · Vodka Skyy','<div style="font-size:13px;line-height:1.55">'+planoVo+'</div>')+
+  '</div>';
+}
+
 // ===== CATÁLOGO =====
 async function cargarCatalogo(){
   const tok=await token(); if(!tok){ cargarProveedores(); return; }
@@ -272,6 +296,7 @@ async function cargarCatalogo(){
 function pintarCatalogo(){
   const c=DATA.config||{valor_punto:100}; const prov=PROV||'Campari';
   const pts=(DATA.puntos||{})[prov]||0; const tipos=DATA.tipos||[];
+  const haySurt=/campari/i.test(prov);
   const wal=ESKAF?'':
    '<div class="wal"><div><div class="l">Tus puntos '+esc(prov)+'</div><div class="big">'+pts+' <small>pts</small></div></div>'+
      '<div class="eq"><div class="m">'+money(pts*c.valor_punto)+'</div><div class="s">1 pto = '+money(c.valor_punto)+(c.nota?' · '+esc(c.nota):'')+'</div></div></div>';
@@ -281,9 +306,10 @@ function pintarCatalogo(){
      '<h1>Ejecuciones<br><span class="mark">'+esc(prov)+'</span></h1>'+
      '<p>'+(ESKAF?'Entrá al punto de venta, sacá la foto y cargá el resultado del cliente.':'Armá exhibiciones bien logradas, sacá la foto y sumá puntos. Los puntos se transforman en plata.')+'</p></div>'+
    wal+
-   '<div class="tabs"><button class="tab on" data-t="cat">Catálogo</button><button class="tab" data-t="mis">Mis ejecuciones</button><button class="tab" data-t="como">Cómo funciona</button></div>'+
+   '<div class="tabs"><button class="tab on" data-t="cat">Catálogo</button><button class="tab" data-t="mis">Mis ejecuciones</button>'+(haySurt?'<button class="tab" data-t="surt">Surtido infaltable</button>':'')+'<button class="tab" data-t="como">Cómo funciona</button></div>'+
    '<div class="sec on" id="cat">'+catGrid(tipos)+'</div>'+
    '<div class="sec" id="mis">'+misHTML()+'</div>'+
+   (haySurt?'<div class="sec" id="surt">'+surtidoHTML()+'</div>':'')+
    '<div class="sec" id="como">'+comoHTML()+'</div>';
   document.getElementById('bkProv').onclick=ESKAF?(()=>{ if(EMBED){ cargarProveedores(); } else { location.href='/kaf.html'; } }):cargarProveedores;
   app.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
