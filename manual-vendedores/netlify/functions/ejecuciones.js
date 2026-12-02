@@ -98,8 +98,8 @@ exports.handler = async (event) => {
     const matchProv = (nombre) => { if (!esKaf || !provKaf) return true; const a = nrm(nombre), b = nrm(provKaf); return !!a && !!b && (a === b || a.includes(b) || b.includes(a)); };
 
     async function config() {
-      const c = (await hub('ejecuciones_config?id=eq.1&select=valor_punto,nota'))[0] || {};
-      return { valor_punto: numOf(c.valor_punto, 100), nota: c.nota || null };
+      const c = (await hub('ejecuciones_config?id=eq.1&select=valor_punto,nota,modo,premio'))[0] || {};
+      return { valor_punto: numOf(c.valor_punto, 100), nota: c.nota || null, modo: c.modo || 'plata', premio: c.premio || null };
     }
     // Links temporales (1 h) para las fotos de la carpeta privada.
     async function firmar(filas) {

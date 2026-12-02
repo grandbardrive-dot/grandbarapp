@@ -204,7 +204,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const EMBED=new URLSearchParams(location.search).get('embed')==='1';
 // En modo embed, le avisamos al contenedor el alto real para que el iframe crezca
 // al contenido y NO haya doble barra de scroll (scrollea solo la página).
-let HUBCLI=null, DATA=null, FOTOS=[], ACTUAL=null, CARTERA=[], PROV=null, ESKAF=false;
+let HUBCLI=null, DATA=null, FOTOS=[], ACTUAL=null, CARTERA=[], PROV=null, ESKAF=false, TORNEO=false;
 const IC={
   cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 8h3l1.5-2h9L18 8h3v11H3z"/><circle cx="12" cy="13" r="3.2"/></svg>',
   book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 5h9a2 2 0 012 2v12H6a2 2 0 00-2 2z"/><path d="M20 5h-3a2 2 0 00-2 2v12a2 2 0 012-2h3z"/></svg>'
@@ -297,14 +297,17 @@ function pintarCatalogo(){
   const c=DATA.config||{valor_punto:100}; const prov=PROV||'Campari';
   const pts=(DATA.puntos||{})[prov]||0; const tipos=DATA.tipos||[];
   const haySurt=/campari/i.test(prov);
-  const wal=ESKAF?'':
-   '<div class="wal"><div><div class="l">Tus puntos '+esc(prov)+'</div><div class="big">'+pts+' <small>pts</small></div></div>'+
+  TORNEO=(c.modo==='torneo'); const torneo=TORNEO;
+  const wal=ESKAF?'':torneo?
+   '<div class="wal"><div><div class="l">🏆 Torneo de lanzamiento · '+esc(prov)+'</div><div class="big">'+pts+' <small>pts</small></div></div>'+
+     '<div class="eq"><div class="m">Diciembre</div><div class="s">'+(c.premio?esc(c.premio):'Premios semanales al que más sube + gran premio a fin de mes')+'</div></div></div>'
+   :'<div class="wal"><div><div class="l">Tus puntos '+esc(prov)+'</div><div class="big">'+pts+' <small>pts</small></div></div>'+
      '<div class="eq"><div class="m">'+money(pts*c.valor_punto)+'</div><div class="s">1 pto = '+money(c.valor_punto)+(c.nota?' · '+esc(c.nota):'')+'</div></div></div>';
   const app=document.getElementById('app');
   app.innerHTML=
    '<div class="strip chd"><button class="bk" id="bkProv">&larr; '+(ESKAF?'Volver':'Proveedores')+'</button><div class="kick">'+(ESKAF?'KAF · Ejecuciones':'Manual del vendedor')+'</div>'+
      '<h1>Ejecuciones<br><span class="mark">'+esc(prov)+'</span></h1>'+
-     '<p>'+(ESKAF?'Entrá al punto de venta, sacá la foto y cargá el resultado del cliente.':'Armá exhibiciones bien logradas, sacá la foto y sumá puntos. Los puntos se transforman en plata.')+'</p></div>'+
+     '<p>'+(ESKAF?'Entrá al punto de venta, sacá la foto y cargá el resultado del cliente.':(torneo?'Armá exhibiciones bien logradas, sacá la foto y sumá ejecuciones. En diciembre es un torneo: el que más sube, gana.':'Armá exhibiciones bien logradas, sacá la foto y sumá puntos. Los puntos se transforman en plata.'))+'</p></div>'+
    wal+
    '<div class="tabs"><button class="tab on" data-t="cat">Catálogo</button><button class="tab" data-t="mis">Mis ejecuciones</button>'+(haySurt?'<button class="tab" data-t="surt">Surtido infaltable</button>':'')+'<button class="tab" data-t="como">Cómo funciona</button></div>'+
    '<div class="sec on" id="cat">'+catGrid(tipos)+'</div>'+
@@ -381,7 +384,7 @@ function comoHTML(){
     ['Elegí la ejecución','Mirá el manual Esto sí / Esto no para dejarla bien lograda.'],
     ['Sacá la foto en el cliente','De frente, con buena luz. Hasta 3 fotos.'],
     ['Trade la valida','Si cumple el estándar, suma los puntos. Si no, te pide rehacerla.'],
-    ['Los puntos se vuelven plata','Acumulás por proveedor y los cobrás según la tabla del mes.']
+    TORNEO?['Diciembre: torneo de lanzamiento','El que más ejecuciones válidas sube gana premios semanales, y hay un gran premio a fin de mes. Desde enero, los puntos se vuelven plata.']:['Los puntos se vuelven plata','Acumulás por proveedor y los cobrás según la tabla del mes.']
   ];
   return '<div class="steps">'+s.map((x,i)=>'<div class="step"><div class="n">'+(i+1)+'</div><div class="t"><b>'+esc(x[0])+'</b><p>'+esc(x[1])+'</p></div></div>').join('')+'</div>';
 }
