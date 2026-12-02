@@ -25,8 +25,9 @@
 //  con el mes en curso o uno de los tres anteriores (septiembre sumado el mismo 01/12). Las ventas de un mes pasado se recalculan de
 //  CUBO (mes completo); los objetivos y los activos salen de lo guardado ese mes
 //  (_reporte-guardado.js). Un mes sin nada guardado sale sin objetivos ni activos.
-//  02/12/2026: los activos de un mes cerrado salen primero de su hoja en "Clientes activos.xlsx"
-//  (Sebastián, SHARE, desde septiembre); si no está, de lo guardado. El mes en curso, de CUBO.
+//  02/12/2026: los activos de un mes cerrado salen del cierre que guarda reporte-diario-guardar
+//  la última noche del mes; si no hay, de su hoja en "Clientes activos.xlsx" (Sebastián, SHARE,
+//  septiembre a noviembre); si tampoco, de lo guardado. El mes en curso, de CUBO.
 //  Env: COBRANZAS_SERVICE_ROLE (sin ella, los activos quedan en blanco) y HUB_SERVICE_ROLE (historial).
 // ============================================================
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
@@ -104,7 +105,10 @@ exports.handler = async (event) => {
       man('rpc/reporte_diario_mes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_desde: desde, p_hasta: hasta }) })
         .then(async r => { if (!r.ok) throw new Error('ventas ' + r.status); return r.json(); }),
       !enCurso ? (async () => {
-        // Mes cerrado: la hoja de ese mes en "Clientes activos.xlsx"; si no está, lo guardado.
+        // Mes cerrado: primero el cierre que guardamos (la última noche del mes,
+        // reporte-diario-guardar, desde diciembre de 2026); si no hay, la hoja de ese mes en
+        // "Clientes activos.xlsx" (Sebastián, septiembre a noviembre); si no, lo guardado.
+        if (guardado && guardado.activos && Object.keys(guardado.activos).length && guardado.activos_al === HIST.ultimoDia(mes)) return guardado.activos;
         const delMes = await OBJ.leerActivosMes(mes).catch(e => { avisos.push('No se pudo leer "Clientes activos": ' + e.message); return null; });
         if (delMes && Object.keys(delMes).length) { activosDelArchivo = true; return delMes; }
         return (guardado && guardado.activos) || null;
