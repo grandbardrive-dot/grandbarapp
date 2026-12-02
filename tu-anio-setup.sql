@@ -352,3 +352,23 @@ grant execute on function public.wrapped_ver(text, boolean) to anon, authenticat
 
 -- Primera carga (año en curso hasta el último mes cerrado):
 -- select public.wrapped_generar(2026);
+
+-- ------------------------------------------------------------------
+-- Link único (2/12/2026): portalgrandbar.com/tu-anio/ pide el número de
+-- cliente (con o sin ceros adelante) y esta función devuelve su token.
+-- OJO: cualquiera que pruebe números ve el resumen de ese cliente
+-- (decisión de Josefina: solo número, sin CUIT).
+-- ------------------------------------------------------------------
+create or replace function public.wrapped_por_codigo(p_codigo text, p_anio int default null)
+returns text
+language sql stable security definer
+set search_path = public
+as $$
+  select w.token
+  from wrapped_clientes w
+  where w.codigo = nullif(ltrim(regexp_replace(coalesce(p_codigo,''), '\D', '', 'g'), '0'), '')
+    and w.anio = coalesce(p_anio, (select max(anio) from wrapped_clientes))
+  limit 1
+$$;
+revoke all on function public.wrapped_por_codigo(text, int) from public;
+grant execute on function public.wrapped_por_codigo(text, int) to anon, authenticated;
