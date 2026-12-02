@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta name="theme-color" content="#0b1118">
+<title>GrandBar Hub — Tu año con GrandBar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,500..800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!--
+  "Tu año con GrandBar" · envíos (2/12/2026)
+  Cada vendedor ve su cartera con el link privado de cada cliente y lo manda por
+  WhatsApp desde su teléfono (lo manda una persona, no un robot). Supervisores,
+  Dirección y Comercial ven todos y filtran por vendedor.
+  Datos: function tu-anio-envios (tabla wrapped_clientes del Manual).
+-->
+<style>
+  :root{--bg:#0b1118;--panel:#111a23;--panel2:#16212c;--ink:#eef3f6;--mut:#9fb2c2;--line:#ffffff14;
+    --lime:#C6F432;--mag:#FF3DA5;--cyan:#2DE2E6;--yel:#F5E50A;--vio:#7B3CFF;--wa:#25D366;
+    --disp:'Bricolage Grotesque',system-ui,sans-serif;--font:'Inter',system-ui,sans-serif}
+  *{box-sizing:border-box}html,body{margin:0}
+  body{font-family:var(--font);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;min-height:100vh}
+  a{color:inherit}
+  .wrap{max-width:980px;margin:0 auto;padding:18px 16px 60px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+  .top a.volver{font-size:14px;color:var(--mut);text-decoration:none;font-weight:600}
+  .top .yo{font-size:13px;color:var(--mut)}
+  .hero{position:relative;overflow:hidden;border-radius:22px;padding:26px 24px 22px;margin-bottom:16px;
+    background:radial-gradient(60% 90% at 15% 10%,#7B3CFF66,transparent 60%),radial-gradient(50% 80% at 90% 90%,#FF3DA555,transparent 60%),radial-gradient(40% 60% at 70% 0%,#2DE2E644,transparent 60%),#0a0812}
+  .hero h1{font-family:var(--disp);font-weight:800;font-stretch:80%;font-size:clamp(30px,6vw,46px);line-height:.95;letter-spacing:-.02em;margin:0 0 8px;text-transform:uppercase}
+  .hero h1 span{background:linear-gradient(120deg,var(--lime),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p{margin:0;color:#d9d3e8;font-size:15px;line-height:1.45;max-width:640px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
+  .stat{background:#ffffff0d;border:1px solid #ffffff14;border-radius:14px;padding:10px 12px}
+  .stat b{display:block;font-family:var(--disp);font-size:26px;font-weight:800;font-stretch:80%;line-height:1}
+  .stat small{font-size:11.5px;color:var(--mut);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+  @media (max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+  .filtros input[type=search],.filtros select{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+  .filtros input[type=search]{flex:1;min-width:180px}
+  .seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:3px}
+  .seg button{font:inherit;font-size:13px;font-weight:600;color:var(--mut);background:none;border:0;border-radius:8px;padding:7px 10px;cursor:pointer}
+  .seg button.on{background:var(--ink);color:#0b1118}
+  .chk{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--mut);cursor:pointer}
+  .lista{display:flex;flex-direction:column;gap:8px}
+  .cli{display:grid;grid-template-columns:1fr auto;gap:10px 14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+  .cli .n{font-weight:700;font-size:15.5px}
+  .cli .m{font-size:13px;color:var(--mut);margin-top:3px;display:flex;flex-wrap:wrap;gap:4px 12px}
+  .cli .m b{color:var(--ink);font-weight:600}
+  .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .tag{font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 9px;background:#ffffff12;color:var(--mut)}
+  .tag.env{background:#25D36622;color:#6ee7a0}
+  .tag.vis{background:#C6F43222;color:var(--lime)}
+  .tag.nuevo{background:#2DE2E622;color:var(--cyan)}
+  .acc{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .btn{font:inherit;font-size:13.5px;font-weight:700;border:0;border-radius:11px;padding:10px 13px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .btn.ghost{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+  .btn.wa{background:var(--wa);color:#05210f}
+  .btn.wa.hecho{background:#1d3b2a;color:#9fe3b9}
+  @media (max-width:640px){.cli{grid-template-columns:1fr}.acc{justify-content:flex-start}}
+  .vacio,.err{padding:30px 18px;text-align:center;color:var(--mut);background:var(--panel);border-radius:16px;border:1px dashed var(--line)}
+  .mas{margin:14px auto 0;display:block}
+  .nota{font-size:12.5px;color:var(--mut);margin:14px 2px 0;line-height:1.5}
+  .toast{position:fixed;left:50%;bottom:22px;translate:-50% 0;background:var(--ink);color:#0b1118;font-weight:700;font-size:14px;padding:11px 16px;border-radius:12px;opacity:0;transition:opacity .25s;pointer-events:none}
+  .toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a class="volver" href="hub.html">← Volver al Hub</a><span class="yo" id="yo"></span></div>
+
+  <section class="hero">
+    <h1>Tu año con <span>GrandBar</span></h1>
+    <p>Cada cliente tiene un resumen animado de su año: botellas, bodegas, etiquetas y su perfil. Mandale el link por WhatsApp desde tu teléfono. Antes de mandarlo podés tocar <b>Ver</b> para revisarlo.</p>
+    <div class="stats">
+      <div class="stat"><b id="sTot">—</b><small>Clientes</small></div>
+      <div class="stat"><b id="sEnv">—</b><small>Enviados</small></div>
+      <div class="stat"><b id="sVis">—</b><small>Lo abrieron</small></div>
+      <div class="stat"><b id="sBot">—</b><small>Botellas</small></div>
+    </div>
+  </section>
+
+  <div class="filtros">
+    <input type="search" id="q" placeholder="Buscar cliente o código…">
+    <select id="vend" hidden><option value="">Todos los vendedores</option></select>
+    <div class="seg" id="seg">
+      <button data-f="todos" class="on">Todos</button><button data-f="pend">Sin enviar</button><button data-f="env">Enviados</button><button data-f="vis">Lo vieron</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="chicos" checked> Ocultar los de menos de 3 compras</label>
+  </div>
+
+  <div class="lista" id="lista"><div class="vacio">Cargando clientes…</div></div>
+  <button class="btn ghost mas" id="mas" hidden>Mostrar más</button>
+  <p class="nota" id="nota"></p>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/auth-persist.js?v=1"></script>
+<script>
+(function(){
+  const HUB = { url:'https://xqhyemccbwmzxqzkrtwa.supabase.co', key:'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc' };
+  const BASE = 'https://portalgrandbar.com/tu-anio/';
+  const RUBRO = {restaurante:'Restaurante',bar:'Bar',vinoteca:'Vinoteca',disco:'Boliche',hotel:'Hotel',autoservicio:'Autoservicio','tienda de bebidas':'Tienda de bebidas',mayorista:'Mayorista',evento:'Eventos',otros:'Otros'};
+  const $ = id => document.getElementById(id);
+  const fmt = n => new Intl.NumberFormat('es-AR').format(Math.round(n||0));
+  const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const fecha = s => { if(!s) return ''; const d=new Date(s); return d.toLocaleDateString('es-AR',{day:'numeric',month:'numeric'}); };
+  let token='', DATA=null, filtro='todos', mostrar=60;
+
+  function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('on'); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('on'),2200); }
+
+  // Número de WhatsApp de Argentina (549 + área + número). Si no es confiable, se abre
+  // WhatsApp sin número y el vendedor elige el contacto.
+  function waNum(t){
+    for(const parte of String(t||'').split(/[\/,;|]|\s-\s|\sy\s/)){
+      let d=parte.replace(/\D/g,'');
+      if(d.startsWith('549')&&d.length===13) return d;
+      if(d.startsWith('54')&&d.length===12) return '549'+d.slice(2);
+      if(d.startsWith('0')) d=d.slice(1);
+      if(d.length===10) return '549'+d;
+      // con el 15 adelante del número: 261 15 5123456 → 261 5123456
+      if(d.length===12) for(const a of [3,2,4]) if(d.substr(a,2)==='15') return '549'+d.slice(0,a)+d.slice(a+2);
+    }
+    return '';
+  }
+  // "LA BIRRITA" → "La Birrita" para el saludo
+  const suave = s => { s=String(s||'').trim(); return s===s.toUpperCase()&&/\p{L}{3}/u.test(s) ? s.toLowerCase().replace(/(^|[\s(/-])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()) : s; };
+  const link = c => BASE+'?t='+c.token;
+  function mensaje(c){
+    const firma = (DATA.yo.nombre||'').split(' ')[0] || 'GrandBar';
+    return `¡Hola, equipo de ${suave(c.nombre)}! Te armamos tu resumen del año con GrandBar: las botellas, bodegas y etiquetas que más elegiste en ${DATA.anio}.\n\nMiralo acá 👉 ${link(c)}\n\n¡Gracias por acompañarnos todo el año!\n${firma} · GrandBar`;
+  }
+
+  function lista(){
+    if(!DATA) return [];
+    const q=$('q').value.trim().toLowerCase(), v=$('vend').value, chicos=$('chicos').checked;
+    return DATA.clientes.filter(c=>{
+      if(v && c.vendedor_codigo!==v) return false;
+      if(chicos && c.compras<3) return false;
+      if(filtro==='pend' && c.enviado_at) return false;
+      if(filtro==='env' && !c.enviado_at) return false;
+      if(filtro==='vis' && !c.vistas) return false;
+      if(q && !(String(c.nombre).toLowerCase().includes(q) || String(c.codigo_cubo||c.codigo).includes(q))) return false;
+      return true;
+    }).sort((a,b)=>b.botellas-a.botellas);
+  }
+
+  function pintar(){
+    const L=lista(), base=DATA.clientes.filter(c=>!$('vend').value||c.vendedor_codigo===$('vend').value);
+    $('sTot').textContent=fmt(base.length);
+    $('sEnv').textContent=fmt(base.filter(c=>c.enviado_at).length);
+    $('sVis').textContent=fmt(base.filter(c=>c.vistas>0).length);
+    $('sBot').textContent=fmt(base.reduce((a,c)=>a+c.botellas,0));
+    if(!L.length){ $('lista').innerHTML='<div class="vacio">No hay clientes con ese filtro.</div>'; $('mas').hidden=true; return; }
+    $('lista').innerHTML=L.slice(0,mostrar).map(c=>{
+      const n=waNum(c.telefono);
+      const wa=`https://wa.me/${n}?text=${encodeURIComponent(mensaje(c))}`;
+      return `<div class="cli" data-cod="${esc(c.codigo)}">
+        <div>
+          <div class="n">${esc(c.nombre)}</div>
+          <div class="m"><span>${esc(RUBRO[c.tipo]||c.tipo||'')} · ${esc(c.codigo_cubo||c.codigo)}</span><span><b>${fmt(c.botellas)}</b> botellas</span><span><b>${fmt(c.compras)}</b> compras</span>
+            ${DATA.verTodo?`<span>${esc(c.vendedor||'')}</span>`:''}<span>${n?'📱 '+esc(c.telefono):'Sin teléfono cargado'}</span></div>
+          <div class="tags">
+            ${c.nuevo?'<span class="tag nuevo">Primer año</span>':''}
+            ${c.enviado_at?`<span class="tag env">Enviado ${fecha(c.enviado_at)}${c.enviado_por?' · '+esc(c.enviado_por.split(' ')[0]):''}</span>`:''}
+            ${c.vistas?`<span class="tag vis">Lo abrió ${c.vistas===1?'1 vez':c.vistas+' veces'}</span>`:''}
+          </div>
+        </div>
+        <div class="acc">
+          <a class="btn ghost" href="${BASE}?t=${c.token}&vista=1" target="_blank" rel="noopener">Ver</a>
+          <button class="btn ghost" data-copiar="${esc(c.codigo)}">Copiar link</button>
+          <a class="btn wa ${c.enviado_at?'hecho':''}" data-enviar="${esc(c.codigo)}" href="${wa}" target="_blank" rel="noopener">${c.enviado_at?'Reenviar':'Enviar por WhatsApp'}</a>
+        </div>
+      </div>`;}).join('');
+    $('mas').hidden=L.length<=mostrar;
+  }
+
+  async function marcarEnviado(c){
+    try{
+      const r=await fetch('/.netlify/functions/tu-anio-envios',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+        body:JSON.stringify({accion:'enviado',anio:DATA.anio,codigo:c.codigo})});
+      const j=await r.json();
+      if(j.ok){ c.enviado_at=j.enviado_at; c.enviado_por=DATA.yo.nombre; pintar(); }
+    }catch(e){}
+  }
+
+  $('lista').addEventListener('click',async e=>{
+    const cp=e.target.closest('[data-copiar]'), en=e.target.closest('[data-enviar]');
+    if(cp){
+      const c=DATA.clientes.find(x=>x.codigo===cp.dataset.copiar); if(!c) return;
+      try{ await navigator.clipboard.writeText(mensaje(c)); toast('Mensaje con el link copiado'); }
+      catch(err){ prompt('Copiá el link:',link(c)); }
+    }
+    if(en){ const c=DATA.clientes.find(x=>x.codigo===en.dataset.enviar); if(c) marcarEnviado(c); }
+  });
+  ['q','vend','chicos'].forEach(id=>$(id).addEventListener('input',()=>{mostrar=60;pintar();}));
+  $('seg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return;
+    filtro=b.dataset.f; [...$('seg').children].forEach(x=>x.classList.toggle('on',x===b)); mostrar=60; pintar(); });
+  $('mas').addEventListener('click',()=>{mostrar+=60;pintar();});
+
+  (async function init(){
+    if(!window.supabase){ location.href='index.html'; return; }
+    const hub=supabase.createClient(HUB.url,HUB.key);
+    const { data:{ session } } = await hub.auth.getSession();
+    if(!session){ location.href='index.html'; return; }
+    token=session.access_token;
+    try{
+      const r=await fetch('/.netlify/functions/tu-anio-envios?anio=2026',{headers:{Authorization:'Bearer '+token}});
+      const j=await r.json();
+      if(!r.ok) throw new Error(j.error||('Error '+r.status));
+      DATA=j;
+    }catch(e){ $('lista').innerHTML=`<div class="err">No pude cargar los clientes: ${esc(e.message)}</div>`; return; }
+    $('yo').textContent=DATA.yo.nombre||'';
+    if(DATA.verTodo){
+      $('vend').hidden=false;
+      $('vend').innerHTML='<option value="">Todos los vendedores</option>'+DATA.vendedores.map(v=>`<option value="${esc(v.codigo)}">${esc(v.nombre)}</option>`).join('');
+    }
+    if(DATA.hasta){ const [y,m,d]=DATA.hasta.split('-'); $('nota').textContent=`Los resúmenes cuentan las compras del 1/1 al ${+d}/${+m}/${y}. Solo bebidas (vinos, espirituosas, cervezas y sin alcohol). El link es privado: cada cliente ve solo el suyo.`; }
+    pintar();
+  })();
+})();
+</script>
+</body>
+</html>
