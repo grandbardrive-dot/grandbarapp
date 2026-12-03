@@ -1,37 +1,114 @@
-// GrandBar Hub · sidebar compartido del Panel de Dirección (Fernando)
+// GrandBar Hub · menú lateral del Panel de Dirección (Fernando)
+// 03/12/2026: pedido de Fernando, "todo lo más primordial al principio, de lo más general a lo
+// más específico, usando desplegables". Desde ahora este es el ÚNICO lugar del menú: el Inicio
+// (direccion.html) también lo usa, antes lo tenía escrito a mano y los dos se desparejaban
+// (el Calendario CRM estaba en uno y no en el otro).
+// Cada grupo se abre y se cierra; se recuerda cuáles dejó abiertos. El grupo de la pantalla
+// en la que está siempre aparece abierto.
+// Las secciones de Cobranzas van directo a su parte con #seccion (dir-cobranzas.html las abre).
+// Las maquetas viejas (Compras, Administración, Marketing, etc.) se sacaron del menú el 23/09/2026:
+// los archivos siguen en el repo, pero no se llega a ellos desde acá.
 (function(){
-  // Solo las pantallas que muestran datos reales. Las que eran maquetas (Ventas,
-  // Compras, Administración, Marketing, Depósito, Desarrollo, Clientes,
-  // Vendedores, Proveedores y Configuración) se sacaron del menú el 23/09/2026:
-  // los archivos siguen en el repo, pero no se llega a ellos desde acá.
-  var items=[
-    {h:'direccion.html',l:'Inicio',i:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'},
-    // Ventas y margen desde CUBO (14/10/2026), se actualiza cada 20 minutos.
-    {h:'dir-ventas.html',l:'Ventas',i:'<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>'},
-    // Reporte diario (18/11/2026): unidades y clientes con compra de cada vendedor, por equipo.
-    {h:'dir-reporte.html',l:'Reporte diario',i:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M3 14.5h18"/>'},
-    // Comparativo (19/11/2026): el mes contra el mismo mes del año anterior (clientes, líneas, proveedores, artículos).
-    {h:'dir-comparativo.html',l:'Comparativo',i:'<path d="M4 20V9M9 20V4M15 20v-7M20 20V11"/><path d="M2 20h20"/>'},
-    // Diagnóstico de ventas (24/11/2026): CCC y botellas por vendedor, mes vs mes anterior y año anterior.
-    {h:'dir-diagnostico.html',l:'Diagnóstico de ventas',i:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'},
-    {h:'dir-cobranzas.html',l:'Cobranzas',i:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'},
-    // Indicadores financieros (24/11/2026, pedido de Fernando): plazo de cobranza y de pago a proveedores.
-    {h:'dir-indicadores.html',l:'Indicadores financieros',i:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'},
-    // Presupuestos e Incentivos (20/11/2026): estaban solo en el menú del Inicio (direccion.html),
-    // y al pasar a cualquier otra pantalla desaparecían. Mismo orden que ese menú.
-    {h:'dir-presupuestos.html',l:'Presupuestos',i:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/>'},
-    {h:'reportes.html',l:'Reportes',i:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>'},
-    {h:'supervisor-incentivos.html',l:'Incentivos',i:'<circle cx="12" cy="8" r="5"/><path d="M8.5 12.5L7 22l5-3 5 3-1.5-9.5"/>'},
-    {h:'dir-agenda.html',l:'Agenda',i:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>'}
+  var I={
+    inicio:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+    ventas:'<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+    finanzas:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+    objetivos:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    seguimiento:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+    agenda:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>'
+  };
+  var MENU=[
+    {h:'direccion.html',l:'Inicio',i:I.inicio},
+    {g:'ventas',l:'Ventas',i:I.ventas,items:[
+      // Ventas y margen desde CUBO (14/10/2026), se actualiza cada 20 minutos.
+      {h:'dir-ventas.html',l:'Ventas y rentabilidad'},
+      // Reporte diario (18/11/2026): unidades y clientes con compra de cada vendedor, por equipo.
+      {h:'dir-reporte.html',l:'Reporte diario'},
+      // Comparativo (19/11/2026): el mes contra el mismo mes del año anterior.
+      {h:'dir-comparativo.html',l:'Comparativo'},
+      // Diagnóstico de ventas (24/11/2026): CCC y botellas por vendedor.
+      {h:'dir-diagnostico.html',l:'Diagnóstico de ventas'}
+    ]},
+    {g:'finanzas',l:'Finanzas y cobranzas',i:I.finanzas,items:[
+      // Indicadores financieros (24/11/2026): plazo de cobranza y de pago a proveedores.
+      {h:'dir-indicadores.html',l:'Indicadores financieros'},
+      {h:'dir-cobranzas.html#estadisticas',l:'Estadísticas de cobranza'},
+      {h:'dir-cobranzas.html#clientes',l:'Clientes y deuda'},
+      {h:'dir-cobranzas.html#comprobantes',l:'Supervisión de cobranzas'},
+      {h:'dir-cobranzas.html#planillas',l:'Planillas de rendición'},
+      {h:'dir-cobranzas.html#reclamos',l:'Reclamos'}
+    ]},
+    {g:'objetivos',l:'Objetivos',i:I.objetivos,items:[
+      {h:'dir-presupuestos.html',l:'Presupuestos'},
+      // Incentivos y Calendario CRM se abrían afuera del panel (03/12/2026): ahora van en su marco.
+      {h:'dir-incentivos.html',l:'Incentivos'}
+    ]},
+    {g:'seguimiento',l:'Reportes y seguimiento',i:I.seguimiento,items:[
+      {h:'reportes.html',l:'Reportes'},
+      {h:'dir-calendario.html',l:'Calendario CRM'}
+    ]},
+    {h:'dir-agenda.html',l:'Agenda',i:I.agenda}
   ];
+
+  var el=document.getElementById('dsb'); if(!el) return;
+
   var page=(location.pathname.split('/').pop()||'direccion.html').toLowerCase();
   if(page==='reportes-penaflor.html'||page==='reportes-campari.html') page='reportes.html'; // sub-páginas de Reportes
-  var svg=function(p){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">'+p+'</svg>';};
-  var nav=items.map(function(it){return '<a href="'+it.h+'" class="'+(it.h.toLowerCase()===page?'on':'')+'">'+svg(it.i)+' '+it.l+'</a>';}).join('');
-  var el=document.getElementById('dsb'); if(!el) return;
+  var svg=function(p,c){return '<svg'+(c?' class="'+c+'"':'')+' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">'+p+'</svg>';};
+  var CHEV='<path d="M6 9l6 6 6-6"/>';
+  var archivo=function(h){return h.split('#')[0].toLowerCase();};
+  var delGrupo=function(g){return g.items.some(function(it){return archivo(it.h)===page;});};
+
+  // Qué grupos quedaron abiertos (la primera vez, solo Ventas).
+  var KEY='gb_dirnav_abiertos', abiertos;
+  try{ abiertos=JSON.parse(localStorage.getItem(KEY)); }catch(e){}
+  if(!Array.isArray(abiertos)) abiertos=['ventas'];
+
+  var st=document.createElement('style');
+  st.textContent=
+    '.sb-nav .sb-g{display:flex;align-items:center;gap:11px;width:100%;margin-top:8px;padding:8px 11px;border:0;border-radius:9px;background:none;color:#b8c7cf;font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}'
+   +'.sb-nav .sb-g:hover{background:var(--navy-2,#12303f);color:#fff}'
+   +'.sb-nav .sb-g .chev{margin-left:auto;width:14px;height:14px;transition:transform .15s}'
+   +'.sb-nav .sb-g[aria-expanded="false"] .chev{transform:rotate(-90deg)}'
+   +'.sb-nav .sb-gi{display:flex;flex-direction:column;gap:2px;margin-top:2px}'
+   +'.sb-nav .sb-gi[hidden]{display:none}'
+   +'.sb-nav .sb-gi a{padding:7px 11px 7px 39px;font-size:12.5px}'
+   +'.sb-nav > a + .sb-g{margin-top:10px}';
+  document.head.appendChild(st);
+
+  var link=function(it,sub){return '<a href="'+it.h+'" data-h="'+it.h+'">'+(sub?'':svg(it.i)+' ')+it.l+'</a>';};
+  var nav=MENU.map(function(it){
+    if(!it.g) return link(it,false);
+    var abierto=delGrupo(it)||abiertos.indexOf(it.g)>-1;
+    return '<button type="button" class="sb-g" data-g="'+it.g+'" aria-expanded="'+abierto+'">'+svg(it.i)+' '+it.l+svg(CHEV,'chev')+'</button>'
+      +'<div class="sb-gi" id="sbg-'+it.g+'"'+(abierto?'':' hidden')+'>'+it.items.map(function(s){return link(s,true);}).join('')+'</div>';
+  }).join('');
+
   el.innerHTML='<div class="sb-logo"><img src="/assets/logo-grandbar-claro.png" alt="GrandBar Distribuciones"></div>'
     +'<nav class="sb-nav">'+nav+'</nav>'
     +'<div class="sb-foot"><div class="sb-me" id="dlogout" title="Cerrar sesión"><div class="av" id="dav">F</div><div><div class="t" id="dname">Fernando</div><div class="s">Director</div></div></div></div>';
+
+  // La pantalla en la que está, en dorado. En Cobranzas cuenta también la sección (#).
+  function marcar(){
+    var hash=(location.hash||'').slice(1).toLowerCase();
+    el.querySelectorAll('.sb-nav a').forEach(function(a){
+      var p=a.getAttribute('data-h').toLowerCase().split('#');
+      a.classList.toggle('on', p[0]===page && (p[1]===undefined || p[1]===hash));
+    });
+  }
+  marcar();
+  window.gbDirNavMarcar=marcar;            // dir-cobranzas.html lo llama al cambiar de sección
+  window.addEventListener('hashchange',marcar);
+
+  el.querySelectorAll('.sb-g').forEach(function(b){
+    b.addEventListener('click',function(){
+      var g=b.getAttribute('data-g'), caja=document.getElementById('sbg-'+g), abrir=caja.hidden;
+      caja.hidden=!abrir; b.setAttribute('aria-expanded',String(abrir));
+      abiertos=abiertos.filter(function(x){return x!==g;}); if(abrir) abiertos.push(g);
+      try{ localStorage.setItem(KEY,JSON.stringify(abiertos)); }catch(e){}
+    });
+  });
+
   if(window.supabase){
     var HUB={url:"https://xqhyemccbwmzxqzkrtwa.supabase.co",key:"sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc"};
     var c=supabase.createClient(HUB.url,HUB.key);
@@ -42,7 +119,7 @@
         var f=n.split(/\s+/)[0];
         document.getElementById('dname').textContent=f;
         document.getElementById('dav').textContent=(n.trim()[0]||'F').toUpperCase();
-        var g=document.getElementById('dgreet'); if(g) g.textContent='Buen día, '+f+' 👋';
+        var g=document.getElementById('dgreet'); if(g) g.textContent='Buen día, '+f;
       });
       var lo=document.getElementById('dlogout'); if(lo) lo.onclick=function(){ if(confirm('¿Cerrar sesión?')){ c.auth.signOut().finally(function(){location.href='index.html';}); } };
     });
