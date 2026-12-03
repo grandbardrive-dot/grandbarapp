@@ -311,6 +311,10 @@ exports.handler = async (event) => {
         manual_objetivo: texto(b.manual_objetivo, 400), manual_si: arrTxt(b.manual_si, 200, 12), manual_no: arrTxt(b.manual_no, 200, 12),
         foto_si: texto(b.foto_si, 500), foto_no: texto(b.foto_no, 500),
       };
+      // canal (on/off/ambos), marca y categoría se agregaron después: solo se tocan si vienen.
+      if (b.canal !== undefined) fila.canal = texto(b.canal, 10) || 'ambos';
+      if (b.marca !== undefined) fila.marca = texto(b.marca, 60) || null;
+      if (b.categoria !== undefined) fila.categoria = texto(b.categoria, 60);
       if (!fila.nombre) return json(400, { error: 'Poné el nombre de la ejecución.' });
       let r;
       if (esUuid(b.id)) r = await sb('ejecuciones_tipos?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(fila) });

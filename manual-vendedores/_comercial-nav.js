@@ -102,6 +102,8 @@
       { h: 'admin-reporte-diario.html', t: 'Reporte diario', s: 'Ventas por vendedor y equipo', i: 'reporte' },
     ]},
     { titulo: 'Ejecuciones', items: [
+      // Editor del catálogo de ejecuciones (03/12/2026): cargar/editar nombre, puntos, canal, manual.
+      { h: 'admin-ejecuciones.html', t: 'Editar ejecuciones', s: 'Cargar y editar los números', i: 'editar' },
       // Deck mensual que junta las ejecuciones de vendedores + KAF (26/11/2026).
       { h: 'admin-presentaciones.html', t: 'Presentaciones', s: 'Deck del mes · una página por ejecución', i: 'presentacion' },
     ]},
