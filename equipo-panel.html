@@ -61,6 +61,7 @@
       <a class="sb-item" href="#tareas" data-v="tareas"><span class="i">✅</span> Mis tareas</a>
       <a class="sb-item" href="#agenda" data-v="agenda"><span class="i">📅</span> Agenda del equipo</a>
       <a class="sb-item" href="#mi-agenda" data-v="mi-agenda"><span class="i">🗓️</span> Mi agenda</a>
+      <a class="sb-item" href="#gastos" data-v="gastos" id="ep-gastos-nav" style="display:none"><span class="i">📉</span> Análisis de gastos</a>
       <div class="sb-rol" id="ep-dir-tit" style="display:none;margin-top:16px">Dirección · solo lectura</div>
       <a class="sb-item ep-dir" href="#dir-inicio" data-v="dir-inicio" style="display:none"><span class="i">🏠</span> Inicio de Dirección</a>
       <a class="sb-item" href="#ventas" data-v="ventas" id="ep-ventas-nav" style="display:none"><span class="i">📈</span> Ventas</a>
@@ -214,6 +215,13 @@
       main.innerHTML = '<iframe class="ep-marco" src="/reporte-diario.html?embed=1" title="Reporte diario"></iframe>';
       return;
     }
+    // Análisis de gastos (03/12/2026): CONFIDENCIAL. Kathy lo administra y Sebastián lo mira; nadie
+    // más del equipo (ni Diseño y Desarrollo). El servidor controla quién: función gastos, ACCESO.
+    if (v === 'gastos' && veGastos()) {
+      main.classList.add('sin-pad');
+      main.innerHTML = '<iframe class="ep-marco" src="/gastos.html?embed=1" title="Análisis de gastos"></iframe>';
+      return;
+    }
     // Stock del depósito (26/10/2026): lo maneja Laura, la encargada (agenda de los lunes y conteos).
     if (v === 'stock' && esStock()) {
       main.classList.add('sin-pad');
@@ -283,6 +291,7 @@
     calendario:      ['/crm-calendario.html?embed=1', 'Calendario de acciones'],
     incentivos:      ['/supervisor-incentivos.html?embed=1', 'Incentivos'],
   };
+  const veGastos = () => !!SES && ['kolivares@grandbar.com.ar', 'sbertoldi@grandbar.com.ar'].includes(String((SES.user && SES.user.email) || '').toLowerCase());
   const veVentas = () => !!SES && (String((SES.user && SES.user.email) || '').toLowerCase() === 'sbertoldi@grandbar.com.ar' || ['desarrollo', 'diseno'].includes(String(SES.role || '').toLowerCase()));
 
   (async function () {
@@ -297,6 +306,7 @@
     if (YO && YO.puesto) eqQ('ep-quien').textContent = (s.nombre || YO.nombre) + ' · ' + YO.puesto;
     if (esStock()) eqQ('ep-stock-nav').style.display = '';
     if (veVentas()) eqQ('ep-ventas-nav').style.display = '';
+    if (veGastos()) eqQ('ep-gastos-nav').style.display = '';
     if (veReporte()) eqQ('ep-reporte-nav').style.display = '';
     if (veDireccion()) {
       eqQ('ep-dir-tit').style.display = '';

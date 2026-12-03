@@ -32,6 +32,10 @@
     {g:'finanzas',l:'Finanzas y cobranzas',i:I.finanzas,items:[
       // Indicadores financieros (24/11/2026): plazo de cobranza y de pago a proveedores.
       {h:'dir-indicadores.html',l:'Indicadores financieros'},
+      // Análisis de gastos (03/12/2026): CONFIDENCIAL, solo Fernando (además lo ven Kathy y Sebastián
+      // en su panel). Se muestra recién cuando la sesión confirma el mail; lo que decide de verdad es
+      // la función gastos.
+      {h:'gastos.html',l:'Análisis de gastos',mails:['fmalanca@grandbar.com.ar']},
       {h:'dir-cobranzas.html#estadisticas',l:'Estadísticas de cobranza'},
       {h:'dir-cobranzas.html#clientes',l:'Clientes y deuda'},
       {h:'dir-cobranzas.html#comprobantes',l:'Supervisión de cobranzas'},
@@ -71,12 +75,12 @@
    +'.sb-nav .sb-g .chev{margin-left:auto;width:14px;height:14px;transition:transform .15s}'
    +'.sb-nav .sb-g[aria-expanded="false"] .chev{transform:rotate(-90deg)}'
    +'.sb-nav .sb-gi{display:flex;flex-direction:column;gap:2px;margin-top:2px}'
-   +'.sb-nav .sb-gi[hidden]{display:none}'
+   +'.sb-nav .sb-gi[hidden],.sb-nav a[hidden]{display:none}'
    +'.sb-nav .sb-gi a{padding:7px 11px 7px 39px;font-size:12.5px}'
    +'.sb-nav > a + .sb-g{margin-top:10px}';
   document.head.appendChild(st);
 
-  var link=function(it,sub){return '<a href="'+it.h+'" data-h="'+it.h+'">'+(sub?'':svg(it.i)+' ')+it.l+'</a>';};
+  var link=function(it,sub){return '<a href="'+it.h+'" data-h="'+it.h+'"'+(it.mails?' data-mails="'+it.mails.join(' ')+'" hidden':'')+'>'+(sub?'':svg(it.i)+' ')+it.l+'</a>';};
   var nav=MENU.map(function(it){
     if(!it.g) return link(it,false);
     var abierto=delGrupo(it)||abiertos.indexOf(it.g)>-1;
@@ -114,6 +118,8 @@
     var c=supabase.createClient(HUB.url,HUB.key);
     c.auth.getSession().then(function(r){
       var s=r.data.session; if(!s){ location.href='index.html'; return; }
+      var mail=String(s.user.email||'').toLowerCase();
+      el.querySelectorAll('a[data-mails]').forEach(function(a){ if(a.getAttribute('data-mails').split(' ').indexOf(mail)>-1) a.hidden=false; });
       c.from('usuarios').select('nombre').eq('id',s.user.id).maybeSingle().then(function(u){
         var n=(u.data&&u.data.nombre)?u.data.nombre:'Fernando';
         var f=n.split(/\s+/)[0];
