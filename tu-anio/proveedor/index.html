@@ -249,12 +249,12 @@ body{display:grid;place-items:center}
 .pila img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:.6cqw;background:#2a2630}
 .pila figcaption{color:var(--ink);font-size:4.4cqw;font-weight:800;line-height:1.05;letter-spacing:-.015em;padding:1.7cqw .3cqw 2.1cqw}
 .pila figcaption b{display:block;font-size:2.6cqw;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.55;margin-bottom:.4cqw}
-@property --c{syntax:'<integer>';initial-value:0;inherits:false}
+@property --cnt{syntax:'<integer>';initial-value:0;inherits:false}
 .cuenta{margin-top:3cqw;font-size:5.2cqw;font-weight:700;text-align:center;line-height:1}
-.cuenta .cn{--c:0;counter-reset:c var(--c);font-size:14cqw;font-weight:800;font-stretch:75%;color:var(--yel);margin-right:2cqw;vertical-align:-.14em;font-variant-numeric:tabular-nums}
+.cuenta .cn{--cnt:0;counter-reset:c var(--cnt);font-size:14cqw;font-weight:800;font-stretch:75%;color:var(--yel);margin-right:2cqw;vertical-align:-.14em;font-variant-numeric:tabular-nums}
 .cuenta .cn::after{content:counter(c)}
 .slide.on .cuenta .cn{animation:contar var(--t) steps(var(--n),start) var(--d) forwards}
-@keyframes contar{to{--c:var(--n)}}
+@keyframes contar{to{--cnt:var(--n)}}
 .paused .pila figure,.paused .cuenta .cn{animation-play-state:paused}
 
 /* lo que se armó, con número grande y foto */
@@ -286,7 +286,67 @@ body{display:grid;place-items:center}
 @keyframes cintaR{from{transform:translateX(-50%)}to{transform:none}}
 .paused .muro .col,.paused .cinta .fila{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){ .muro .col,.cinta .fila{animation:none}
-  .slide.on .pila figure{animation-duration:.01s} .slide.on .cuenta .cn{animation:none;--c:var(--n)} }
+  .slide.on .pila figure{animation-duration:.01s} .slide.on .cuenta .cn{animation:none;--cnt:var(--n)} }
+
+/* ---------- modo tele (?tele): pantalla horizontal para mostrar en un televisor ----------
+   Cada placa se reparte en dos columnas (texto | fotos o listas). Cada columna es su propio
+   "escenario" (container), así las medidas en cqw de las placas verticales siguen sirviendo. */
+.stage.tele{width:100vw;height:100dvh;border-radius:0;box-shadow:none;--su:.9vh;--cw:min(44vw,80vh);--cw1:min(56vw,94vh)}
+.tele .bars{top:2.4vh;left:3vw;right:3vw;gap:.4vw}
+.tele .bars i{height:max(3px,.4vh)}
+.tele .brand{top:4.8vh;left:3vw;right:3vw;font-size:max(12px,1.9vh)}
+.tele .pausa{font-size:2.2vh}
+.tele .estado{padding:0 20vw}
+.tele .estado h1{font-size:7vh;margin-bottom:2.4vh}
+.tele .estado p{font-size:3vh}
+.tele .cargando{gap:1.4vh;margin-bottom:3vh}
+.tele .cargando i{width:2vh;height:2vh}
+.tele .hint{display:none}
+.tele .slide,.tele .slide.fin{padding:12vh 4vw 6vh}
+.tele .slide>.in{width:100%;align-items:center;gap:3vh}
+.tele .slide.t-dos>.in{flex-direction:row;justify-content:center;align-items:stretch;height:100%;gap:4vw}
+.tele .lado{container-type:inline-size;flex:none;width:var(--cw);display:flex;flex-direction:column;justify-content:center}
+.tele .t-uno .lado{width:var(--cw1)}
+.tele .lado-in{display:flex;flex-direction:column;gap:3.2cqw;padding:0 6cqw;transform-origin:50% 50%}
+.tele .center .lado-in,.tele .t-apilado .lado.txt .lado-in{align-items:center;text-align:center}
+.tele .t-apilado .lado.txt .chip{align-self:center}
+.tele .t-apilado .lado.txt .body{margin-inline:auto}
+.tele .t-apilado .lado.vis{width:100vw}
+.tele .t-apilado .lado.vis>.lado-in{padding:0}
+.tele .t-apilado .lado.vis.pola-w{width:min(90vw,170vh)}
+.tele .lado.txt>.lado-in>.kicker:only-child{font-size:6.6cqw;line-height:1.1}
+.tele .slide.fin .lado-in{gap:2.6cqw}
+/* piezas: dos cintas a todo el ancho */
+.tele .cinta{margin:0;gap:2vh}
+.tele .cinta img{height:29vh;border-radius:1.4vh;margin-right:1.6vh;box-shadow:0 1vh 3vh rgba(0,0,0,.5)}
+/* góndola: las fotos en una fila */
+.tele .pola-w .pola{grid-template-columns:repeat(4,1fr);gap:2.4cqw;padding:0}
+.tele .pola-w .pola figure{padding:.8cqw .8cqw 0;border-radius:.6cqw;box-shadow:0 1.2cqw 3cqw rgba(0,0,0,.55);transform:translateY(-18cqw) rotate(calc(var(--r) - 16deg)) scale(1.15)}
+.tele .pola-w .pola figure:nth-child(even){margin-top:2.4cqw;margin-bottom:-2.4cqw}
+.tele .pola-w .pola img{border-radius:.3cqw}
+.tele .pola-w .pola figcaption{font-size:1.7cqw;padding:.9cqw .2cqw 1.1cqw}
+.tele .pola-w .pola figcaption b{font-size:1.1cqw}
+/* mes pico: barras más altas */
+.tele .lado.vis .chart{height:72cqw!important}
+/* muro de fotos a pantalla completa, con más columnas */
+.tele .muro{inset:-30% -12%;gap:1vw}
+.tele .muro img{border-radius:1vw;margin-bottom:1vw}
+.tele .muro .col:nth-child(even){animation-name:muroDown;animation-duration:52s}
+.tele.sincursor,.tele.sincursor *{cursor:none!important}
+
+/* en las placas de dos columnas el texto tiene lugar de sobra: más grande */
+.tele .t-dos .lado.txt .kicker{font-size:4.2cqw}
+.tele .t-dos .lado.txt .lead{font-size:9.6cqw}
+.tele .t-dos .lado.txt .big{font-size:15.5cqw}
+.tele .t-dos .lado.txt .chip{font-size:5.2cqw}
+.tele .t-dos .lado.txt .cuenta{text-align:left;font-size:7cqw;margin-top:1cqw}
+.tele .t-dos .lado.txt .cuenta .cn{font-size:24cqw}
+.tele .fin .lado.txt .body{font-size:6cqw;max-width:none}
+.tele .fin .lado.txt .foot{font-size:3.8cqw}
+/* rubros: lugar abajo para el nombre de la burbuja chica */
+.tele .lado.vis .mix{margin-bottom:9cqw}
+
+.tele .t-dos .lado.txt .cuenta .cn{display:block;margin:0 0 1.5cqw;line-height:.85}
 
 @media (prefers-reduced-motion:reduce){
   .grain{animation:none}.shape.spin,.shape.spin-r{animation:none}
@@ -754,9 +814,10 @@ function ajustar(){
   });
   // si en una pantalla baja la placa no entra a lo alto, se achica entera
   els.forEach(el=>{
-    const inn=el.querySelector(':scope>.in'); inn.style.transform='';
     const cs=getComputedStyle(el), alto=el.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
-    if(inn.offsetHeight>alto) inn.style.transform=`scale(${alto/inn.offsetHeight})`;
+    const fit=el.querySelectorAll('[data-fit]');
+    (fit.length?[...fit]:[el.querySelector(':scope>.in')]).forEach(inn=>{ inn.style.transform='';
+      if(inn.offsetHeight>alto) inn.style.transform=`scale(${alto/inn.offsetHeight})`; });
   });
   stage.classList.remove('measure');
 }
@@ -838,7 +899,63 @@ function aviso(titulo,texto){
 // El grano sobresale del escenario: si algo lo desplaza, lo devolvemos a su lugar.
 stage.addEventListener('scroll',()=>{ if(stage.scrollTop||stage.scrollLeft){ stage.scrollTop=0; stage.scrollLeft=0; } });
 
+// ?tele: versión horizontal para mostrar en un televisor (en un celular parado se ignora)
+const TELE=(Q.has('tele')||Q.has('tv'))&&innerWidth>innerHeight;
+if(TELE) stage.classList.add('tele');
+
 iniciar((Q.get('t')||'').trim());
+
+// Arma cada placa en columnas: texto a la izquierda; fotos, listas y gráficos a la derecha.
+// Las piezas y las fotos de góndola van abajo, a todo el ancho. Las placas de solo texto quedan al centro.
+const VIS='.marcas,.pila,.ejl,.vids,.cinta,.pola,.rank,.chart,.mix,.stickers,.card';
+function armarTele(){
+  els.forEach(el=>{
+    const centro=el.classList.contains('center');
+    // las formas de fondo se miden por el alto de la pantalla (y en las placas centradas, desde el medio)
+    el.querySelectorAll(':scope>.shape').forEach(s=>{
+      let st=s.getAttribute('style')||'';
+      if(centro) st=st.replace(/\b(left|right):(-?[\d.]+)cqw/g,(m,k,n)=>`${k}:calc(50% + ${+n-50} * var(--su))`);
+      s.setAttribute('style',st.replace(/(-?[\d.]+)cqw/g,'calc($1 * var(--su))'));
+    });
+    // muro de fotos: 6 columnas en vez de 3
+    el.querySelectorAll('.muro').forEach(m=>{
+      const src=[...m.querySelectorAll('.col')].flatMap(c=>{ const im=[...c.querySelectorAll('img')]; return im.slice(0,im.length/2).map(i=>i.getAttribute('src')); });
+      const cols=[...Array(6)].map(()=>[]); src.forEach((x,i)=>cols[i%6].push(x));
+      if(cols.every(c=>c.length)){ m.innerHTML=cols.map(c=>`<div class="col">${c.concat(c).map(x=>`<img src="${esc(x)}" alt="">`).join('')}</div>`).join(''); m.style.gridTemplateColumns='repeat(6,1fr)'; }
+    });
+    const inn=el.querySelector(':scope>.in'), kids=[...inn.children], esV=n=>!!n&&n.matches(VIS);
+    const vis=kids.filter((n,i)=>esV(n)||(n.matches('.foot')&&(esV(kids[i-1])||esV(kids[i+1]))));
+    const txt=kids.filter(n=>!vis.includes(n));
+    const lay=!vis.length||!txt.length?'uno':vis.some(n=>n.matches('.cinta,.pola'))?'apilado':'dos';
+    const lado=(cls,nodes)=>{ const c=document.createElement('div'); c.className='lado '+cls;
+      const ci=document.createElement('div'); ci.className='lado-in'; ci.append(...nodes); c.append(ci);
+      if(lay==='dos') ci.dataset.fit=''; return c; };
+    if(lay==='uno') inn.replaceChildren(lado('txt',kids));
+    else inn.replaceChildren(lado('txt',txt),lado('vis'+(vis.some(n=>n.matches('.pola'))?' pola-w':''),vis));
+    el.classList.add('t-'+lay);
+  });
+}
+
+if(TELE){
+  // control remoto / presentador: PageDown/PageUp y flechas; F = pantalla completa
+  document.addEventListener('keydown',e=>{
+    if(!S.length||e.target.closest('input,button')) return;
+    if(['PageDown','ArrowDown','Enter'].includes(e.key)){ e.preventDefault(); next(); }
+    else if(['PageUp','ArrowUp'].includes(e.key)){ e.preventDefault(); prevSlide(); }
+    else if(e.key==='Home') go(0);
+    else if(e.key==='f'||e.key==='F'){ const d=document; if(d.fullscreenElement) d.exitFullscreen(); else if(d.documentElement.requestFullscreen) d.documentElement.requestFullscreen().catch(()=>{}); }
+  });
+  // al terminar, vuelve a empezar solo (para dejarlo corriendo en la tele)
+  let vuelta=null;
+  new MutationObserver(()=>{ clearTimeout(vuelta);
+    if(stage.classList.contains('ultima')&&!QUIETO) vuelta=setTimeout(function otra(){ if(paused){ vuelta=setTimeout(otra,3000); return; } go(0); },20000);
+  }).observe(stage,{attributes:true,attributeFilter:['class']});
+  // el mouse se esconde si no se mueve
+  let ct=null; const cursor=()=>{ stage.classList.remove('sincursor'); clearTimeout(ct); ct=setTimeout(()=>stage.classList.add('sincursor'),2500); };
+  addEventListener('pointermove',cursor); cursor();
+  // que la pantalla no se apague mientras corre
+  if(navigator.wakeLock){ const luz=()=>navigator.wakeLock.request('screen').catch(()=>{}); luz(); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) luz(); }); }
+}
 
 async function iniciar(t){
   let RAW=null;
@@ -853,6 +970,7 @@ async function iniciar(t){
   els=[...wrap.children]; bars=[...barsEl.children];
   // las formas, el muro de fotos y el "tocá para seguir" quedan fuera del bloque que se achica
   els.forEach(el=>el.querySelectorAll('.in>.shape,.in>.hint,.in>.fondo').forEach(n=>el.prepend(n)));
+  if(TELE) armarTele();
   // los videos corren (mudos, en loop) solo en la placa que está a la vista y se frenan al pausar
   const vids=[...wrap.querySelectorAll('video')];
   if(vids.length){
