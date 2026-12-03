@@ -46,8 +46,9 @@ async function calcular() {
     const key = o.producto === 'beefeater_fam' ? 'beef' : 'malibu';
     f[key].obj = Number(o.objetivo) || 0;
   });
+  // Solo cuentan los vendedores del incentivo (los que tienen objetivo); el resto se ignora.
   (Array.isArray(cli) ? cli : []).forEach(r => {
-    const f = get(String(r.cod), null);
+    const f = V[String(r.cod)]; if (!f) return;
     const key = r.producto === 'beefeater_fam' ? 'beef' : 'malibu';
     f[key].clientes.push({ codigo: String(r.cliente_codigo), nombre: r.cliente_nombre || String(r.cliente_codigo) });
   });
