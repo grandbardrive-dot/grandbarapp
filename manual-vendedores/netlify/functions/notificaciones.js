@@ -27,9 +27,61 @@ exports.handler = async (event) => {
     if (!uRes.ok) return json(401, { error: 'Sesión inválida' });
     const user = await uRes.json();
 
-    const sb = (path) => fetch(HUB_URL + '/rest/v1/' + path, { headers: { apikey: srole, Authorization: 'Bearer ' + srole } });
-    const perfil = (await (await sb('usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=rol')).json())[0] || {};
+    const H = { apikey: srole, Authorization: 'Bearer ' + srole };
+    const sb = (path) => fetch(HUB_URL + '/rest/v1/' + path, { headers: H });
+    const uid = encodeURIComponent(user.id);
+
+    // ---- Hasta dónde vio la campanita (03/12/2026) ----
+    // Pedido del usuario: "una vez que la toque y la vea se marque como vista", y que la campanita
+    // no vuelva a salir hasta que haya algo nuevo. Antes se guardaba solo en el navegador: en otro
+    // aparato, o si en ese navegador entraba otra cuenta, los avisos viejos volvían a contar.
+    // Ahora queda en la base (notif_visto, una fila por usuario, solo clave de servicio):
+    //   visto_hasta = fecha del aviso más nuevo que vio; extras = los pendientes del panel que ya vio
+    //   (los de Luciana, que no tienen fecha: se reconocen por el texto).
+    const leerVisto = async () => {
+      try {
+        const r = await sb('notif_visto?user_id=eq.' + uid + '&select=visto_hasta,extras');
+        if (!r.ok) return null;
+        const f = (await r.json())[0];
+        return f ? { hasta: f.visto_hasta || null, extras: f.extras || [] } : null;
+      } catch (e) { return null; }
+    };
+
+    if (event.httpMethod === 'POST') {
+      let b = {}; try { b = JSON.parse(event.body || '{}'); } catch (e) {}
+      const previo = await leerVisto();
+      let hasta = previo ? previo.hasta : null;
+      const t = b.hasta ? Date.parse(b.hasta) : NaN;
+      if (!isNaN(t)) {
+        // Nunca más adelante que ahora (un reloj adelantado taparía avisos que todavía no llegaron),
+        // y nunca hacia atrás (otro aparato pudo haber visto algo más nuevo).
+        const nuevo = t > Date.now() + 60000 ? new Date().toISOString() : String(b.hasta);
+        if (!hasta || Date.parse(hasta) < Date.parse(nuevo)) hasta = nuevo;
+      }
+      const fila = { user_id: user.id, visto_hasta: hasta, updated_at: new Date().toISOString() };
+      if (Array.isArray(b.extras)) fila.extras = b.extras.slice(0, 30).map(s => String(s).slice(0, 300));
+      const w = await fetch(HUB_URL + '/rest/v1/notif_visto?on_conflict=user_id', {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, H),
+        body: JSON.stringify(fila),
+      });
+      if (!w.ok) return json(500, { error: 'No se pudo guardar (' + w.status + ')' });
+      // Los avisos guardados quedan como leídos (la columna existía pero nadie la usaba).
+      if (hasta) {
+        try {
+          await fetch(HUB_URL + '/rest/v1/notificaciones?destinatario_id=eq.' + uid + '&created_at=lte.' + encodeURIComponent(hasta) + '&or=(leida.is.null,leida.eq.false)', {
+            method: 'PATCH',
+            headers: Object.assign({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }, H),
+            body: JSON.stringify({ leida: true }),
+          });
+        } catch (e) {}
+      }
+      return json(200, { ok: true, visto: { hasta, extras: fila.extras || (previo ? previo.extras : []) } });
+    }
+
+    const perfil = (await (await sb('usuarios?id=eq.' + uid + '&select=rol')).json())[0] || {};
     const isDir = DIR_ROLES.includes(String(perfil.rol || '').toLowerCase());
+    const visto = await leerVisto();
 
     const notifs = [];
 
@@ -45,7 +97,7 @@ exports.handler = async (event) => {
     // El resto (agregados) es sólo para Dirección
     if (!isDir) {
       notifs.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
-      return json(200, { notificaciones: notifs.slice(0, 60) });
+      return json(200, { notificaciones: notifs.slice(0, 60), visto });
     }
 
     // 1) Reportes pendientes de revisar
@@ -69,7 +121,7 @@ exports.handler = async (event) => {
     NOVEDADES.forEach(n => notifs.push({ ...n, tipo: 'novedad' }));
 
     notifs.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
-    return json(200, { notificaciones: notifs.slice(0, 60) });
+    return json(200, { notificaciones: notifs.slice(0, 60), visto });
   } catch (e) {
     return json(500, { error: (e && e.message) || String(e) });
   }
