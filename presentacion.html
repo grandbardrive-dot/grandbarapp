@@ -28,7 +28,7 @@
   /* slide de ejecución */
   .ex{flex-direction:row}
   .ex .foto{width:52%;background:#2a1416;flex:none;overflow:hidden}
-  .ex .foto img{width:100%;height:100%;object-fit:cover;display:block}
+  .ex .foto img,.ex .foto video{width:100%;height:100%;object-fit:cover;display:block;background:#000}
   .ex .foto.ph{display:flex;align-items:center;justify-content:center;color:#7a5b50;font-size:14px}
   .ex .body{flex:1;padding:4.2% 4.6%;display:flex;flex-direction:column;min-width:0}
   .ex .num{color:var(--campari);font-weight:800;font-size:13px;letter-spacing:.04em}
@@ -92,8 +92,13 @@ function slideEx(it,i,preg){
   let desc=r.que_se_hizo?esc(r.que_se_hizo):(it.comentario?esc(it.comentario):'');
   if(r.repetiria) desc+=(desc?' · ':'')+'Repetiría: '+esc(r.repetiria);
   if(r.comentario_cliente) desc+=(desc?'<br>':'')+'“'+esc(r.comentario_cliente)+'”';
+  const esVid = foto && /\.(mp4|webm|mov|m4v|quicktime)(\?|$)/i.test(foto);
   return '<div class="slide ex">'+
-    (foto?'<div class="foto"><img src="'+esc(foto)+'" alt="" loading="lazy"></div>':'<div class="foto ph">sin foto</div>')+
+    (foto
+      ? (esVid
+         ? '<div class="foto"><video src="'+esc(foto)+'" controls playsinline preload="metadata"></video></div>'
+         : '<div class="foto"><img src="'+esc(foto)+'" alt="" loading="lazy"></div>')
+      : '<div class="foto ph">sin foto</div>')+
     '<div class="body"><div class="num">Ejecución '+(i)+'</div>'+
     '<h2>'+esc(it.tipo_nombre||'Ejecución')+tag+'</h2>'+
     '<div class="cli">'+esc(it.cliente_nombre||'Punto de venta')+'</div>'+

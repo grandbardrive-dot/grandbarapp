@@ -102,7 +102,7 @@
   .ev{position:relative;background:#fff;border:1px solid #d9d2c3;box-shadow:0 8px 18px rgba(0,0,0,.12);display:flex;align-items:stretch;margin-bottom:16px}
   .ev:nth-child(odd){transform:rotate(-.4deg)}.ev:nth-child(even){transform:rotate(.4deg)}
   .ev .ph{flex:none;width:80px;background:var(--ink) center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#6c6456;border-right:3px solid var(--ink);overflow:hidden}
-  .ev .ph img{width:100%;height:100%;object-fit:cover}
+  .ev .ph img,.ev .ph video{width:100%;height:100%;object-fit:cover}
   .ev .in{flex:1;min-width:0;padding:11px 13px;display:flex;flex-direction:column;justify-content:center}
   .ev .in b{font-family:'Archivo';font-weight:800;font-size:14px;text-transform:uppercase;letter-spacing:-.1px}
   .ev .in small{font-size:11.5px;color:var(--mut);margin-top:2px}
@@ -153,7 +153,7 @@
   .qsec{font-family:'Archivo';font-weight:800;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--red);margin:13px 0 0;border-top:1px solid #e3dbc8;padding-top:9px}
   .fotos{display:flex;gap:8px;flex-wrap:wrap}
   .f{position:relative;width:84px;height:84px;overflow:hidden;border:2px solid var(--ink)}
-  .f img{width:100%;height:100%;object-fit:cover}
+  .f img,.f video{width:100%;height:100%;object-fit:cover;background:#000}
   .f button{position:absolute;top:0;right:0;width:24px;height:24px;border:0;background:var(--ink);color:#fff;font-size:13px;cursor:pointer}
   .add{display:flex;align-items:center;justify-content:center;gap:7px;border:1.5px dashed #c3b9a2;padding:14px;font-family:'Archivo';font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);cursor:pointer;background:#fff}
   .add:hover{border-color:var(--red);color:var(--red)}
@@ -185,7 +185,7 @@
     </div>
     <label class="lb">Fotos del punto de venta <small>(hasta 3)</small></label>
     <div class="fotos" id="carFotos"></div>
-    <label class="add" id="carAdd" style="margin-top:8px"><input type="file" accept="image/*" multiple id="carFile" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 8h3l1.5-2h9L18 8h3v11H3z"/><circle cx="12" cy="13" r="3.2"/></svg>Agregar foto</label>
+    <label class="add" id="carAdd" style="margin-top:8px"><input type="file" accept="image/*,video/*" multiple id="carFile" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 8h3l1.5-2h9L18 8h3v11H3z"/><circle cx="12" cy="13" r="3.2"/></svg>Agregar foto o video</label>
     <label class="lb" for="carCli" id="carCliLb">Punto de venta</label>
     <input class="in" id="carCli" list="carCliList" placeholder="Nombre o código del cliente">
     <datalist id="carCliList"></datalist>
@@ -388,7 +388,8 @@ function misHTML(){
   if(!m.length) return '<div class="empty">Todavía no cargaste ninguna ejecución. Elegí una del catálogo y '+(ESKAF?'cargá el relevamiento.':'sumá tus primeros puntos.')+'</div>';
   return m.map(e=>{
     const st=ESKAF?['ap','Cargada']:e.estado==='aprobada'?['ap','Aprobada']:e.estado==='rehacer'?['re','Rehacer']:e.estado==='rechazada'?['re','No aprobada']:['pe','Pendiente'];
-    const foto=(e.fotos_url&&e.fotos_url[0])?'<img src="'+esc(e.fotos_url[0])+'" alt="">':IC.cam;
+    const m0=(e.fotos_url&&e.fotos_url[0])||'';
+    const foto=m0?(/\.(mp4|webm|mov|m4v)(\?|$)/i.test(m0)?'<video src="'+esc(m0)+'" muted playsinline></video>':'<img src="'+esc(m0)+'" alt="">'):IC.cam;
     const sub=(e.cliente_nombre?esc(e.cliente_nombre):'Sin cliente')+' · '+fcorta(e.created_at)+(!ESKAF&&e.estado!=='pendiente'&&e.validacion_comentario?' · '+esc(e.validacion_comentario):'');
     return '<div class="ev"><div class="ph">'+foto+'</div><div class="in"><b>'+esc(e.tipo_nombre||'Ejecución')+'</b><small>'+sub+'</small></div>'+
       '<div class="rt"><span class="st '+st[0]+'">'+st[1]+'</span>'+(!ESKAF&&e.estado==='aprobada'?'<span class="pp">+'+(e.puntos||0)+'</span>':'')+'</div></div>';
@@ -458,14 +459,25 @@ function comprimir(file){
       while(d.length>1200000&&q>.4){ q-=.1; d=cv.toDataURL('image/jpeg',q); } ok(d); };
     img.onerror=()=>{ URL.revokeObjectURL(url); ko(new Error('No se pudo leer esa foto.')); }; img.src=url; });
 }
+// Lee cada archivo: si es video (hasta 5 MB) va tal cual; si es foto, se comprime.
+function leerArchivo(file){
+  if(/^video\//.test(file.type||'')){
+    return new Promise((ok,ko)=>{ if(file.size>5*1024*1024){ ko(new Error('El video supera 5 MB. Grabá uno más corto.')); return; }
+      const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>ko(new Error('No se pudo leer el video.')); r.readAsDataURL(file); });
+  }
+  return comprimir(file);
+}
 async function sumarFotos(files){
   const l=Array.prototype.slice.call(files||[]);
-  for(let i=0;i<l.length&&FOTOS.length<3;i++){ try{ FOTOS.push(await comprimir(l[i])); }catch(e){ document.getElementById('carMsg').textContent=e.message; } }
+  for(let i=0;i<l.length&&FOTOS.length<3;i++){ try{ FOTOS.push(await leerArchivo(l[i])); }catch(e){ document.getElementById('carMsg').textContent=e.message; } }
   pintarFotos();
 }
 function pintarFotos(){
   const box=document.getElementById('carFotos');
-  box.innerHTML=FOTOS.map((d,i)=>'<div class="f"><img src="'+d+'"><button type="button" data-q="'+i+'">✕</button></div>').join('');
+  box.innerHTML=FOTOS.map((d,i)=>{
+    const media=/^data:video\//.test(d)?'<video src="'+d+'" muted playsinline></video>':'<img src="'+d+'">';
+    return '<div class="f">'+media+'<button type="button" data-q="'+i+'">✕</button></div>';
+  }).join('');
   box.querySelectorAll('button[data-q]').forEach(b=>b.onclick=()=>{ FOTOS.splice(+b.dataset.q,1); pintarFotos(); });
   document.getElementById('carAdd').style.display=FOTOS.length>=3?'none':'flex';
 }

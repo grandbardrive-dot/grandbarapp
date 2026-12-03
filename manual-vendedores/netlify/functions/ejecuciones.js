@@ -239,13 +239,19 @@ exports.handler = async (event) => {
       const borrar = () => st('object/' + BUCKET, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: subidas }) }).catch(() => {});
       const base = PREF + (texto(perfil.codigo_vendedor, 20) || 'sin') + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
       for (let i = 0; i < fotos.length; i++) {
-        const m = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(String(fotos[i] || ''));
-        if (!m) { await borrar(); return json(400, { error: 'Una de las fotos no es una imagen.' }); }
+        const s = String(fotos[i] || '');
+        const mi = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(s);
+        const mv = mi ? null : /^data:video\/(mp4|webm|quicktime);base64,(.+)$/.exec(s);
+        const m = mi || mv;
+        if (!m) { await borrar(); return json(400, { error: 'Una de las evidencias no es imagen ni video.' }); }
         const buf = Buffer.from(m[2], 'base64');
-        if (!buf.length || buf.length > MAX_BYTES) { await borrar(); return json(400, { error: 'Una de las fotos es demasiado pesada.' }); }
-        const p = base + '-' + (i + 1) + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]);
-        const up = await st('object/' + BUCKET + '/' + p, { method: 'POST', headers: { 'Content-Type': 'image/' + m[1], 'x-upsert': 'false' }, body: buf });
-        if (!up.ok) { await borrar(); return json(502, { error: 'No se pudo subir la foto. Probá de nuevo.' }); }
+        const lim = mv ? 5 * 1024 * 1024 : MAX_BYTES;
+        if (!buf.length || buf.length > lim) { await borrar(); return json(400, { error: mv ? 'El video es demasiado pesado (máx. 5 MB). Grabá uno más corto.' : 'Una de las fotos es demasiado pesada.' }); }
+        const ext = mv ? (m[1] === 'quicktime' ? 'mov' : m[1]) : (m[1] === 'jpeg' ? 'jpg' : m[1]);
+        const ct = (mv ? 'video/' : 'image/') + m[1];
+        const p = base + '-' + (i + 1) + '.' + ext;
+        const up = await st('object/' + BUCKET + '/' + p, { method: 'POST', headers: { 'Content-Type': ct, 'x-upsert': 'false' }, body: buf });
+        if (!up.ok) { await borrar(); return json(502, { error: 'No se pudo subir la evidencia. Probá de nuevo.' }); }
         subidas.push(p);
       }
 
