@@ -200,6 +200,62 @@ body{display:grid;place-items:center}
   animation:blink 2.2s ease-in-out infinite}
 @keyframes blink{50%{opacity:.25}}
 
+/* ---------- ejecuciones en el punto de venta (fotos, piezas y videos reales del equipo) ---------- */
+.slide.ej>.in{position:relative;z-index:1}
+.fondo{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.fondo::after{content:"";position:absolute;inset:0;background:radial-gradient(95% 62% at 50% 50%,rgba(7,6,11,.86),rgba(7,6,11,.55) 70%,rgba(7,6,11,.3))}
+.muro{position:absolute;inset:-14% -18%;display:grid;grid-template-columns:repeat(3,1fr);gap:2.6cqw;rotate:-9deg;opacity:0;transition:opacity 1.4s}
+.slide.on .muro{opacity:.5}
+.muro .col{display:flex;flex-direction:column;animation:muroUp 46s linear infinite}
+.muro .col:nth-child(2){animation-name:muroDown;animation-duration:52s}
+.muro img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:2.6cqw;margin-bottom:2.6cqw;background:#1b1722}
+@keyframes muroUp{to{transform:translateY(-50%)}}
+@keyframes muroDown{from{transform:translateY(-50%)}to{transform:none}}
+.chips{display:flex;flex-wrap:wrap;gap:2cqw}
+.chips .chip{align-self:auto;font-size:3.9cqw}
+.center .chips{justify-content:center}
+
+/* collage tipo polaroid: caen una por una */
+.pola{display:grid;grid-template-columns:1fr 1fr;gap:3.4cqw 3.6cqw;margin-top:1cqw;padding:0 .6cqw}
+.pola figure{background:var(--cream);padding:1.5cqw 1.5cqw 0;border-radius:1.2cqw;box-shadow:0 2.4cqw 6cqw rgba(0,0,0,.55);
+  opacity:0;transform:translateY(-34cqw) rotate(calc(var(--r) - 16deg)) scale(1.15)}
+.slide.on .pola figure{animation:caer .95s cubic-bezier(.3,1.3,.5,1) forwards;animation-delay:var(--d)}
+@keyframes caer{to{opacity:1;transform:rotate(var(--r))}}
+.pola figure:nth-child(even){margin-top:5cqw;margin-bottom:-5cqw}
+.pola img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:.6cqw;background:#2a2630}
+.pola figcaption{color:var(--ink);font-size:3.6cqw;font-weight:800;line-height:1.05;letter-spacing:-.015em;padding:1.5cqw .3cqw 1.9cqw}
+.pola figcaption b{display:block;font-size:2.4cqw;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.55;margin-bottom:.4cqw}
+
+/* lo que se armó, con número grande y foto */
+.ejl{list-style:none;display:flex;flex-direction:column;gap:3cqw;margin-top:2cqw}
+.ejl li{display:grid;grid-template-columns:17cqw 1fr 15cqw;align-items:center;column-gap:3cqw;opacity:0;transform:translateX(10cqw)}
+.slide.on .ejl li{animation:rise .8s var(--ease) forwards;animation-delay:calc(var(--d,0s) + var(--i) * 170ms)}
+.ejl .n{font-size:14cqw;font-weight:800;font-stretch:75%;line-height:.85;letter-spacing:-.045em;color:var(--k);text-align:right;font-variant-numeric:tabular-nums}
+.ejl .t{font-size:5cqw;font-weight:700;line-height:1.02;letter-spacing:-.015em}
+.ejl .s{display:block;font-size:3.3cqw;font-weight:500;opacity:.68;margin-top:.9cqw;letter-spacing:0}
+.ejl img,.ejl i{width:15cqw;height:15cqw;border-radius:50%;object-fit:cover;border:.7cqw solid var(--k);display:block;background:#1b1722}
+.ejl li:first-child .n{font-size:19cqw}
+.ejl li:first-child .t{font-size:6.6cqw;font-weight:800}
+
+/* videos en abanico */
+.vids{position:relative;height:88cqw;margin-top:3cqw}
+.vids figure{position:absolute;left:var(--x);top:var(--y);width:var(--w);z-index:var(--z);opacity:0;transform:translateY(14cqw) rotate(var(--r)) scale(.9)}
+.slide.on .vids figure{animation:alzar .9s var(--ease) forwards;animation-delay:var(--d)}
+@keyframes alzar{to{opacity:1;transform:rotate(var(--r))}}
+.vids video{display:block;width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:3cqw;background:#15121b;border:.7cqw solid var(--cream);box-shadow:0 3cqw 8cqw rgba(0,0,0,.65)}
+.vids figcaption{font-size:3.3cqw;font-weight:800;line-height:1.1;text-align:center;margin-top:1.8cqw;letter-spacing:-.01em;text-shadow:0 .4cqw 2cqw rgba(7,6,11,.9),0 0 1cqw rgba(7,6,11,.8)}
+.vids figcaption b{display:block;font-size:2.4cqw;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.6;margin-bottom:.3cqw}
+
+/* piezas en dos cintas que corren */
+.cinta{display:flex;flex-direction:column;gap:3cqw;margin:2cqw -7.5cqw 0;overflow:hidden}
+.cinta .fila{display:flex;width:max-content;animation:cintaL 48s linear infinite}
+.cinta .fila:nth-child(2){animation-name:cintaR;animation-duration:54s}
+.cinta img{display:block;height:52cqw;width:auto;aspect-ratio:9/16;object-fit:cover;border-radius:2.6cqw;margin-right:3cqw;background:#1b1722;box-shadow:0 2cqw 5cqw rgba(0,0,0,.5)}
+@keyframes cintaL{to{transform:translateX(-50%)}}
+@keyframes cintaR{from{transform:translateX(-50%)}to{transform:none}}
+.paused .muro .col,.paused .cinta .fila{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){ .muro .col,.cinta .fila{animation:none} }
+
 @media (prefers-reduced-motion:reduce){
   .grain{animation:none}.shape.spin,.shape.spin-r{animation:none}
 }
@@ -295,7 +351,39 @@ function derivar(r){
     etiquetas:(r.top_etiquetas||[]).map(e=>({n:etiqueta(e.descripcion),b:e.b})),
     rev:r.revelacion?{n:etiqueta(r.revelacion.descripcion),b:r.revelacion.b}:null,
     cre:cre&&cre.v>=10?cre:null,
+    ej:derivarEj(r),
     nombre:suave(r.proveedor.nombre)};
+}
+
+/* ---------------- ejecuciones en el punto de venta (evidencia del equipo: fotos, piezas, videos) ---------------- */
+const CAT_EJ={carrito:'Carritos de tragos',pop:'Material y promos en el local',activacion:'Activaciones y fiestas',
+  spritzeria:'Spritzerías',experiencia:'Experiencias',exhibicion:'Exhibiciones y punteras',gondola:'Góndola'};
+const ruta=s=>/^[\w\/.-]+\.(jpg|jpeg|png|webp|mp4)$/i.test(s||'')?s:null;   // solo archivos propios (ej/<proveedor>/…)
+function derivarEj(r){
+  const L=(r.ejecuciones||[]).filter(e=>e&&(e.canal==='on'||e.canal==='off'));
+  if(!L.length) return null;
+  const on=L.filter(e=>e.canal==='on'), off=L.filter(e=>e.canal==='off');
+  const f0=e=>ruta((e.fotos||[])[0]), p0=e=>ruta((e.piezas||[])[0]);
+  const cats={};
+  on.forEach(e=>{
+    const c=cats[e.categoria]||(cats[e.categoria]={k:e.categoria,n:0,marcas:{},img:null}); c.n++;
+    if(e.marca) c.marcas[e.marca]=(c.marcas[e.marca]||0)+1;
+    c.img=c.img||f0(e)||p0(e);
+  });
+  const tipos=Object.values(cats).map(c=>{
+    const m=Object.entries(c.marcas).sort((a,b)=>b[1]-a[1]);
+    return {...c,label:CAT_EJ[c.k]||c.k,sub:m.length>1?m.map(([k,n])=>`${n} ${k}`).join(' · '):(m[0]?m[0][0]:'')};
+  }).sort((a,b)=>b.n-a.n);
+  const foto=e=>({src:f0(e),t:e.titulo||'',l:e.lugar||''});
+  const fotosOn=on.filter(f0).map(foto), fotosOff=off.filter(f0).map(foto);
+  const piezas=on.flatMap(e=>(e.piezas||[]).map(ruta)).filter(Boolean);
+  const videos=on.filter(e=>ruta(e.video)).map(e=>({src:ruta(e.video),t:e.titulo||'',l:e.lugar||''}));
+  // para el muro del fondo: fotos y piezas intercaladas
+  const fotos=L.flatMap(e=>(e.fotos||[]).map(ruta)).filter(Boolean), todas=[];
+  for(let i=0;i<Math.max(fotos.length,piezas.length);i++){ if(fotos[i]) todas.push(fotos[i]); if(piezas[i]) todas.push(piezas[i]); }
+  // número de tapa: si viene cargado a mano ("+50"), se muestra ese y no se desglosa ON/OFF (no cerraría la suma)
+  const mas=r.ejecuciones_mas>0?Math.round(r.ejecuciones_mas):null;
+  return {n:L.length,mas,on:on.length,off:off.length,tipos,fotosOn,fotosOff,piezas,videos,todas};
 }
 
 /* ---------------- formas (blob / flor / estrella) ---------------- */
@@ -363,6 +451,76 @@ function armarPlacas(r,D){
       <h2 class="mega grad slam" style="--d:.4s;--a:var(--yel);--b:var(--ora);font-size:21cqw">${esc(D.cobTxt)}</h2>
       <p class="lead rise" style="--d:.9s">clientes de GrandBar.</p>
       <p class="body rise" style="--d:1.4s"><b>${fmt(r.clientes)}</b> de los ${fmt(r.clientes_grandbar)} comercios que nos compraron este año eligieron tus marcas.</p>`});
+  }
+
+  // Ejecuciones en el punto de venta: varias placas, con fotos y videos reales del equipo
+  const E=D.ej;
+  if(E){
+    // 1 · el número, sobre un muro de fotos que corre
+    const cols=[[],[],[]]; E.todas.slice(0,27).forEach((s,i)=>cols[i%3].push(s));
+    const muro=cols.every(c=>c.length)?`<div class="fondo"><div class="muro">${cols.map(c=>`<div class="col">${c.concat(c).map(s=>`<img src="${esc(s)}" alt="">`).join('')}</div>`).join('')}</div></div>`:'';
+    S.push({pal:['#FF3DA5','#FF6B1A','#F5E50A'],dur:8000,cls:'ej center',html:`
+      ${muro}
+      <div class="kicker rise" style="--d:.1s;--k:var(--yel)">En el punto de venta</div>
+      <p class="lead">${words('Y además salimos a la calle con',.25)}</p>
+      <div class="num slam" style="--d:.75s;--a:var(--yel);--b:var(--mag)">${E.mas?'+':''}<span data-count="${E.mas||E.n}" data-delay="750">0</span></div>
+      <div class="unit rise" style="--d:1.2s">${(E.mas||E.n)==1?'ejecución':'ejecuciones'} de tus marcas</div>
+      <div class="chips rise" style="--d:1.8s">${E.on?`<span class="chip" style="--c:var(--cyan)">${E.mas?'En':fmt(E.on)+' en'} bares, restaurantes y eventos</span>`:''}${E.off?`<span class="chip" style="--c:var(--lime)">${E.mas?'En':fmt(E.off)+' en'} góndola</span>`:''}</div>`});
+
+    const ROT=[-4,3.5,2.5,-3.5];
+    const polaroids=(F,d0)=>`<div class="pola">${F.map((f,i)=>`
+      <figure style="--r:${ROT[i%4]}deg;--d:${(d0+i*.5).toFixed(2)}s"><img src="${esc(f.src)}" alt=""><figcaption>${f.l?`<b>${esc(f.t)}</b>${esc(f.l)}`:esc(f.t)}</figcaption></figure>`).join('')}</div>`;
+
+    // 2 · canal ON: las fotos caen una por una
+    if(E.fotosOn.length>=2)
+      S.push({pal:['#FF6B1A','#FF3DA5','#2DE2E6'],dur:8500,cls:'ej',html:`
+        <div class="kicker rise" style="--d:.1s;--k:var(--cyan)">Bares, restaurantes y eventos</div>
+        <h2 class="big">${words('En la barra',.2)}</h2>
+        ${polaroids(E.fotosOn.slice(0,4),.7)}`});
+
+    // 3 · qué se armó
+    if(E.tipos.length>=2){
+      const COL=['var(--yel)','var(--mag)','var(--cyan)','var(--lime)','var(--ora)'];
+      S.push({pal:['#2DE2E6','#7B3CFF','#FF3DA5'],dur:8500,cls:'ej',html:`
+        <div class="kicker rise" style="--d:.1s;--k:var(--cyan)">Canal ON</div>
+        <p class="lead">${words('Lo que armamos con tus marcas',.2)}</p>
+        <ol class="ejl" style="--d:.8s">${E.tipos.slice(0,5).map((c,i)=>`
+          <li style="--i:${i};--k:${COL[i]}"><span class="n" data-count="${c.n}" data-delay="${800+i*170}">0</span><span class="t">${esc(c.label)}${c.sub?`<span class="s">${esc(c.sub)}</span>`:''}</span>${c.img?`<img src="${esc(c.img)}" alt="">`:'<i></i>'}</li>`).join('')}
+        </ol>`});
+    }
+
+    // 4 · videos: los carritos en vivo (suenan mudos y en loop mientras la placa está a la vista)
+    if(E.videos.length){
+      const V=E.videos.slice(0,3);
+      const POS=V.length===3?[{x:26,y:0,w:36,r:0,z:3},{x:0,y:17,w:30,r:-6,z:2},{x:55,y:17,w:30,r:6,z:2}]
+               :V.length===2?[{x:3,y:4,w:38,r:-4,z:2},{x:44,y:0,w:38,r:4,z:2}]:[{x:18,y:0,w:48,r:0,z:2}];
+      S.push({pal:['#C2185B','#FF6B1A','#F5E50A'],dur:9000,cls:'ej',html:`
+        <div class="kicker rise" style="--d:.1s;--k:var(--ora)">En vivo</div>
+        <h2 class="big">${words('Así se vive',.2)}</h2>
+        <div class="vids">${V.map((v,i)=>{const p=POS[i]; return `
+          <figure style="--x:${p.x}cqw;--y:${p.y}cqw;--w:${p.w}cqw;--r:${p.r}deg;--z:${p.z};--d:${(.6+i*.3).toFixed(2)}s">
+            <video src="${esc(v.src)}" muted loop playsinline preload="metadata"></video>
+            <figcaption>${v.l?`<b>${esc(v.t)}</b>${esc(v.l)}`:esc(v.t)}</figcaption></figure>`;}).join('')}
+        </div>`});
+    }
+
+    // 5 · cada acción con su pieza (flyers y posteos), en dos cintas
+    if(E.piezas.length>=6){
+      const a=E.piezas.filter((_,i)=>i%2===0), b=E.piezas.filter((_,i)=>i%2===1);
+      const fila=arr=>`<div class="fila">${arr.concat(arr).map(s=>`<img src="${esc(s)}" alt="">`).join('')}</div>`;
+      S.push({pal:['#F5E50A','#FF3DA5','#7B3CFF'],dur:8000,cls:'ej',html:`
+        <div class="kicker rise" style="--d:.1s;--k:var(--yel)">Cada acción, con su pieza</div>
+        <p class="lead">${words('2x1, combos, fiestas y menús con tus marcas.',.2)}</p>
+        <div class="cinta rise" style="--d:.7s">${fila(a)}${fila(b)}</div>`});
+    }
+
+    // 6 · canal OFF
+    if(E.fotosOff.length>=2)
+      S.push({pal:['#C6F432','#2DE2E6','#F5E50A'],dur:8500,cls:'ej',html:`
+        <div class="kicker rise" style="--d:.1s;--k:var(--lime)">Canal OFF</div>
+        <h2 class="big">${words('En la góndola',.2)}</h2>
+        ${polaroids(E.fotosOff.slice(0,4),.7)}
+        <p class="body rise" style="--d:2.9s;margin-top:4cqw">Exhibidores, punteras e islas para que tus marcas se vean primero.</p>`});
   }
 
   // Etiqueta estrella
@@ -443,6 +601,7 @@ function armarPlacas(r,D){
   if(D.meses.filter(x=>x>0).length>=2) celdas.push(`<div><small>Mejor mes</small><div class="v">${MESES[D.pico]}</div></div>`);
   if(!D.primerAnio&&D.variacion>=3) celdas.push(`<div><small>Contra ${prev}</small><div class="v">▲ ${Math.round(D.variacion)}%</div></div>`);
   else if(D.cobTxt) celdas.push(`<div><small>Clientes GrandBar</small><div class="v">${esc(D.cobTxt)}</div></div>`);
+  if(D.ej) celdas.push(`<div style="grid-column:1/-1"><small>Ejecuciones en el punto de venta</small><div class="v">${D.ej.mas?'+'+fmt(D.ej.mas):fmt(D.ej.n)}${!D.ej.mas&&D.ej.on&&D.ej.off?`<span style="font-size:.5em;font-weight:700;opacity:.7"> · ${fmt(D.ej.on)} ON · ${fmt(D.ej.off)} OFF</span>`:''}</div></div>`);
   S.push({pal:['#E2B65C','#7B3CFF','#2DE2E6'],dur:0,cls:'fin',html:`
     <div class="card rise" style="--d:.1s">
       <div class="top"><span>GrandBar</span><span>Tu ${r.anio}</span></div>
@@ -453,7 +612,7 @@ function armarPlacas(r,D){
     <p class="body rise center" style="--d:.5s;text-align:center;margin:1cqw auto 0">Gracias por crecer con nosotros. <b>Vamos por un ${r.anio+1} todavía mejor.</b></p>
     <p class="foot rise" style="--d:.7s;text-align:center">Todo el equipo de GrandBar</p>
     <button class="btn rise" style="--d:.9s" id="otra">Ver de nuevo</button>
-    <p class="foot rise" style="--d:1s;text-align:center;font-size:2.8cqw;opacity:.45">Ventas a nuestros clientes del 1/1 al ${f.getDate()}/${f.getMonth()+1}/${f.getFullYear()} en Mendoza y San Luis, con las notas de crédito descontadas.</p>`});
+    <p class="foot rise" style="--d:1s;text-align:center;font-size:2.8cqw;opacity:.45">Ventas a nuestros clientes del 1/1 al ${f.getDate()}/${f.getMonth()+1}/${f.getFullYear()} en Mendoza y San Luis, con las notas de crédito descontadas.${D.ej?' Ejecuciones: las registradas con foto o video por el equipo de GrandBar.':''}</p>`});
 
   return S;
 }
@@ -611,8 +770,22 @@ async function iniciar(t){
   wrap.innerHTML=S.map((s,i)=>`<section class="slide ${s.cls||''}" data-i="${i}"><div class="in">${s.html}</div></section>`).join('');
   barsEl.innerHTML=S.map(()=>'<i><b></b></i>').join('');
   els=[...wrap.children]; bars=[...barsEl.children];
-  // las formas y el "tocá para seguir" quedan fuera del bloque que se achica
-  els.forEach(el=>el.querySelectorAll('.in>.shape,.in>.hint').forEach(n=>el.prepend(n)));
+  // las formas, el muro de fotos y el "tocá para seguir" quedan fuera del bloque que se achica
+  els.forEach(el=>el.querySelectorAll('.in>.shape,.in>.hint,.in>.fondo').forEach(n=>el.prepend(n)));
+  // los videos corren (mudos, en loop) solo en la placa que está a la vista y se frenan al pausar
+  const vids=[...wrap.querySelectorAll('video')];
+  if(vids.length){
+    const medios=()=>vids.forEach(v=>{
+      const ver=v.closest('.slide').classList.contains('on')&&!paused;
+      // si la descarga falló (corte de datos), se reintenta al llegar a la placa (máx. 2 veces)
+      if(ver&&v.error&&(+v.dataset.re||0)<2){ v.dataset.re=(+v.dataset.re||0)+1; v.load(); }
+      if(ver&&v.paused){ if(!v.dataset.va) v.currentTime=0; v.dataset.va=1; v.play().catch(()=>{}); }
+      else if(!ver){ if(!v.paused) v.pause(); if(!v.closest('.slide').classList.contains('on')) delete v.dataset.va; }
+    });
+    const mo=new MutationObserver(medios);
+    els.forEach(el=>mo.observe(el,{attributes:true,attributeFilter:['class']}));
+    mo.observe(stage,{attributes:true,attributeFilter:['class']});
+  }
   bars.forEach(b=>b.addEventListener('animationend',()=>{ if(b.classList.contains('now')) next(); }));
   ajustar(); document.fonts&&document.fonts.ready.then(ajustar);
   estado.classList.add('fuera');
