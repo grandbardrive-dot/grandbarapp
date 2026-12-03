@@ -24,6 +24,8 @@ create table if not exists public.wrapped_prov_grupos (
   primary key (proveedor, prefijo, mes_desde)
 );
 alter table public.wrapped_prov_grupos enable row level security;   -- sin políticas: solo service role
+-- excluir = regex sobre el nombre de la etiqueta: lo de esa bodega que NO es del proveedor
+alter table public.wrapped_prov_grupos add column if not exists excluir text;
 
 -- Los 7 del portal, copiados de PROVEEDORES en _sellout.js
 insert into public.wrapped_prov_grupos (proveedor, prefijo, mes_desde, mes_hasta) values
@@ -32,11 +34,15 @@ insert into public.wrapped_prov_grupos (proveedor, prefijo, mes_desde, mes_hasta
  ('Grupo Peñaflor','0102',1,12),('Grupo Peñaflor','0106',1,12),('Grupo Peñaflor','0112',1,12),('Grupo Peñaflor','0117',1,12),
  ('Grupo Peñaflor','0127',1,12),('Grupo Peñaflor','0184',1,12),('Grupo Peñaflor','0194',1,12),('Grupo Peñaflor','0202',1,12),
  ('Grupo Peñaflor','0512',1,12),('Grupo Peñaflor','0212',7,12),('Grupo Peñaflor','0253',8,12),
- ('Campari Group','0204',1,12),('Campari Group','0253',1,7),
+ ('Campari Group','0204',1,12),
  ('Doña Paula','0198',1,12),
  ('Renacer','0189',1,12),
  ('Salentein','0104',1,12),('Salentein','0242',1,12)
 on conflict do nothing;
+-- ÚNICA diferencia con _sellout.js: Cinzano NO es de Campari (Josefina, 3/12/2026). El portal le suma
+-- la bodega 0253 (Cinzano) enero-julio; acá no, y tampoco los Cinzano que vienen en la bodega 0204.
+delete from public.wrapped_prov_grupos where proveedor = 'Campari Group' and prefijo = '0253';
+update public.wrapped_prov_grupos set excluir = '\mcinzano' where proveedor = 'Campari Group' and prefijo = '0204';
 
 -- El resto: cada bodega de familia2_nombres (las que se muestran), agrupadas por nombre.
 insert into public.wrapped_prov_grupos (proveedor, prefijo)
@@ -65,7 +71,7 @@ alter table public.wrapped_proveedores enable row level security;   -- sin polí
 
 -- Marcas de cada proveedor (placa "Tus marcas"). patron = regex, sin distinguir mayúsculas, sobre el
 -- nombre de la etiqueta; gana la de menor orden. orden >= 99 = "otras", va al final.
--- Cinzano (bodega 0253) cuenta para Campari solo enero-julio: desde agosto es de Peñaflor (como el portal).
+-- Cinzano no es de Campari (ver wrapped_prov_grupos): no va en sus marcas.
 create table if not exists public.wrapped_prov_marcas (
   proveedor text not null,
   marca     text not null,
@@ -76,9 +82,10 @@ create table if not exists public.wrapped_prov_marcas (
 alter table public.wrapped_prov_marcas enable row level security;
 insert into public.wrapped_prov_marcas (proveedor, marca, patron, orden) values
  ('Campari Group','SKYY','\msky',1), ('Campari Group','Aperol','\maperol',2), ('Campari Group','Campari','\mcampari\M',3),
- ('Campari Group','Cynar','\mcynar',4), ('Campari Group','Cinzano','\mcinzano',5), ('Campari Group','Bulldog','\mbull ?dog',6),
+ ('Campari Group','Cynar','\mcynar',4), ('Campari Group','Bulldog','\mbull ?dog',6),
  ('Campari Group','Old Smuggler','\mold smuggler',7), ('Campari Group','Otras marcas','.',99)
 on conflict do nothing;
+delete from public.wrapped_prov_marcas where proveedor = 'Campari Group' and marca = 'Cinzano';
 
 create or replace function public.wrapped_prov_generar(p_anio int default null, p_hasta date default null)
 returns int
@@ -95,7 +102,7 @@ declare
   v_phasta date := (v_hasta - interval '1 year')::date;
   v_excl   text[] := coalesce((select array_agg(codigo) from vendedores where excluido), '{}');
   -- materiales (no son etiquetas): fuera de top, revelación, la que más creció y marcas
-  v_merch  text := '^exhibidor|\m(bolso|jigger|vasos?|copas?|copon|copones|frapera|cartel|sombrilla|table tent|estuche regalo)\M';
+  v_merch  text := '^exhibidor|\m(bolso|jigger|descorchador(es)?|abridor(es)?|tirabuzon(es)?|vasos?|copas?|copon|copones|frapera|cartel|sombrilla|table tent|estuche regalo)\M';
   v_total  int;
   n int;
 begin
@@ -134,8 +141,10 @@ begin
       on g.prefijo = left(vc.sku, 4)
      and extract(month from vc.fecha) between g.mes_desde and g.mes_hasta
     left join vendedores ve on ve.codigo = vc.vendedor
+    left join art ax on g.excluir is not null and ax.sku = vc.sku
     where vc.fecha between v_pdesde and v_hasta
-      and not (vc.vendedor = any(v_excl))),
+      and not (vc.vendedor = any(v_excl))
+      and (g.excluir is null or coalesce(ax.nom, '') !~* g.excluir)),   -- lo de la bodega que no es del proveedor
   tot as (
     select proveedor,
            sum(unidades) filter (where act) as b,
