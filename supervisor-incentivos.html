@@ -595,20 +595,32 @@
 
   const fN = n => Math.round(Number(n)||0).toLocaleString('es-AR');
   function planOntradeHTML(p){
-    const row=f=>`<div class="otrow">
-        <div class="otn">${esc(f.nombre)}</div>
+    const cliLista=arr=> (arr&&arr.length)
+      ? arr.map(c=>`<div class="sepc si"><div class="sepcrow"><span class="sepdot"></span><span class="sepn">${esc(c.nombre)}</span><small>#${esc(c.codigo)}</small></div></div>`).join('')
+      : '<div class="sepc"><div class="sepcrow"><span class="sepn" style="color:var(--muted)">— todavía ninguno —</span></div></div>';
+    const row=f=>{
+      const nM=(f.malibu.clientes||[]).length, nB=(f.beef.clientes||[]).length;
+      const det = (nM||nB);
+      const head=`<div class="otrow${det?' sephead':''}">
+        <div class="otn">${esc(f.nombre)}${det?' <span class="sepexp">ver ▾</span>':''}</div>
         <div class="otc ${f.malibu.av?'':'z'}"><b>${f.malibu.av}</b><span>/${f.malibu.obj}</span></div>
         <div class="otc ${f.beef.av?'':'z'}"><b>${f.beef.av}</b><span>/${f.beef.obj}</span></div>
         <div class="otp"><span class="otpill ${clasePct(f.pct)}">${f.pct}%</span></div></div>`;
+      const detalle = det?`<div class="sepdet" hidden>`
+        +`<div class="sepgrp"><div class="sepgt">Malibu <b>(${nM})</b></div>${cliLista(f.malibu.clientes)}</div>`
+        +`<div class="sepgrp"><div class="sepgt">Beefeater Familia <b>(${nB})</b></div>${cliLista(f.beef.clientes)}</div>`
+        +`</div>`:'';
+      return head+detalle;
+    };
     const rows=(p.filas||[]).map(row).join('');
     return `<div class="plan"><div class="body">
         <div class="hero">${ring(p.pct)}<div class="heroR">
             <div class="stat"><span class="n">${p.avanceTotal}</span><span class="l">de ${p.targetTotal} · clientes con compra${p.nivel?' · '+esc(p.nivel):''}</span></div>
-            <div class="obj">🎯 <b>Objetivo por vendedor vs avance.</b> Malibu <b>${p.malibu.av}/${p.malibu.obj}</b> · Beefeater Familia <b>${p.beef.av}/${p.beef.obj}</b>. Avance automático (clientes con compra por cartera), Oct–Dic.</div>
+            <div class="obj">🎯 <b>Objetivo general vs avance.</b> Malibu <b>${p.malibu.av}/${p.malibu.obj}</b> · Beefeater Familia <b>${p.beef.av}/${p.beef.obj}</b>. Avance automático (clientes con compra por cartera), Oct–Dic. Tocá un vendedor para ver sus clientes.</div>
         </div></div>
         <div class="secT">Por vendedor</div>
         <div class="othead"><div>Vendedor</div><div>Malibu</div><div>Beefeater Fam.</div><div>Cumpl.</div></div>
-        ${rows||'<div class="empty">Sin vendedores en tu alcance.</div>'}
+        ${rows||'<div class="empty">Sin vendedores.</div>'}
       </div></div>`;
   }
   // Incentivo Campari "Exhibidores" (convivencia): por vendedor, exhibidores colocados vs
@@ -858,6 +870,28 @@
     if(!(prov.planes||[]).some(p=>p.tipo==='exhibidores')){ (prov.planes=prov.planes||[]).push(plan); }
   }
 
+  // Reemplaza el plan ON Trade (Malibu+Beefeater) por la versión COMPLETA: TODOS los vendedores
+  // + objetivo general + clientes por vendedor (desde incentivo-ontrade.js). No toca incentivos.js.
+  async function sumarOntrade(d){
+    const r = await fetch('/.netlify/functions/incentivo-ontrade');
+    const rep = await r.json().catch(()=>null);
+    if(!rep || !rep.ok || !(rep.vendedores||[]).length) return;
+    let filas = rep.vendedores;
+    if(d.alcance==='vendedor'){ const me=stripA(d.nombre||''); filas=filas.filter(f=>{ const n=stripA(f.nombre); return n&&me&&(n.includes(me)||me.includes(n)); }); if(!filas.length) return; }
+    const t = rep.total||{malibu:{av:0,obj:0},beef:{av:0,obj:0}};
+    const avanceTotal=(t.malibu.av+t.beef.av), targetTotal=(t.malibu.obj+t.beef.obj);
+    const plan = { id:'ontrade', tipo:'ontrade', nombre: rep.nombre||'Malibu + Beefeater · ON Trade',
+      detalle:'Clientes con compra de Malibu / Beefeater Familia por vendedor (Oct–Dic)',
+      filas, malibu:{av:t.malibu.av,obj:t.malibu.obj}, beef:{av:t.beef.av,obj:t.beef.obj},
+      avanceTotal, targetTotal, pct: targetTotal?Math.round(100*avanceTotal/targetTotal):0 };
+    // Donde esté el ontrade actual (lo arma incentivos.js scopeado), o en Pernod.
+    let prov = (d.proveedores||[]).find(p=>(p.planes||[]).some(x=>x.tipo==='ontrade'))
+            || (d.proveedores||[]).find(p=>String(p.id||p.nombre||'').toLowerCase().includes('pernod'));
+    if(!prov){ prov={ id:'pernod', nombre:'Pernod Ricard', planes:[] }; (d.proveedores=d.proveedores||[]).push(prov); }
+    prov.planes = (prov.planes||[]).filter(p=>p.tipo!=='ontrade');
+    prov.planes.push(plan);
+  }
+
   // Engancha la lista de CLIENTES al plan Séptima (quiénes compraron / quiénes faltan por
   // vendedor), desde septima-clientes.js. No toca incentivos.js: matchea por nombre de vendedor.
   async function sumarSeptimaClientes(d){
@@ -883,7 +917,7 @@
       const r = await fetch('/.netlify/functions/incentivos', { headers:{ Authorization:'Bearer '+TOKEN } });
       const d = await r.json();
       if(!r.ok) throw new Error(d.error||('Error '+r.status));
-      try{ await Promise.all([ sumar11t(d), sumarSeptimaClientes(d), sumarExhibidores(d) ]); }catch(e){}
+      try{ await Promise.all([ sumar11t(d), sumarSeptimaClientes(d), sumarExhibidores(d), sumarOntrade(d) ]); }catch(e){}
       render(d);
     }catch(e){ $('#cont').innerHTML = '<div class="empty">No se pudieron cargar los planes.<br>'+esc(e.message||e)+'</div>'; }
   }
