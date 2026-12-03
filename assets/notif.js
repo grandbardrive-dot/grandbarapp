@@ -122,7 +122,7 @@
       var abierto = panel.style.display === 'block';
       if (!abierto) ubicar();
       panel.style.display = abierto ? 'none' : 'block';
-      if (!abierto) { pedirPermiso(); render(); var top = items[0] ? String(items[0].ts || '') : new Date().toISOString(); localStorage.setItem('gb_notif_seen', top); badge(); }
+      if (!abierto) { pedirPermiso(); render(VISTO); marcarVisto(); badge(); }   // lo nuevo se ve resaltado esta vez
     });
     document.addEventListener('click', function (e) { if (panel.style.display === 'block' && !panel.contains(e.target) && !bell.contains(e.target)) panel.style.display = 'none'; });
   }
@@ -131,28 +131,56 @@
   // (panel comercial: propuestas para revisar, campañas por vencer). La página los
   // deja en window.GBNotifExtra y llama a GBNotifActualizar() (30/09/2026).
   function extras() { return Array.isArray(window.GBNotifExtra) ? window.GBNotifExtra : []; }
-  window.GBNotifActualizar = function () { if (panel) { render(); badge(); } };
-  function extraHTML(x) {
-    return '<a href="' + esc(x.link || '#') + '" style="display:flex;gap:10px;padding:11px 14px;border-bottom:1px solid #eee7d8;align-items:flex-start;color:#1b2a32;text-decoration:none;background:#fbf7ee">'
+  window.GBNotifActualizar = function () { if (panel) { if (panel.style.display !== 'block') render(); badge(); } };
+
+  // ---- Hasta dónde vio la campanita (03/12/2026) ----
+  // Pedido del usuario: "una vez que la toque y la vea se marque como vista", y que no vuelva a
+  // salir hasta que haya algo nuevo. Lo guarda la base, por usuario (función notificaciones →
+  // tabla notif_visto): antes era solo del navegador y en otro aparato, o al cambiar de cuenta,
+  // los avisos ya vistos volvían a contar. Los pendientes del panel (GBNotifExtra) ya no cuentan
+  // siempre: cuentan solo los que no vio (se reconocen por el texto, que cambia con la cantidad).
+  // gb_notif_seen queda de respaldo para la primera vez.
+  var VISTO = null;   // { hasta: fecha del aviso más nuevo que vio, extras: [textos de pendientes vistos] }
+  var ms = function (t) { var n = Date.parse(t || ''); return isNaN(n) ? 0 : n; };
+  var masNuevo = function (a, b) { return !a ? (b || null) : !b ? a : (ms(b) > ms(a) ? b : a); };
+  var esNueva = function (x, v) { return !!x.ts && (!v || !v.hasta || ms(x.ts) > ms(v.hasta)); };
+  var extraNueva = function (x, v) { return !v || !v.extras || v.extras.indexOf(String(x.titulo || '')) < 0; };
+  function marcarVisto() {
+    var top = (VISTO && VISTO.hasta) || null;
+    items.forEach(function (x) { if (x.ts) top = masNuevo(top, String(x.ts)); });
+    var ex = extras().map(function (x) { return String(x.titulo || ''); });
+    var antes = VISTO || {};
+    var mismosEx = (antes.extras || []).join('\n') === ex.join('\n');
+    if (top === (antes.hasta || null) && mismosEx) return;
+    VISTO = { hasta: top, extras: ex };
+    try { if (top) localStorage.setItem('gb_notif_seen', top); } catch (e) {}
+    var cuerpo = { extras: ex }; if (top) cuerpo.hasta = top;
+    fetch('/.netlify/functions/notificaciones', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo)
+    }).catch(function () {});
+  }
+
+  function extraHTML(x, v) {
+    return '<a href="' + esc(x.link || '#') + '" style="display:flex;gap:10px;padding:11px 14px;border-bottom:1px solid #eee7d8;align-items:flex-start;color:#1b2a32;text-decoration:none;' + (extraNueva(x, v) ? 'background:#fbf7ee' : '') + '">'
       + '<span style="font-size:16px;flex:none">' + esc(x.icon || '•') + '</span><div><div style="font-weight:700;font-size:12.8px">' + esc(x.titulo || '') + '</div>'
       + (x.detalle ? '<div style="font-size:11.5px;color:#6d7d85;margin-top:2px">' + esc(x.detalle) + '</div>' : '') + '</div></a>';
   }
 
-  function render() {
-    var seen = localStorage.getItem('gb_notif_seen') || '';
+  function render(v) {
+    if (v === undefined) v = VISTO;
     var body = panel.querySelector('#gbNbody');
     var ex = extras();
-    body.innerHTML = (ex.length || items.length) ? ex.map(extraHTML).join('') + items.map(function (x) {
-      var nueva = String(x.ts || '') > seen;
+    body.innerHTML = (ex.length || items.length) ? ex.map(function (x) { return extraHTML(x, v); }).join('') + items.map(function (x) {
+      var nueva = esNueva(x, v);
       var f = x.ts ? new Date(x.ts).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
       return '<a href="' + esc(x.link || '#') + '" style="display:flex;gap:10px;padding:11px 14px;border-bottom:1px solid #eee7d8;align-items:flex-start;color:#1b2a32;text-decoration:none;' + (nueva ? 'background:#fbf7ee' : '') + '">'
         + '<span style="font-size:16px;flex:none">' + esc(x.icon || '•') + '</span><div><div style="font-weight:700;font-size:12.8px">' + esc(x.titulo || '') + '</div><div style="font-size:11.5px;color:#6d7d85;margin-top:2px">' + esc(x.detalle || '') + '</div><div style="font-size:10.5px;color:#6d7d85;margin-top:3px">' + f + '</div></div></a>';
     }).join('') : '<div style="padding:22px;text-align:center;color:#6d7d85;font-size:13px">No tenés notificaciones.</div>';
   }
   function badge() {
-    var seen = localStorage.getItem('gb_notif_seen') || '';
-    // Los pendientes del panel cuentan mientras sigan pendientes.
-    var n = items.filter(function (x) { return String(x.ts || '') > seen; }).length + extras().length;
+    var n = items.filter(function (x) { return esNueva(x, VISTO); }).length
+          + extras().filter(function (x) { return extraNueva(x, VISTO); }).length;
     if (n > 0) { dot.textContent = n > 9 ? '9+' : n; dot.style.display = 'grid'; } else { dot.style.display = 'none'; }
   }
   function load() {
@@ -160,6 +188,13 @@
       .then(function (r) { return r.ok ? r.json() : { notificaciones: [] }; })
       .then(function (d) {
         items = d.notificaciones || [];
+        // Lo de la base manda; lo de esta pantalla se suma por si el último guardado todavía no llegó.
+        var local = null; try { local = localStorage.getItem('gb_notif_seen'); } catch (e) {}
+        var srv = d.visto || null;
+        var h = masNuevo(srv ? srv.hasta : (VISTO ? VISTO.hasta : local), VISTO && VISTO.hasta);
+        var exv = srv ? (srv.extras || []) : [];
+        if (VISTO && VISTO.extras) VISTO.extras.forEach(function (t) { if (exv.indexOf(t) < 0) exv.push(t); });
+        VISTO = (h || exv.length) ? { hasta: h, extras: exv } : null;
         var top = items[0] || null;
         // Suena y avisa UNA sola vez por tarea, aunque Nahuel abra el Hub DESPUÉS de
         // que se la asignaron (antes solo sonaba si ya tenía la pestaña abierta).
@@ -170,7 +205,8 @@
             avisarTarea(top);
           }
         }
-        render(); badge();
+        if (panel.style.display !== 'block') render();
+        badge();
       });
   }
 })();

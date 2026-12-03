@@ -37,38 +37,65 @@
     document.body.appendChild(panel);
 
     var items = [];
-    function render() {
-      var seen = localStorage.getItem('gb_notif_seen') || '';
+    // Hasta dónde vio la campanita (03/12/2026): lo guarda la base, por usuario (función
+    // notificaciones → tabla notif_visto). Antes era solo del navegador y en otro aparato, o al
+    // cambiar de cuenta, los avisos ya vistos volvían a contar. gb_notif_seen queda de respaldo
+    // para la primera vez (hasta que se abre la campanita con esta versión).
+    var VISTO = null;
+    var ms = function (t) { var n = Date.parse(t || ''); return isNaN(n) ? 0 : n; };
+    var masNuevo = function (a, b) { return !a ? (b || null) : !b ? a : (ms(b) > ms(a) ? b : a); };
+    var esNueva = function (x, v) { return !!x.ts && (!v || !v.hasta || ms(x.ts) > ms(v.hasta)); };
+    function render(v) {
+      if (v === undefined) v = VISTO;
       var body = panel.querySelector('#gbNotifBody');
       body.innerHTML = items.length ? items.map(function (x) {
-        var nueva = String(x.ts || '') > seen;
+        var nueva = esNueva(x, v);
         var f = x.ts ? new Date(x.ts).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
         return '<a href="' + esc(x.link || '#') + '" style="display:flex;gap:10px;padding:11px 14px;border-bottom:1px solid #eee7d8;align-items:flex-start;color:#1b2a32;text-decoration:none;' + (nueva ? 'background:#fbf7ee' : '') + '">'
           + '<span style="font-size:16px;flex:none">' + esc(x.icon || '•') + '</span><div><div style="font-weight:700;font-size:12.8px">' + esc(x.titulo || '') + '</div><div style="font-size:11.5px;color:#6d7d85;margin-top:2px">' + esc(x.detalle || '') + '</div><div style="font-size:10.5px;color:#6d7d85;margin-top:3px">' + f + '</div></div></a>';
       }).join('') : '<div style="padding:22px;text-align:center;color:#6d7d85;font-size:13px">No hay novedades.</div>';
     }
     function badge() {
-      var seen = localStorage.getItem('gb_notif_seen') || '';
-      var n = items.filter(function (x) { return String(x.ts || '') > seen; }).length;
+      var n = items.filter(function (x) { return esNueva(x, VISTO); }).length;
       if (n > 0) { dot.textContent = n > 9 ? '9+' : n; dot.style.display = 'grid'; } else { dot.style.display = 'none'; }
     }
     function load() {
       fetch('/.netlify/functions/notificaciones', { headers: { Authorization: 'Bearer ' + TOKEN } })
         .then(function (r) { return r.ok ? r.json() : { notificaciones: [] }; })
-        .then(function (d) { items = d.notificaciones || []; render(); badge(); });
+        .then(function (d) {
+          items = d.notificaciones || [];
+          var local = null; try { local = localStorage.getItem('gb_notif_seen'); } catch (e) {}
+          // Lo de la base manda; lo de esta pantalla se suma por si el último guardado todavía no llegó.
+          var h = masNuevo(d.visto ? d.visto.hasta : (VISTO ? VISTO.hasta : local), VISTO && VISTO.hasta);
+          VISTO = h ? { hasta: h } : null;
+          if (panel.style.display !== 'block') render();
+          badge();
+        });
     }
     load();
     setInterval(load, 60000); // refresca cada minuto
+
+    // Al abrirla: todo lo que se ve queda visto, en la base. La campanita vuelve a marcar
+    // solo cuando llega un aviso más nuevo.
+    function marcarVisto() {
+      var top = null;
+      items.forEach(function (x) { if (x.ts) top = masNuevo(top, String(x.ts)); });
+      if (!top || (VISTO && VISTO.hasta && ms(top) <= ms(VISTO.hasta))) return;
+      VISTO = { hasta: top };
+      try { localStorage.setItem('gb_notif_seen', top); } catch (e) {}
+      fetch('/.netlify/functions/notificaciones', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hasta: top })
+      }).catch(function () {});
+    }
 
     bell.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
       var abierto = panel.style.display === 'block';
       panel.style.display = abierto ? 'none' : 'block';
       if (!abierto) {
-        render();
-        // marcar como visto (baja el contador) pero SIN bloquear reapertura
-        var top = items[0] ? String(items[0].ts || '') : new Date().toISOString();
-        localStorage.setItem('gb_notif_seen', top);
+        render(VISTO);        // lo nuevo se ve resaltado esta vez
+        marcarVisto();
         badge();
       }
     });

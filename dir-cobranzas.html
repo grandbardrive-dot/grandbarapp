@@ -53,7 +53,7 @@
 <script src="assets/auth-persist.js?v=2"></script>
 <script src="assets/supabase-config.js"></script>
 <script src="assets/auth.js"></script>
-<script src="assets/dir-nav.js?v=5"></script>
+<script src="assets/dir-nav.js?v=6"></script>
 <script src="assets/dir-notif.js"></script>
 <script src="assets/cobranzas.js?v=52"></script>
 <script>
@@ -81,7 +81,27 @@
       tablero();
       var sub = document.querySelector('#cob .head-sub');
       if (sub) sub.textContent = 'Cuenta corriente de los clientes, cómo viene la cobranza y los reclamos.';
+      marcar('');
     };
+    // Menú de Dirección por secciones (03/12/2026): cada sección de Cobranzas está en el menú
+    // lateral como dir-cobranzas.html#seccion. La dirección dice en qué sección está, así el
+    // menú la marca en dorado, y un clic en otra sección del menú (cambia solo el #) la abre.
+    // (No se usa COB_HASH porque ese borra el ?embed=1 del panel de Sebastián.)
+    function marcar(id) {
+      var h = id ? '#' + id : '';
+      if ((location.hash || '') !== h) history.replaceState(null, '', location.pathname + location.search + h);
+      if (window.gbDirNavMarcar) window.gbDirNavMarcar();
+    }
+    var abrirSec = window.cobAbrir;
+    window.cobAbrir = function (id) {
+      var r = abrirSec(id);
+      if (OCULTAS.indexOf(id) < 0 && id !== 'tablero') marcar(id);
+      return r;
+    };
+    window.addEventListener('hashchange', function () {
+      var id = (location.hash || '').slice(1);
+      if (id) window.cobAbrir(id); else window.cobTablero();
+    });
     montarCobranzas();
   })();
 </script>

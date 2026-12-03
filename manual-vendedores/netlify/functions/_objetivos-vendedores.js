@@ -13,9 +13,12 @@
 //  01/12/2026: "Objetivo CCC" pasó a tener una hoja por mes ("11-Noviembre-2026"); cada mes
 //  lee la suya (ver hojaParaMes). "Presupuesto Ventas" todavía tiene una sola hoja, que vale
 //  para el mes en curso; si también la pasan a hojas por mes, funciona igual.
+//  02/12/2026: "Clientes activos.xlsx" (Sebastián, una hoja por mes desde septiembre) da los
+//  clientes activos de los meses cerrados del Reporte diario (leerActivosMes).
 // ============================================================
 const PRESUPUESTO = '10aWYQdhuoZLM9lrhTJdkTwQcia-dClez';   // SHARE / Presupuesto Ventas.xlsx
 const OBJ_CLIENTES = '1Ej_ckOWLEEGVZJKi3TaDItrOkzXOL6YU';  // SHARE / Objetivo CCC.xlsx (clientes con compra)
+const CLIENTES_ACTIVOS = '1uGxjVWiwTOl8h9fs3KPlBwfvmdCKcCkf';  // SHARE / Clientes activos.xlsx (una hoja por mes)
 
 const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const cod3 = c => { const s = String(c == null ? '' : c).trim(); return /^\d+$/.test(s) ? s.padStart(3, '0') : s; };
@@ -48,16 +51,25 @@ function esElMismo(planilla, vendedor) {
   return nombre && a.length > 1 && b.length > 1 && apA.length > 3 && lev(apA, apB) <= 2;
 }
 
+// CSV de gviz → filas. Una celda entre comillas puede tener saltos de línea adentro
+// (02/12/2026: "Le Pain Quotidien" en Clientes activos): antes se cortaba la fila por
+// renglones y ese cliente se perdía. Los renglones en blanco se saltean, como antes.
 function csv(t) {
-  return String(t || '').replace(/\r/g, '').split('\n').filter(l => l.trim()).map(l => {
-    const out = []; let cur = '', q = false;
-    for (let i = 0; i < l.length; i++) {
-      const ch = l[i];
-      if (ch === '"') { if (q && l[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
-      else if (ch === ',' && !q) { out.push(cur); cur = ''; } else cur += ch;
-    }
-    out.push(cur); return out;
-  });
+  const s = String(t || '').replace(/\r/g, '');
+  const filas = [];
+  let fila = [], cur = '', q = false, hay = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (q) {
+      if (ch === '"') { if (s[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += ch;
+    } else if (ch === '"') { q = true; hay = true; }
+    else if (ch === ',') { fila.push(cur); cur = ''; hay = true; }
+    else if (ch === '\n') { fila.push(cur); if (hay) filas.push(fila); fila = []; cur = ''; hay = false; }
+    else { cur += ch; if (ch.trim()) hay = true; }
+  }
+  fila.push(cur); if (hay) filas.push(fila);
+  return filas;
 }
 
 async function hoja(id, nombreHoja) {
@@ -244,4 +256,45 @@ async function leerObjetivoCCC(mes) {
   return m;
 }
 
-module.exports = { PRESUPUESTO, OBJ_CLIENTES, norm, cod3, entero, ALIAS, esElMismo, csv, leerPresupuesto, leerPresupuestoMes, filaEs, codigoDeFila, leerObjetivoCCC, hojasDe, mesDeHoja, hojasXlsx };
+// Lista de clientes activos de un mes 'AAAA-MM' según "Clientes activos.xlsx" (02/12/2026,
+// pedido del usuario: "Sebastián subió el archivo con los clientes activos de los meses
+// anteriores"). Cada hoja ("11-Noviembre-2026"…) es la lista de ese mes: "Cod. Cliente",
+// "Cliente", "Razon social", "Tipo de cliente", "Nro vendedor", "Equipo"…
+// Devuelve [{ codigo, nombre, razon_social, tipo, vendedor, equipo }] (un cliente por fila;
+// vendedor null si la planilla dice "-" u OTROS), o null si el archivo no tiene ese mes.
+async function leerListaActivosMes(mes) {
+  const nombre = await hojaParaMes(CLIENTES_ACTIVOS, mes || mesActualAR());
+  if (!nombre) return null;
+  const f = await hoja(CLIENTES_ACTIVOS, nombre);
+  const esNroVend = c => /vendedor/.test(c) && /\b(nro|num|numero|cod|codigo)\b/.test(c);
+  const iCab = f.slice(0, 6).findIndex(r => r.map(norm).some(esNroVend));
+  if (iCab < 0) throw new Error('No se encontró la columna "Nro vendedor" en Clientes activos');
+  const cab = f[iCab].map(norm);
+  const iVen = cab.findIndex(esNroVend);
+  const iCli = cab.findIndex(c => /cliente/.test(c) && /\b(cod|codigo|nro)\b/.test(c));
+  if (iCli < 0) throw new Error('No se encontró la columna "Cod. Cliente" en Clientes activos');
+  const iNom = cab.findIndex(c => c === 'cliente');
+  const iRs = cab.findIndex(c => /razon social/.test(c));
+  const iTipo = cab.findIndex(c => /tipo/.test(c));
+  const iEq = cab.findIndex(c => /equipo/.test(c));
+  const t = (x, i) => { const s = i < 0 ? '' : String(x[i] == null ? '' : x[i]).trim().replace(/\s+/g, ' '); return s || null; };
+  const porCodigo = new Map();
+  f.slice(iCab + 1).forEach(x => {
+    const codigo = String(x[iCli] || '').trim(), ven = cod3(x[iVen]);
+    if (!codigo || porCodigo.has(codigo)) return;
+    porCodigo.set(codigo, { codigo, nombre: t(x, iNom), razon_social: t(x, iRs), tipo: t(x, iTipo), vendedor: /^\d+$/.test(ven) ? ven : null, equipo: t(x, iEq) });
+  });
+  return [...porCodigo.values()];
+}
+
+// Clientes activos por vendedor de ese mes según el archivo: { '027': 94, ... }, o null si
+// no tiene ese mes. Las filas sin número de vendedor no cuentan para nadie.
+async function leerActivosMes(mes) {
+  const lista = await leerListaActivosMes(mes);
+  if (!lista) return null;
+  const m = {};
+  lista.forEach(c => { if (c.vendedor) m[c.vendedor] = (m[c.vendedor] || 0) + 1; });
+  return m;
+}
+
+module.exports = { PRESUPUESTO, OBJ_CLIENTES, CLIENTES_ACTIVOS, norm, cod3, entero, ALIAS, esElMismo, csv, leerPresupuesto, leerPresupuestoMes, filaEs, codigoDeFila, leerObjetivoCCC, leerActivosMes, leerListaActivosMes, hojasDe, mesDeHoja, hojasXlsx };
