@@ -240,6 +240,23 @@ body{display:grid;place-items:center}
 .pola figcaption{color:var(--ink);font-size:3.6cqw;font-weight:800;line-height:1.05;letter-spacing:-.015em;padding:1.5cqw .3cqw 1.9cqw}
 .pola figcaption b{display:block;font-size:2.4cqw;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.55;margin-bottom:.4cqw}
 
+/* las barras: caen una sobre otra y el contador sube con cada una */
+.pila{position:relative;height:91cqw;margin-top:3cqw}
+.pila figure{position:absolute;left:50%;top:0;width:62cqw;margin-left:-31cqw;background:var(--cream);padding:1.6cqw 1.6cqw 0;border-radius:1.2cqw;
+  box-shadow:0 2.4cqw 6cqw rgba(0,0,0,.55);opacity:0;transform:translate(calc(var(--x) * 6),-70cqw) rotate(calc(var(--r) * 4)) scale(1.25)}
+.slide.on .pila figure{animation:apilar .5s cubic-bezier(.25,1.2,.5,1) forwards;animation-delay:var(--d)}
+@keyframes apilar{to{opacity:1;transform:translate(var(--x),0) rotate(var(--r))}}
+.pila img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:.6cqw;background:#2a2630}
+.pila figcaption{color:var(--ink);font-size:4.4cqw;font-weight:800;line-height:1.05;letter-spacing:-.015em;padding:1.7cqw .3cqw 2.1cqw}
+.pila figcaption b{display:block;font-size:2.6cqw;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.55;margin-bottom:.4cqw}
+@property --c{syntax:'<integer>';initial-value:0;inherits:false}
+.cuenta{margin-top:3cqw;font-size:5.2cqw;font-weight:700;text-align:center;line-height:1}
+.cuenta .cn{--c:0;counter-reset:c var(--c);font-size:14cqw;font-weight:800;font-stretch:75%;color:var(--yel);margin-right:2cqw;vertical-align:-.14em;font-variant-numeric:tabular-nums}
+.cuenta .cn::after{content:counter(c)}
+.slide.on .cuenta .cn{animation:contar var(--t) steps(var(--n),start) var(--d) forwards}
+@keyframes contar{to{--c:var(--n)}}
+.paused .pila figure,.paused .cuenta .cn{animation-play-state:paused}
+
 /* lo que se armó, con número grande y foto */
 .ejl{list-style:none;display:flex;flex-direction:column;gap:3cqw;margin-top:2cqw}
 .ejl li{display:grid;grid-template-columns:17cqw 1fr 15cqw;align-items:center;column-gap:3cqw;opacity:0;transform:translateX(10cqw)}
@@ -268,7 +285,8 @@ body{display:grid;place-items:center}
 @keyframes cintaL{to{transform:translateX(-50%)}}
 @keyframes cintaR{from{transform:translateX(-50%)}to{transform:none}}
 .paused .muro .col,.paused .cinta .fila{animation-play-state:paused}
-@media (prefers-reduced-motion:reduce){ .muro .col,.cinta .fila{animation:none} }
+@media (prefers-reduced-motion:reduce){ .muro .col,.cinta .fila{animation:none}
+  .slide.on .pila figure{animation-duration:.01s} .slide.on .cuenta .cn{animation:none;--c:var(--n)} }
 
 @media (prefers-reduced-motion:reduce){
   .grain{animation:none}.shape.spin,.shape.spin-r{animation:none}
@@ -407,6 +425,13 @@ function derivarEj(r){
   }).sort((a,b)=>b.n-a.n);
   const foto=e=>({src:f0(e),t:e.titulo||'',l:e.lugar||''});
   const fotosOn=on.filter(f0).map(foto), fotosOff=off.filter(f0).map(foto);
+  // las barras (carritos, spritzerías y "en la barra"): una por ejecución, con su foto o, si no hay, la pieza del evento.
+  // Las piezas se reparten entre las fotos y la última siempre es una foto.
+  const esBarra=e=>/^(carrito|spritzeria)$/.test(e.categoria)||/\bbarra\b/i.test(e.titulo||'');
+  const bf=[], bp=[];
+  on.filter(esBarra).forEach(e=>{ const s=f0(e)||p0(e); if(s) (f0(e)?bf:bp).push({src:s,t:e.titulo||'',l:e.lugar||''}); });
+  const barras=[], nB=bf.length+bp.length, huecos=new Set(bp.map((_,k)=>Math.round((k+1)*nB/(bp.length+1))-1));
+  for(let i=0,a=0,b=0;i<nB;i++) barras.push((huecos.has(i)&&b<bp.length)||a>=bf.length?bp[b++]:bf[a++]);
   const piezas=on.flatMap(e=>(e.piezas||[]).map(ruta)).filter(Boolean);
   const videos=on.filter(e=>ruta(e.video)).map(e=>({src:ruta(e.video),t:e.titulo||'',l:e.lugar||''}));
   // para el muro del fondo: fotos y piezas intercaladas
@@ -414,7 +439,7 @@ function derivarEj(r){
   for(let i=0;i<Math.max(fotos.length,piezas.length);i++){ if(fotos[i]) todas.push(fotos[i]); if(piezas[i]) todas.push(piezas[i]); }
   // número de tapa: si viene cargado a mano ("+50"), se muestra ese y no se desglosa ON/OFF (no cerraría la suma)
   const mas=r.ejecuciones_mas>0?Math.round(r.ejecuciones_mas):null;
-  return {n:L.length,mas,on:on.length,off:off.length,tipos,fotosOn,fotosOff,piezas,videos,todas};
+  return {n:L.length,mas,on:on.length,off:off.length,tipos,fotosOn,fotosOff,barras,piezas,videos,todas};
 }
 
 /* ---------------- formas (blob / flor / estrella) ---------------- */
@@ -519,12 +544,18 @@ function armarPlacas(r,D){
     const polaroids=(F,d0)=>`<div class="pola">${F.map((f,i)=>`
       <figure style="--r:${ROT[i%4]}deg;--d:${(d0+i*.5).toFixed(2)}s"><img src="${esc(f.src)}" alt=""><figcaption>${f.l?`<b>${esc(f.t)}</b>${esc(f.l)}`:esc(f.t)}</figcaption></figure>`).join('')}</div>`;
 
-    // 2 · canal ON: las fotos caen una por una
-    if(E.fotosOn.length>=2)
-      S.push({pal:['#FF6B1A','#FF3DA5','#2DE2E6'],dur:8500,cls:'ej',html:`
+    // 2 · las barras: van cayendo una sobre otra, todas, con un contador que sube con cada una
+    const B=E.barras;
+    if(B.length>=4){
+      const D0=1, PASO=.62, ROT=[-5,4,-2,6,-6,3,-3,5], DX=[-4,5,-2,3,-5,2];
+      S.push({pal:['#FF6B1A','#FF3DA5','#2DE2E6'],dur:Math.round((D0+B.length*PASO+2.8)*1000),cls:'ej',html:`
         <div class="kicker rise" style="--d:.1s;--k:var(--cyan)">Bares, restaurantes y eventos</div>
         <h2 class="big">${words('En la barra',.2)}</h2>
-        ${polaroids(E.fotosOn.slice(0,4),.7)}`});
+        <div class="pila">${B.map((b,i)=>`
+          <figure style="--r:${ROT[i%8]}deg;--x:${DX[i%6]}cqw;--d:${(D0+i*PASO).toFixed(2)}s;z-index:${i+1}"><img src="${esc(b.src)}" alt=""><figcaption><b>${esc(b.t)}</b>${esc(b.l)}</figcaption></figure>`).join('')}
+        </div>
+        <p class="cuenta rise" style="--d:.6s"><span class="cn" style="--n:${B.length};--t:${(B.length*PASO).toFixed(2)}s;--d:${(D0+.3).toFixed(2)}s"></span>${B.length==1?'barra':'barras'} con tus marcas</p>`});
+    }
 
     // 3 · qué se armó
     if(E.tipos.length>=2){

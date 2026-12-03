@@ -333,6 +333,8 @@ grant execute on function public.wrapped_prov_ver(text, boolean) to anon, authen
 -- Campari Group 2026: evidencias ON del Drive del equipo de trade (oct–nov) + 7 fotos OFF que pasó Josefina.
 -- Conteo: una ejecución por tipo + lugar (varias fotos del mismo carrito = 1). Archivos repetidos con otro
 -- nombre se contaron una vez (videos Puerto Chapas = Ramal; Focus = "Fiesta Jungle").
+-- Fotos de barra sacadas de los videos (on-*.jpg); Ocaso = flyer recortado sin la fila de logos de otras marcas.
+-- Focus: el video muestra la barra de Aperol (el archivo "Carrito Campari - Muestra de Arte" del Drive está vacío).
 delete from public.wrapped_prov_ejecuciones where anio = 2026 and proveedor = 'Campari Group';
 insert into public.wrapped_prov_ejecuciones (anio, proveedor, canal, categoria, marca, titulo, lugar, fotos, piezas, video, orden) values
  (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Pan','{ej/campari/on-pan.jpg,ej/campari/on-pan-2.jpg}','{}',null,1),
@@ -346,17 +348,17 @@ insert into public.wrapped_prov_ejecuciones (anio, proveedor, canal, categoria, 
  (2026,'Campari Group','on','pop','Campari','Promo Campari','Vicolo','{ej/campari/on-vicolo.jpg}','{}',null,9),
  (2026,'Campari Group','on','pop','Campari','Trago Campari','La Feliz','{ej/campari/on-lafeliz.jpg}','{}',null,10),
  (2026,'Campari Group','on','experiencia','Campari','Listening Club Campari','Fiaca','{ej/campari/on-fiaca.jpg}','{ej/campari/pz-vinilo.jpg}',null,11),
- (2026,'Campari Group','on','carrito','Campari','Carrito Campari','Pizaiolo','{}','{}','ej/campari/on-pizaiolo.mp4',12),
- (2026,'Campari Group','on','carrito','Campari','Carrito Campari','Vicolo','{}','{}','ej/campari/on-vicolo.mp4',13),
- (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Patio Parque','{}','{}','ej/campari/on-patio-parque.mp4',14),
+ (2026,'Campari Group','on','carrito','Campari','Carrito Campari','Pizaiolo','{ej/campari/on-pizaiolo.jpg}','{}','ej/campari/on-pizaiolo.mp4',12),
+ (2026,'Campari Group','on','carrito','Campari','Carrito Campari','Vicolo','{ej/campari/on-vicolo-carrito.jpg}','{}','ej/campari/on-vicolo.mp4',13),
+ (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Patio Parque','{ej/campari/on-patio-parque.jpg}','{}','ej/campari/on-patio-parque.mp4',14),
  (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Chirolas Sunset','{}','{ej/campari/pz-chirolas-sunset.jpg}',null,15),
- (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Ocaso','{}','{}',null,16),
- (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Indoor After Sport','{}','{}',null,17),
- (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Zitto Shopping','{}','{}',null,18),
- (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Puerto Chapas','{}','{}',null,19),
+ (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Ocaso','{}','{ej/campari/pz-ocaso.jpg}',null,16),
+ (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Indoor After Sport','{ej/campari/on-indoor.jpg}','{}',null,17),
+ (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Zitto Shopping','{ej/campari/on-zitto-shopping.jpg}','{}',null,18),
+ (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Puerto Chapas','{ej/campari/on-puerto-chapas.jpg}','{}',null,19),
  (2026,'Campari Group','on','carrito','Campari','Carrito Campari','El Taller del Turco','{}','{ej/campari/pz-taller-carrito.jpg}',null,20),
  (2026,'Campari Group','on','carrito','Campari','Carrito Campari','La Feliz','{}','{ej/campari/pz-lafeliz.jpg}',null,21),
- (2026,'Campari Group','on','carrito','Campari','Carrito Campari','Focus · Muestra de Arte','{}','{}',null,22),
+ (2026,'Campari Group','on','carrito','Aperol','Carrito Aperol','Focus · Muestra de Arte','{ej/campari/on-focus.jpg}','{}',null,22),
  (2026,'Campari Group','on','spritzeria','Aperol','Spritzería Aperol','Zitto','{}','{ej/campari/pz-zitto-pizza.jpg,ej/campari/pz-zitto-miercoles.jpg}',null,23),
  (2026,'Campari Group','on','spritzeria','Aperol','Spritzería Aperol','Santa Margarita','{}','{ej/campari/pz-santa-margarita.jpg}',null,24),
  (2026,'Campari Group','on','pop','Aperol','Promo Aperol','Mariscal','{}','{ej/campari/pz-mariscal.jpg}',null,25),
