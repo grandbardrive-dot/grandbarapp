@@ -367,6 +367,48 @@ exports.handler = async (event) => {
       const g = (await ins.json())[0] || fila;
       return json(200, { ok: true, presentacion: { id: g.id, titulo: g.titulo, total: g.total } });
     }
+    // ============ Editar una presentación a mano (admin) ============
+    // Recibe id + datos (array). Reemplaza el contenido: sirve para corregir
+    // nombres, puntos de venta, números y para reordenar o borrar ejecuciones.
+    if (b.accion === 'pres_editar') {
+      if (!esAdmin) return json(403, { error: 'No autorizado.' });
+      if (!esUuid(b.id)) return json(400, { error: 'Falta la presentación.' });
+      if (!Array.isArray(b.datos)) return json(400, { error: 'Faltan las ejecuciones.' });
+      const limpiarRes = (r) => {
+        if (!r || typeof r !== 'object') return null;
+        const out = {}; let hay = false;
+        for (const p of PREGUNTAS) {
+          let v = r[p.k];
+          if (v == null || v === '') continue;
+          if (p.tipo === 'num') { v = Number(v); if (!Number.isFinite(v)) continue; }
+          else v = String(v).trim().slice(0, p.max || 200);
+          out[p.k] = v; hay = true;
+        }
+        if (out.copas_normal != null && out.copas_accion != null) {
+          const base = Number(out.copas_normal), act = Number(out.copas_accion);
+          out.uplift = Math.round(act - base);
+          out.uplift_pct = base > 0 ? Math.round((act / base - 1) * 100) : null;
+        }
+        const canal = String(r._canal || '').toLowerCase();
+        if (canal === 'on' || canal === 'off') out._canal = canal;
+        return hay ? out : null;
+      };
+      const datos = b.datos.slice(0, 2000).map(it => {
+        it = it || {};
+        const fotos = (Array.isArray(it.fotos) ? it.fotos : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 10);
+        return {
+          tipo_nombre: texto(it.tipo_nombre, 200), cliente_nombre: texto(it.cliente_nombre, 200),
+          vendedor_nombre: texto(it.vendedor_nombre, 120), fuente: texto(it.fuente, 20) || 'kaf',
+          comentario: texto(it.comentario, 500), resultado: limpiarRes(it.resultado), fotos,
+          created_at: it.created_at || new Date().toISOString(),
+        };
+      });
+      const patch = { datos, total: datos.length };
+      if (b.titulo !== undefined) patch.titulo = texto(b.titulo, 160);
+      const r = await sb('presentaciones?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patch) });
+      if (!r.ok) return json(502, { error: 'No se pudo guardar.' });
+      return json(200, { ok: true, total: datos.length });
+    }
     // ============ Borrar presentación (admin) ============
     if (b.accion === 'pres_borrar') {
       if (!esAdmin) return json(403, { error: 'No autorizado.' });

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<meta name="theme-color" content="#0d2230">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GrandBar — Editar presentación</title>
+<style>
+  :root{--navy:#1F447F;--navy-d:#16305a;--navy-dd:#0f2340;--gold:#CBB86A;--gold-d:#B08D2E;
+    --bg:#F4F1EA;--surface:#FFFFFF;--surface2:#FBF9F5;--ink:#1F1B16;--ink2:#5f574c;--ink3:#9a9187;
+    --line:rgba(31,68,127,.12);--line-2:rgba(31,68,127,.16);--green:#2D6A4F;--red:#C0392B;--campari:#C8102E}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  .bar{position:sticky;top:0;z-index:20;background:var(--navy);border-bottom:3px solid var(--gold);display:flex;align-items:center;gap:14px;padding:12px 20px;color:#fff}
+  .bar .back{background:rgba(255,255,255,.12);border:none;color:#fff;width:34px;height:34px;border-radius:9px;cursor:pointer;font-size:18px;flex:none}
+  .bar .t{font-weight:800;font-size:15px;line-height:1.2}
+  .bar .t small{display:block;font-weight:500;color:rgba(255,255,255,.65);font-size:12px}
+  .bar .sp{flex:1}
+  .btn{border:0;border-radius:11px;padding:11px 16px;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
+  .btn.gold{background:var(--gold);color:#241a06}.btn.gold:disabled{opacity:.55;cursor:default}
+  .btn.claro{background:#fff;color:var(--ink);border:1px solid var(--line-2)}
+  .btn.sm{padding:7px 11px;font-size:13px;border-radius:9px}
+  .wrap{max-width:860px;margin:0 auto;padding:18px 16px 90px}
+  .msg{font-size:13px;font-weight:700}
+  .tip{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--ink2);font-size:13px;line-height:1.5;margin-bottom:16px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px;display:flex;gap:14px}
+  .card .media{width:150px;flex:none;border-radius:10px;overflow:hidden;background:#17110f;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;color:#7a5b50;font-size:12px}
+  .card .media img,.card .media video{width:100%;height:100%;object-fit:cover;display:block}
+  .card .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px}
+  .rowtop{display:flex;align-items:center;gap:8px}
+  .num{font-weight:800;color:var(--campari);font-size:13px;flex:none}
+  .rowtop .sp{flex:1}
+  .iconbtn{background:#fff;border:1px solid var(--line-2);border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:14px;color:var(--ink2)}
+  .iconbtn:disabled{opacity:.35;cursor:default}
+  .iconbtn.del{color:var(--red);border-color:rgba(192,57,43,.3)}
+  label.fl{font-size:11px;font-weight:700;color:var(--ink2);display:block;margin-bottom:3px}
+  input,select,textarea{width:100%;border:1.5px solid var(--line-2);border-radius:9px;padding:8px 10px;font:inherit;font-size:14px;background:#fff;color:var(--ink)}
+  textarea{resize:vertical;min-height:46px}
+  .g2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}
+  details{border-top:1px dashed var(--line-2);padding-top:9px}
+  details>summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--navy);list-style:none}
+  details>summary::-webkit-details-marker{display:none}
+  details[open]>summary{margin-bottom:9px}
+  .nums{display:flex;flex-direction:column;gap:9px}
+  @media(max-width:620px){ .card{flex-direction:column} .card .media{width:100%;aspect-ratio:16/9} .g3{grid-template-columns:1fr 1fr} }
+  .empty{text-align:center;color:var(--ink3);padding:40px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="back" onclick="location.href='admin-presentaciones.html'" title="Volver">‹</button>
+  <div class="t" id="tit">Editar presentación<small id="sub"></small></div>
+  <div class="sp"></div>
+  <span class="msg" id="msg" style="color:#fff"></span>
+  <a class="btn claro sm" id="ver" target="_blank">Ver deck</a>
+  <button class="btn gold" id="save" disabled>Guardar cambios</button>
+</div>
+<div class="wrap">
+  <div class="tip">Editá el nombre de la ejecución, el punto de venta y los números de cada una. Con la flecha ▲▼ cambiás el orden y con 🗑 sacás una ejecución del deck. Las fotos y videos no se tocan acá. Cuando termines, tocá <b>Guardar cambios</b>.</div>
+  <div id="lista"><div class="empty">Cargando…</div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/assets/auth-persist.js?v=2"></script>
+<script>
+const FN='/.netlify/functions/ejecuciones';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let HUBCLI=null;
+function hub(){ return HUBCLI=HUBCLI||supabase.createClient('https://xqhyemccbwmzxqzkrtwa.supabase.co','sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc'); }
+async function token(){ try{ const {data}=await hub().auth.getSession(); return data&&data.session&&data.session.access_token||null; }catch(e){ return null; } }
+const ID=new URLSearchParams(location.search).get('id');
+let ITEMS=[], TITULO='';
+
+const esVid=u=>u&&/\.(mp4|webm|mov|m4v|quicktime)(\?|$)/i.test(u);
+function media(it){
+  const u=(it.fotos_url&&it.fotos_url[0])||'';
+  if(!u) return '<div class="media">sin foto</div>';
+  if(esVid(u)) return '<div class="media"><video src="'+esc(u)+'" muted playsinline preload="metadata"></video></div>';
+  return '<div class="media"><img src="'+esc(u)+'" alt="" loading="lazy"></div>';
+}
+function render(){
+  if(!ITEMS.length){ $('lista').innerHTML='<div class="empty">Esta presentación no tiene ejecuciones.</div>'; return; }
+  $('lista').innerHTML=ITEMS.map((it,i)=>{
+    const r=it.resultado||{};
+    const canal=String(r._canal||'').toLowerCase();
+    const u = canal==='off' ? 'botellas' : 'copas';
+    return '<div class="card" data-i="'+i+'">'+media(it)+
+      '<div class="body">'+
+        '<div class="rowtop"><span class="num">#'+(i+1)+'</span><div class="sp"></div>'+
+          '<button class="iconbtn" data-up="'+i+'" '+(i===0?'disabled':'')+' title="Subir">▲</button>'+
+          '<button class="iconbtn" data-down="'+i+'" '+(i===ITEMS.length-1?'disabled':'')+' title="Bajar">▼</button>'+
+          '<button class="iconbtn del" data-del="'+i+'" title="Sacar del deck">🗑</button>'+
+        '</div>'+
+        '<div class="g2">'+
+          '<div><label class="fl">Ejecución</label><input data-f="tipo_nombre" value="'+esc(it.tipo_nombre||'')+'"></div>'+
+          '<div><label class="fl">Punto de venta</label><input data-f="cliente_nombre" value="'+esc(it.cliente_nombre||'')+'"></div>'+
+        '</div>'+
+        '<div class="g2">'+
+          '<div><label class="fl">Canal (unidad)</label><select data-r="_canal">'+
+            '<option value="on"'+(canal!=='off'?' selected':'')+'>ON · copas/tragos</option>'+
+            '<option value="off"'+(canal==='off'?' selected':'')+'>OFF · botellas</option>'+
+          '</select></div>'+
+          '<div><label class="fl">Marca / producto</label><input data-r="producto" value="'+esc(r.producto||'')+'"></div>'+
+        '</div>'+
+        '<details'+(tieneNums(r)?' open':'')+'><summary>Números y resultado ▾</summary>'+
+          '<div class="nums">'+
+            '<div class="g3">'+
+              '<div><label class="fl">'+u+'/sem antes</label><input type="number" data-r="copas_normal" value="'+val(r.copas_normal)+'"></div>'+
+              '<div><label class="fl">'+u+' con la acción</label><input type="number" data-r="copas_accion" value="'+val(r.copas_accion)+'"></div>'+
+              '<div><label class="fl">botellas compradas</label><input type="number" data-r="botellas" value="'+val(r.botellas)+'"></div>'+
+            '</div>'+
+            '<div class="g2">'+
+              '<div><label class="fl">precio antes ($)</label><input type="number" data-r="precio_antes" value="'+val(r.precio_antes)+'"></div>'+
+              '<div><label class="fl">precio con acción ($)</label><input type="number" data-r="precio" value="'+val(r.precio)+'"></div>'+
+            '</div>'+
+            '<div><label class="fl">¿Qué se hizo?</label><textarea data-r="que_se_hizo">'+esc(r.que_se_hizo||'')+'</textarea></div>'+
+            '<div class="g2">'+
+              '<div><label class="fl">¿Repetiría?</label><input data-r="repetiria" value="'+esc(r.repetiria||'')+'"></div>'+
+              '<div><label class="fl">Comentario del cliente</label><input data-r="comentario_cliente" value="'+esc(r.comentario_cliente||'')+'"></div>'+
+            '</div>'+
+          '</div>'+
+        '</details>'+
+      '</div></div>';
+  }).join('');
+  // enganchar eventos
+  $('lista').querySelectorAll('[data-f]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i][el.dataset.f]=el.value; dirty(); });
+  $('lista').querySelectorAll('[data-r]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const k=el.dataset.r;
+    if(el.value===''){ delete ITEMS[i].resultado[k]; } else { ITEMS[i].resultado[k]= (el.type==='number')?Number(el.value):el.value; }
+    dirty(); });
+  $('lista').querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>mover(+b.dataset.up,-1));
+  $('lista').querySelectorAll('[data-down]').forEach(b=>b.onclick=()=>mover(+b.dataset.down,1));
+  $('lista').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.del; if(confirm('¿Sacar "'+(ITEMS[i].cliente_nombre||ITEMS[i].tipo_nombre||'esta ejecución')+'" del deck?')){ ITEMS.splice(i,1); render(); dirty(); } });
+}
+const val=v=>v==null?'':esc(String(v));
+const tieneNums=r=>r&&(r.copas_normal!=null||r.copas_accion!=null||r.botellas!=null||r.que_se_hizo||r.precio!=null);
+function mover(i,d){ const j=i+d; if(j<0||j>=ITEMS.length) return; const t=ITEMS[i]; ITEMS[i]=ITEMS[j]; ITEMS[j]=t; render(); dirty(); }
+function dirty(){ $('save').disabled=false; $('msg').textContent='Hay cambios sin guardar'; $('msg').style.color='#ffe08a'; }
+
+async function cargar(){
+  if(!ID){ $('lista').innerHTML='<div class="empty">Falta la presentación.</div>'; return; }
+  const tok=await token(); if(!tok){ $('lista').innerHTML='<div class="empty">Entrá con tu cuenta de GrandBar.</div>'; return; }
+  let d;
+  try{ const r=await fetch(FN+'?vista=presentacion&id='+encodeURIComponent(ID),{headers:{Authorization:'Bearer '+tok}}); d=await r.json(); if(!r.ok) throw new Error(d.error||'No se pudo cargar.'); }
+  catch(e){ $('lista').innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  const p=d.presentacion||{}; TITULO=p.titulo||'';
+  ITEMS=(Array.isArray(p.datos)?p.datos:[]).map(x=>({...x, resultado:x.resultado?{...x.resultado}:null}));
+  $('tit').firstChild.textContent=p.titulo||'Editar presentación';
+  $('sub').textContent=(p.proveedor||'')+' · '+ITEMS.length+' ejecuciones';
+  $('ver').href='/presentacion.html?id='+encodeURIComponent(ID);
+  render();
+}
+$('save').onclick=async()=>{
+  const btn=$('save'); btn.disabled=true; const t0=btn.textContent; btn.textContent='Guardando…'; $('msg').style.color='#fff'; $('msg').textContent='';
+  try{
+    const tok=await token(); if(!tok) throw new Error('Entrá de nuevo.');
+    const datos=ITEMS.map(it=>({ tipo_nombre:it.tipo_nombre, cliente_nombre:it.cliente_nombre, vendedor_nombre:it.vendedor_nombre,
+      fuente:it.fuente, comentario:it.comentario, resultado:it.resultado, fotos:it.fotos||[], created_at:it.created_at }));
+    const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({accion:'pres_editar',id:ID,datos})});
+    const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'No se pudo guardar.');
+    $('msg').style.color='#bff0c8'; $('msg').textContent='Guardado ✓ ('+(d.total||datos.length)+')';
+    $('sub').textContent=($('sub').textContent.split(' · ')[0])+' · '+(d.total||datos.length)+' ejecuciones';
+  }catch(e){ $('msg').style.color='#ffb3ab'; $('msg').textContent=e.message; btn.disabled=false; }
+  finally{ btn.textContent=t0; }
+};
+window.addEventListener('beforeunload',e=>{ if(!$('save').disabled){ e.preventDefault(); e.returnValue=''; } });
+cargar();
+</script>
+</body>
+</html>
