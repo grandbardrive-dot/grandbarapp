@@ -182,8 +182,20 @@
   @media (prefers-reduced-motion:reduce){ .stg .grain,.ps .shape.spin,.ps .shape.spin-r{animation:none} }
 
   @media(max-width:700px){ .slide{aspect-ratio:auto} .ex{flex-direction:column} .ex .foto{width:100%;height:220px} }
+  [hidden]{display:none!important}
+  /* Enviar por mail: link que abre la presentación sin usuario */
+  .modal{position:fixed;inset:0;z-index:60;background:rgba(23,17,15,.55);display:flex;align-items:center;justify-content:center;padding:18px}
+  .mbox{background:#fff;border-radius:16px;max-width:520px;width:100%;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .mbox h3{margin:0 0 8px;font-size:18px}
+  .mbox p{margin:0 0 14px;font-size:13.5px;color:var(--mut);line-height:1.45}
+  .mbox .lrow{display:flex;gap:8px}
+  .mbox .lrow input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:9px;padding:9px 10px;font:inherit;font-size:13px;color:var(--ink);background:#faf7f2}
+  .mbox .macts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .mbox .mfoot{margin-top:14px;font-size:12.5px;color:var(--mut)}
+  .mbox .lnk{background:none;border:0;padding:0;font:inherit;font-size:12.5px;color:var(--campari);text-decoration:underline;cursor:pointer}
+  .mbox .mmsg{margin-top:10px;font-size:13px;font-weight:700;min-height:1em}
   @media print{
-    .bar{display:none} body{background:#fff}
+    .bar,.modal{display:none!important} body{background:#fff}
     .deck{max-width:none;margin:0;padding:0;gap:0}
     .slide{border:0;border-radius:0;box-shadow:none;aspect-ratio:16/9;width:100%;page-break-after:always;break-after:page}
     /* en el PDF: mosaico con hasta 4 fotos de la ejecución (los videos no se imprimen) */
@@ -202,7 +214,18 @@
 <body>
 <div class="bar">
   <div class="t" id="barTit">Presentación<small id="barSub"></small></div>
-  <div class="acts"><a class="btn" id="volver" href="admin-presentaciones.html">‹ Volver</a><button class="btn" onclick="window.print()">⬇ Descargar PDF</button><button class="btn p" id="bPresentar" disabled>▶ Presentar</button></div>
+  <div class="acts"><a class="btn" id="volver" href="admin-presentaciones.html">‹ Volver</a><button class="btn" onclick="window.print()">⬇ Descargar PDF</button><button class="btn" id="bMail" hidden>✉ Enviar por mail</button><button class="btn p" id="bPresentar" disabled>▶ Presentar</button></div>
+</div>
+<!-- Enviar por mail: un link que abre la presentación sin usuario (lo manda una persona, desde su mail) -->
+<div class="modal" id="mMail" hidden>
+  <div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mMailT">
+    <h3 id="mMailT">✉ Enviar la presentación por mail</h3>
+    <p>Este link abre la presentación <b>sin usuario ni contraseña</b>, con las fotos, los videos y el modo Presentar. La puede ver cualquiera que tenga el link, así que mandalo solo a quien corresponda.</p>
+    <div class="lrow"><input id="mLink" readonly placeholder="Preparando el link…"><button class="btn" id="mCopiar">Copiar</button></div>
+    <div class="macts"><button class="btn p" id="mGmail">✉ Escribir el mail en Gmail</button><button class="btn" id="mOtro">Otro programa de mail</button><button class="btn" id="mCerrar">Cerrar</button></div>
+    <div class="mfoot"><button class="lnk" id="mQuitar">Desactivar el link</button> · <button class="lnk" id="mNuevo">Crear un link nuevo</button></div>
+    <div class="mmsg" id="mMsg"></div>
+  </div>
 </div>
 <div class="deck" id="deck"><div class="load">Cargando presentación…</div></div>
 
@@ -314,13 +337,21 @@ function slideEx(it,i,preg){
 }
 
 async function cargar(){
-  const id=new URLSearchParams(location.search).get('id');
+  const QS=new URLSearchParams(location.search), id=QS.get('id'), linkT=QS.get('t');
   const deck=document.getElementById('deck');
-  if(!id){ deck.innerHTML='<div class="load">Falta la presentación.</div>'; return; }
-  const tok=await token(); if(!tok){ deck.innerHTML='<div class="load">Entrá con tu cuenta de GrandBar.</div>'; return; }
   let d;
-  try{ const r=await fetch(FN+'?vista=presentacion&id='+encodeURIComponent(id),{headers:{Authorization:'Bearer '+tok}}); d=await r.json(); if(!r.ok) throw new Error(d.error||'No se pudo cargar.'); }
-  catch(e){ deck.innerHTML='<div class="load">'+esc(e.message)+'</div>'; return; }
+  if(linkT){
+    // Abierta desde el link del mail: sin usuario. El servidor ya saca las bajas y los datos internos.
+    document.getElementById('volver').hidden=true;
+    try{ const r=await fetch(FN+'?vista=presentacion_publica&t='+encodeURIComponent(linkT)); d=await r.json(); if(!r.ok) throw new Error(d.error||'No se pudo cargar.'); }
+    catch(e){ deck.innerHTML='<div class="load">'+esc(e.message)+'</div>'; return; }
+  }else{
+    if(!id){ deck.innerHTML='<div class="load">Falta la presentación.</div>'; return; }
+    const tok=await token(); if(!tok){ deck.innerHTML='<div class="load">Entrá con tu cuenta de GrandBar.</div>'; return; }
+    try{ const r=await fetch(FN+'?vista=presentacion&id='+encodeURIComponent(id),{headers:{Authorization:'Bearer '+tok}}); d=await r.json(); if(!r.ok) throw new Error(d.error||'No se pudo cargar.'); }
+    catch(e){ deck.innerHTML='<div class="load">'+esc(e.message)+'</div>'; return; }
+    document.getElementById('bMail').hidden=false;
+  }
   const p=d.presentacion, items=p.datos||[], preg=d.preguntas||[];
   document.title=p.titulo+' · GrandBar';
   document.getElementById('barTit').innerHTML=esc(p.titulo)+'<small>'+esc(p.proveedor)+' · '+items.length+' ejecuciones</small>';
@@ -331,7 +362,7 @@ async function cargar(){
   deck.innerHTML=cover+(items.length?items.map((it,i)=>slideEx(it,i+1,preg)).join(''):'<div class="load">No hubo ejecuciones en este período.</div>');
   iniciarCarruseles(deck);
   animarAlBajar(deck);
-  DECK={p,items};
+  DECK={p,items,id};
   document.getElementById('bPresentar').disabled=false;
   const q=new URLSearchParams(location.search);
   if(q.has('presentar')) abrirShow(Math.max(0,(+q.get('p')||1)-1),false);
@@ -644,6 +675,52 @@ document.getElementById('show').addEventListener('click',e=>{
   (e.clientX-r.left)<r.width*.28?irShow(SH.cur-1):irShow(SH.cur+1);
 });
 document.getElementById('bPresentar').addEventListener('click',()=>abrirShow(0,true));
+
+// ---- Enviar por mail: link que abre la presentación sin usuario. El mail lo escribe y lo manda una persona.
+const $m=id=>document.getElementById(id);
+async function linkAccion(accion,extra){
+  const tok=await token(); if(!tok) throw new Error('Entrá con tu cuenta de GrandBar.');
+  const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify(Object.assign({accion,id:DECK.id},extra||{}))});
+  const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'No se pudo.'); return d.token;
+}
+const linkDe=t=>location.origin+location.pathname+'?t='+encodeURIComponent(t);
+function textoMail(url){
+  const p=DECK.p;
+  return { asunto:p.titulo+' · GrandBar',
+    cuerpo:'Hola,\n\nTe comparto la presentación "'+p.titulo+'" ('+fmes(p.periodo)+').\n\nLa podés ver acá:\n'+url+'\n\nCon el botón "▶ Presentar" se ve en pantalla completa, con las fotos y los videos de cada ejecución.\n\nSaludos,\nGrandBar Distribuciones' };
+}
+function msgMail(t,err){ const m=$m('mMsg'); m.textContent=t||''; m.style.color=err?'var(--campari)':'#2e7d4f'; }
+function botonesMail(on){ ['mCopiar','mGmail','mOtro'].forEach(i=>$m(i).disabled=!on); }
+async function prepararLink(nuevo){
+  botonesMail(false); $m('mLink').value=''; msgMail('');
+  try{ const t=await linkAccion('pres_link',nuevo?{nuevo:true}:null); $m('mLink').value=linkDe(t); botonesMail(true); if(nuevo) msgMail('Listo: link nuevo. El anterior ya no anda.'); }
+  catch(e){ msgMail(e.message,true); }
+}
+$m('bMail').addEventListener('click',()=>{ $m('mMail').hidden=false; prepararLink(false); });
+$m('mCerrar').addEventListener('click',()=>{ $m('mMail').hidden=true; });
+$m('mMail').addEventListener('click',e=>{ if(e.target.id==='mMail') $m('mMail').hidden=true; });
+$m('mCopiar').addEventListener('click',async()=>{
+  const v=$m('mLink').value; if(!v) return;
+  try{ await navigator.clipboard.writeText(v); }catch(e){ $m('mLink').select(); document.execCommand('copy'); }
+  msgMail('Link copiado. Pegalo en el mail.');
+});
+$m('mGmail').addEventListener('click',()=>{
+  const v=$m('mLink').value; if(!v) return; const t=textoMail(v);
+  window.open('https://mail.google.com/mail/?view=cm&fs=1&su='+encodeURIComponent(t.asunto)+'&body='+encodeURIComponent(t.cuerpo),'_blank','noopener');
+});
+$m('mOtro').addEventListener('click',()=>{
+  const v=$m('mLink').value; if(!v) return; const t=textoMail(v);
+  location.href='mailto:?subject='+encodeURIComponent(t.asunto)+'&body='+encodeURIComponent(t.cuerpo);
+});
+$m('mQuitar').addEventListener('click',async()=>{
+  if(!confirm('¿Desactivar el link? Quien lo tenga ya no va a poder ver la presentación.')) return;
+  try{ await linkAccion('pres_link_quitar'); $m('mLink').value=''; botonesMail(false); msgMail('Link desactivado. Para mandarla de nuevo, tocá "Crear un link nuevo".'); }
+  catch(e){ msgMail(e.message,true); }
+});
+$m('mNuevo').addEventListener('click',()=>{
+  if($m('mLink').value&&!confirm('Se crea un link nuevo y el anterior deja de andar. ¿Seguimos?')) return;
+  prepararLink(true);
+});
 
 cargar();
 </script>

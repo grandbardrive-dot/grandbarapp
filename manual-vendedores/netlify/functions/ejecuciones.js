@@ -72,10 +72,58 @@ const numOf = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d
 const arrTxt = (v, max, n) => (Array.isArray(v) ? v : []).map(x => texto(x, max)).filter(Boolean).slice(0, n || 30);
 const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 
+// Firma las fotos/videos de la carpeta privada (las que ya son URL pública pasan tal cual).
+async function firmarMedios(st, filas, conMedios, expiresIn) {
+  const todos = [].concat(...filas.map(f => (f.fotos || [])));
+  const url = {};
+  todos.forEach(p => { if (/^https?:\/\//i.test(String(p))) url[p] = p; });
+  const paths = todos.filter(p => !/^https?:\/\//i.test(String(p)));
+  if (paths.length) {
+    const r = await st('object/sign/' + BUCKET, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn, paths }) });
+    const lista = r.ok ? await r.json() : [];
+    (Array.isArray(lista) ? lista : []).forEach(x => { if (x && x.signedURL) url[x.path] = HUB_URL + '/storage/v1' + x.signedURL; });
+  }
+  return filas.map(f => {
+    const o = { ...f, fotos_url: (f.fotos || []).map(p => url[p]).filter(Boolean) };
+    if (conMedios) o.medios = (f.fotos || []).map(p => ({ p, u: url[p] || null }));
+    return o;
+  });
+}
+// Presentación compartida por link (para mandarla por mail): el que la abre NO ve bajas
+// ni números negativos (ni siquiera en los datos), ni códigos internos.
+const esLinkToken = v => /^[A-Za-z0-9_-]{20,64}$/.test(String(v || ''));
+function resPublico(r) {
+  if (!r || typeof r !== 'object') return null;
+  const o = { ...r }; delete o._auto;
+  const a = Number(o.copas_normal), d = Number(o.copas_accion);
+  if (o.copas_normal != null && o.copas_accion != null && Number.isFinite(a) && Number.isFinite(d) && d < a) {
+    ['copas_normal', 'copas_accion', 'uplift', 'uplift_pct', '_fuente', '_prelim'].forEach(k => delete o[k]);
+  }
+  Object.keys(o).forEach(k => { if (typeof o[k] === 'number' && o[k] < 0) delete o[k]; });
+  return o;
+}
+
 exports.handler = async (event) => {
   try {
     const srole = process.env.HUB_SERVICE_ROLE;
     if (!srole) return json(500, { error: 'Falta HUB_SERVICE_ROLE' });
+    // ---- Presentación por link (sin usuario): ?vista=presentacion_publica&t=<token del link> ----
+    const qp0 = event.queryStringParameters || {};
+    if (event.httpMethod === 'GET' && qp0.vista === 'presentacion_publica') {
+      if (!esLinkToken(qp0.t)) return json(404, { error: 'El link no es válido.' });
+      const cabS = { apikey: srole, Authorization: 'Bearer ' + srole };
+      const r = await fetch(HUB_URL + '/rest/v1/presentaciones?link_token=eq.' + encodeURIComponent(qp0.t) + '&select=titulo,proveedor,periodo,datos', { headers: cabS });
+      const p = r.ok ? (await r.json())[0] : null;
+      if (!p) return json(404, { error: 'Este link ya no está activo. Pedile a GrandBar uno nuevo.' });
+      const items = (Array.isArray(p.datos) ? p.datos : []).map(it => ({
+        tipo_nombre: it.tipo_nombre || null, cliente_nombre: it.cliente_nombre || null, vendedor_nombre: it.vendedor_nombre || null,
+        fuente: it.fuente || null, comentario: it.comentario || null, resultado: resPublico(it.resultado), fotos: it.fotos || [],
+      }));
+      const stS = (path, opts = {}) => fetch(HUB_URL + '/storage/v1/' + path, { ...opts, headers: Object.assign({}, cabS, opts.headers || {}) });
+      // links de fotos/videos por 6 h (alcanza para verla tranquila); no se devuelven las rutas internas
+      const conFotos = (await firmarMedios(stS, items, false, 6 * 3600)).map(({ fotos, ...x }) => x);
+      return json(200, { publica: true, presentacion: { titulo: p.titulo, proveedor: p.proveedor, periodo: p.periodo, total: conFotos.length, datos: conFotos }, preguntas: PREGUNTAS });
+    }
     const token = (event.headers.authorization || event.headers.Authorization || '').replace(/^Bearer\s+/i, '').trim();
     if (!token || token === 'null' || token === 'undefined') return json(401, { error: 'Sin sesión' });
     const uRes = await fetch(HUB_URL + '/auth/v1/user', { headers: { apikey: HUB_ANON, Authorization: 'Bearer ' + token } });
@@ -106,23 +154,7 @@ exports.handler = async (event) => {
     }
     // Links temporales (1 h) para las fotos de la carpeta privada.
     // conMedios: además devuelve medios = [{p, u}] en el mismo orden que fotos (para el editor).
-    async function firmar(filas, conMedios) {
-      const todos = [].concat(...filas.map(f => (f.fotos || [])));
-      const url = {};
-      // Las que ya son URL pública (ej. fotos de ejemplo) pasan tal cual; el resto se firma.
-      todos.forEach(p => { if (/^https?:\/\//i.test(String(p))) url[p] = p; });
-      const paths = todos.filter(p => !/^https?:\/\//i.test(String(p)));
-      if (paths.length) {
-        const r = await st('object/sign/' + BUCKET, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600, paths }) });
-        const lista = r.ok ? await r.json() : [];
-        (Array.isArray(lista) ? lista : []).forEach(x => { if (x && x.signedURL) url[x.path] = HUB_URL + '/storage/v1' + x.signedURL; });
-      }
-      return filas.map(f => {
-        const o = { ...f, fotos_url: (f.fotos || []).map(p => url[p]).filter(Boolean) };
-        if (conMedios) o.medios = (f.fotos || []).map(p => ({ p, u: url[p] || null }));
-        return o;
-      });
-    }
+    const firmar = (filas, conMedios) => firmarMedios(st, filas, conMedios, 3600);
     const puntosDe = async (uid) => {
       const r = await hub('ejecuciones?usuario_id=eq.' + encodeURIComponent(uid) + '&estado=eq.aprobada&select=proveedor,puntos');
       const map = {};
@@ -531,6 +563,25 @@ exports.handler = async (event) => {
       const r = await sb('presentaciones?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ datos: items }) });
       if (!r.ok) return json(502, { error: 'No se pudo guardar el autollenado.' });
       return json(200, { ok: true, report });
+    }
+    // ============ Link para compartir la presentación por mail (admin) ============
+    // pres_link: devuelve el link activo (lo crea si no hay). nuevo:true = link nuevo (el anterior deja de andar).
+    // pres_link_quitar: desactiva el link (el que lo tenga ya no la puede ver).
+    if (b.accion === 'pres_link' || b.accion === 'pres_link_quitar') {
+      if (!esAdmin) return json(403, { error: 'No autorizado.' });
+      if (!esUuid(b.id)) return json(400, { error: 'Falta la presentación.' });
+      const p = (await hub('presentaciones?id=eq.' + b.id + '&select=id,link_token'))[0];
+      if (!p) return json(404, { error: 'No encontré la presentación.' });
+      if (b.accion === 'pres_link_quitar') {
+        const r = await sb('presentaciones?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ link_token: null }) });
+        if (!r.ok) return json(500, { error: 'No se pudo desactivar el link.' });
+        return json(200, { ok: true, token: null });
+      }
+      if (p.link_token && !b.nuevo) return json(200, { ok: true, token: p.link_token });
+      const tok = require('crypto').randomBytes(18).toString('base64url');   // 24 caracteres, imposible de adivinar
+      const r = await sb('presentaciones?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ link_token: tok }) });
+      if (!r.ok) return json(500, { error: 'No se pudo crear el link.' });
+      return json(200, { ok: true, token: tok });
     }
     // ============ Borrar presentación (admin) ============
     if (b.accion === 'pres_borrar') {
