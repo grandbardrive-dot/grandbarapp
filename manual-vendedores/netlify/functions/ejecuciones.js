@@ -394,6 +394,7 @@ exports.handler = async (event) => {
         // Unidad de venta elegida a mano (copas, tragos, botellas, combos, etc.).
         const uni = texto(r.unidad, 20);
         if (uni) { out.unidad = uni; hay = true; }
+        if (r._marca) { out._marca = texto(r._marca, 40); hay = true; }
         return hay ? out : null;
       };
       const datos = b.datos.slice(0, 2000).map(it => {
@@ -401,6 +402,7 @@ exports.handler = async (event) => {
         const fotos = (Array.isArray(it.fotos) ? it.fotos : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 10);
         return {
           tipo_nombre: texto(it.tipo_nombre, 200), cliente_nombre: texto(it.cliente_nombre, 200),
+          cliente_codigo: texto(it.cliente_codigo, 30),
           vendedor_nombre: texto(it.vendedor_nombre, 120), fuente: texto(it.fuente, 20) || 'kaf',
           comentario: texto(it.comentario, 500), resultado: limpiarRes(it.resultado), fotos,
           created_at: it.created_at || new Date().toISOString(),
@@ -411,6 +413,95 @@ exports.handler = async (event) => {
       const r = await sb('presentaciones?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patch) });
       if (!r.ok) return json(502, { error: 'No se pudo guardar.' });
       return json(200, { ok: true, total: datos.length });
+    }
+    // ============ Autollenar presentación con el ERP (admin) ============
+    // Engancha cada punto de venta (nombre libre) con su cliente del ERP y trae
+    // las botellas de la familia Campari (Aperol/Campari/Skyy) de ANTES del Q4
+    // (jul–sep, promedio mensual) vs el Q4 (oct–nov), para no cargar a mano.
+    if (b.accion === 'pres_autofill') {
+      if (!esAdmin) return json(403, { error: 'No autorizado.' });
+      if (!esUuid(b.id)) return json(400, { error: 'Falta la presentación.' });
+      const p = (await hub('presentaciones?id=eq.' + b.id + '&select=*'))[0];
+      if (!p) return json(404, { error: 'No encontré la presentación.' });
+      const items = Array.isArray(p.datos) ? p.datos : [];
+
+      const manRpc = async (fn, body) => {
+        const r = await fetch(MAN_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+        return r.ok ? r.json() : [];
+      };
+      // Clientes del ERP, normalizados para el match por nombre.
+      const clientes = await manRpc('clientes_lite', {});
+      const cli = (Array.isArray(clientes) ? clientes : []).map(c => ({ cod: String(c.codigo_cliente || ''), nom: String(c.nombre || ''), n: nrm(c.nombre) })).filter(c => c.cod && c.n);
+      const baseDe = (nombre) => nrm(nombre).replace(/\d+$/, ''); // saca el número de atrás ("Conga 11" → "conga")
+      const matchCliente = (nombre) => {
+        const base = baseDe(nombre);
+        if (base.length < 3) return { estado: 'sin_cliente', cands: [] };
+        const exact = cli.filter(c => c.n === base);
+        if (exact.length === 1) return { cod: exact[0].cod, estado: 'ok' };
+        if (exact.length > 1) return { estado: 'ambiguo', cands: exact.slice(0, 8) };
+        const pref = cli.filter(c => c.n.startsWith(base));
+        if (pref.length === 1) return { cod: pref[0].cod, estado: 'ok' };
+        if (pref.length > 1) return { estado: 'ambiguo', cands: pref.slice(0, 8) };
+        return { estado: 'sin_cliente', cands: [] };
+      };
+      const marcasDe = (tipo) => {
+        const t = nrm(tipo);
+        if (t.includes('aperol') || t.includes('spritz')) return ['aperol'];
+        if (t.includes('campari')) return ['campari'];
+        if (t.includes('skyy') || t.includes('jungle')) return ['skyy'];
+        return ['aperol', 'campari', 'skyy']; // familia Campari
+      };
+      const marcaLabel = (ms) => ms.length === 1 ? ({ aperol: 'Aperol', campari: 'Campari', skyy: 'Skyy' }[ms[0]]) : 'Familia Campari';
+
+      // 1) Resolver cliente de cada ítem (respeta el que ya esté enganchado a mano).
+      const report = { total: items.length, completadas: 0, ambiguas: [], sin_cliente: [], sin_ventas: [] };
+      items.forEach((it, i) => {
+        if (it.cliente_codigo) return;
+        const m = matchCliente(it.cliente_nombre || '');
+        if (m.estado === 'ok') it.cliente_codigo = m.cod;
+        else if (m.estado === 'ambiguo') report.ambiguas.push({ i, nombre: it.cliente_nombre || '', candidatos: m.cands.map(c => ({ codigo: c.cod, nombre: c.nom })) });
+        else report.sin_cliente.push({ i, nombre: it.cliente_nombre || '' });
+      });
+
+      // 2) Traer ventas de la familia Campari para los clientes enganchados.
+      const codes = [...new Set(items.map(it => it.cliente_codigo).filter(Boolean))];
+      const BASE = ['2026-07', '2026-08', '2026-09'], Q4 = ['2026-10', '2026-11'];
+      const ventas = codes.length ? await manRpc('pres_ventas_marca', { codes, desde: '2026-07-01', hasta: '2026-12-01' }) : [];
+      const map = {}; // cod -> marca -> mes -> botellas
+      (Array.isArray(ventas) ? ventas : []).forEach(v => {
+        const c = String(v.cliente_codigo), mk = String(v.marca), mes = String(v.mes);
+        ((map[c] = map[c] || {})[mk] = map[c][mk] || {})[mes] = Number(v.botellas) || 0;
+      });
+      const suma = (c, marcas, meses) => {
+        let s = 0; const mm = map[c] || {};
+        marcas.forEach(mk => { const byMes = mm[mk] || {}; meses.forEach(me => { s += byMes[me] || 0; }); });
+        return s;
+      };
+
+      // 3) Rellenar números de cada ítem con cliente.
+      items.forEach(it => {
+        if (!it.cliente_codigo) return;
+        const marcas = marcasDe(it.tipo_nombre || '');
+        const baseTot = suma(it.cliente_codigo, marcas, BASE);
+        const q4Tot = suma(it.cliente_codigo, marcas, Q4);
+        if (baseTot === 0 && q4Tot === 0) { report.sin_ventas.push({ i: items.indexOf(it), nombre: it.cliente_nombre || '', codigo: it.cliente_codigo }); return; }
+        const r = it.resultado && typeof it.resultado === 'object' ? { ...it.resultado } : {};
+        r.unidad = 'botellas';
+        r.producto = r.producto || marcaLabel(marcas);
+        r.copas_normal = Math.round(baseTot / BASE.length); // promedio mensual antes del Q4
+        r.copas_accion = Math.round(q4Tot / Q4.length);     // promedio mensual en el Q4
+        r.botellas = Math.round(q4Tot);                      // total comprado en el Q4
+        const bn = r.copas_normal, ba = r.copas_accion;
+        r.uplift = Math.round(ba - bn);
+        r.uplift_pct = bn > 0 ? Math.round((ba / bn - 1) * 100) : null;
+        r._auto = true; r._marca = marcaLabel(marcas);
+        it.resultado = r;
+        report.completadas++;
+      });
+
+      const r = await sb('presentaciones?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ datos: items }) });
+      if (!r.ok) return json(502, { error: 'No se pudo guardar el autollenado.' });
+      return json(200, { ok: true, report });
     }
     // ============ Borrar presentación (admin) ============
     if (b.accion === 'pres_borrar') {

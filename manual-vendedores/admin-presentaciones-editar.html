@@ -55,11 +55,13 @@
   <div class="t" id="tit">Editar presentación<small id="sub"></small></div>
   <div class="sp"></div>
   <span class="msg" id="msg" style="color:#fff"></span>
+  <button class="btn claro sm" id="erp">⚡ Traer del ERP</button>
   <a class="btn claro sm" id="ver" target="_blank">Ver deck</a>
   <button class="btn gold" id="save" disabled>Guardar cambios</button>
 </div>
 <div class="wrap">
-  <div class="tip">Editá el nombre de la ejecución, el punto de venta y los números de cada una. Con la flecha ▲▼ cambiás el orden y con 🗑 sacás una ejecución del deck. Las fotos y videos no se tocan acá. Cuando termines, tocá <b>Guardar cambios</b>.</div>
+  <div class="tip"><b>⚡ Traer del ERP</b> engancha cada punto de venta con su cliente del sistema y trae solo las <b>botellas de la familia Campari</b> (Aperol/Campari/Skyy): el promedio mensual de <b>jul–sep</b> (antes) vs <b>oct–nov</b> (Q4). Así no cargás a mano. Los que tengan varias sucursales (ej. Zitto) o no matcheen quedan para enganchar vos con el <b>código de cliente</b>. Después podés ajustar cualquier número y tocar <b>Guardar cambios</b>.</div>
+  <div id="rep"></div>
   <div id="lista"><div class="empty">Cargando…</div></div>
 </div>
 <datalist id="unidades">
@@ -107,6 +109,10 @@ function render(){
           '<div><label class="fl">Unidad de venta</label><input data-uni="'+i+'" list="unidades" value="'+esc(r.unidad||(canal==='off'?'botellas':'copas'))+'" placeholder="copas, tragos, botellas, combos…"></div>'+
           '<div><label class="fl">Marca / producto</label><input data-r="producto" value="'+esc(r.producto||'')+'"></div>'+
         '</div>'+
+        '<div class="g2">'+
+          '<div><label class="fl">Cliente ERP (código) '+(it.cliente_codigo?'✓ enganchado':'<span style="color:var(--ink3)">sin enganchar</span>')+'</label><input data-cc="'+i+'" value="'+esc(it.cliente_codigo||'')+'" placeholder="ej. 09963"></div>'+
+          '<div>'+(r._auto?'<span class="fl">&nbsp;</span><div style="font-size:12px;color:var(--green);font-weight:700;padding-top:7px">⚡ Números traídos del ERP'+(r._marca?' · '+esc(r._marca):'')+'</div>':'')+'</div>'+
+        '</div>'+
         '<details'+(tieneNums(r)?' open':'')+'><summary>Números y resultado ▾</summary>'+
           '<div class="nums">'+
             '<div class="g3">'+
@@ -133,6 +139,7 @@ function render(){
     if(el.value===''){ delete ITEMS[i].resultado[k]; } else { ITEMS[i].resultado[k]= (el.type==='number')?Number(el.value):el.value; }
     dirty(); });
   $('lista').querySelectorAll('[data-uni]').forEach(el=>el.onchange=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const v=el.value.trim(); if(v) ITEMS[i].resultado.unidad=v; else delete ITEMS[i].resultado.unidad; render(); dirty(); });
+  $('lista').querySelectorAll('[data-cc]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; const v=el.value.trim(); if(v) ITEMS[i].cliente_codigo=v; else delete ITEMS[i].cliente_codigo; dirty(); });
   $('lista').querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>mover(+b.dataset.up,-1));
   $('lista').querySelectorAll('[data-down]').forEach(b=>b.onclick=()=>mover(+b.dataset.down,1));
   $('lista').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.del; if(confirm('¿Sacar "'+(ITEMS[i].cliente_nombre||ITEMS[i].tipo_nombre||'esta ejecución')+'" del deck?')){ ITEMS.splice(i,1); render(); dirty(); } });
@@ -155,18 +162,51 @@ async function cargar(){
   $('ver').href='/presentacion.html?id='+encodeURIComponent(ID);
   render();
 }
-$('save').onclick=async()=>{
-  const btn=$('save'); btn.disabled=true; const t0=btn.textContent; btn.textContent='Guardando…'; $('msg').style.color='#fff'; $('msg').textContent='';
+async function guardar(silent){
+  const btn=$('save'); btn.disabled=true; const t0=btn.textContent; if(!silent){ btn.textContent='Guardando…'; $('msg').style.color='#fff'; $('msg').textContent=''; }
+  const tok=await token(); if(!tok){ if(!silent){ $('msg').style.color='#ffb3ab'; $('msg').textContent='Entrá de nuevo.'; } btn.disabled=false; btn.textContent=t0; throw new Error('sin sesión'); }
+  const datos=ITEMS.map(it=>({ tipo_nombre:it.tipo_nombre, cliente_nombre:it.cliente_nombre, cliente_codigo:it.cliente_codigo,
+    vendedor_nombre:it.vendedor_nombre, fuente:it.fuente, comentario:it.comentario, resultado:it.resultado, fotos:it.fotos||[], created_at:it.created_at }));
+  const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({accion:'pres_editar',id:ID,datos})});
+  const d=await r.json().catch(()=>({})); if(!r.ok){ btn.disabled=false; btn.textContent=t0; throw new Error(d.error||'No se pudo guardar.'); }
+  if(!silent){ $('msg').style.color='#bff0c8'; $('msg').textContent='Guardado ✓ ('+(d.total||datos.length)+')'; $('sub').textContent=($('sub').textContent.split(' · ')[0])+' · '+(d.total||datos.length)+' ejecuciones'; }
+  btn.textContent=t0; return d;
+}
+$('save').onclick=()=>guardar(false).catch(()=>{});
+
+function pintarReporte(rep){
+  if(!rep){ $('rep').innerHTML=''; return; }
+  const chip=(n,t,c)=>'<span style="display:inline-block;background:'+c+';border-radius:8px;padding:4px 10px;font-size:12.5px;font-weight:700;margin:3px 6px 3px 0">'+n+' '+t+'</span>';
+  let h='<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:16px">';
+  h+='<div style="font-weight:800;margin-bottom:6px">Resultado del ERP</div>';
+  h+=chip(rep.completadas,'completadas','#E7F1EC');
+  if(rep.ambiguas&&rep.ambiguas.length) h+=chip(rep.ambiguas.length,'a elegir sucursal','#FDF2D6');
+  if(rep.sin_cliente&&rep.sin_cliente.length) h+=chip(rep.sin_cliente.length,'sin cliente','#F3E3E0');
+  if(rep.sin_ventas&&rep.sin_ventas.length) h+=chip(rep.sin_ventas.length,'sin ventas Campari','#EEE');
+  if(rep.ambiguas&&rep.ambiguas.length){
+    h+='<div style="margin-top:10px;font-size:13px"><b>Para enganchar a mano</b> (tienen varias sucursales). Copiá el código en el campo <i>Cliente ERP</i> de cada una y volvé a tocar ⚡:';
+    h+=rep.ambiguas.map(a=>'<div style="margin-top:7px"><b>'+esc(a.nombre)+'</b>: '+a.candidatos.map(c=>'<code style="background:#f3f0e9;padding:1px 5px;border-radius:5px">'+esc(c.codigo)+'</code> '+esc(c.nombre)).join(' &nbsp;·&nbsp; ')+'</div>').join('');
+    h+='</div>';
+  }
+  if(rep.sin_cliente&&rep.sin_cliente.length){
+    h+='<div style="margin-top:10px;font-size:13px;color:var(--ink2)"><b>No encontré cliente</b> para: '+rep.sin_cliente.map(x=>esc(x.nombre)).join(' · ')+'</div>';
+  }
+  h+='</div>'; $('rep').innerHTML=h;
+}
+$('erp').onclick=async()=>{
+  if(!confirm('Voy a enganchar cada punto de venta con su cliente del ERP y traer las botellas de la familia Campari (antes vs Q4). Los números de las que enganche se reemplazan por los del sistema. ¿Sigo?')) return;
+  const btn=$('erp'); btn.disabled=true; const t0=btn.textContent; btn.textContent='Trayendo…'; $('msg').style.color='#fff'; $('msg').textContent='';
   try{
     const tok=await token(); if(!tok) throw new Error('Entrá de nuevo.');
-    const datos=ITEMS.map(it=>({ tipo_nombre:it.tipo_nombre, cliente_nombre:it.cliente_nombre, vendedor_nombre:it.vendedor_nombre,
-      fuente:it.fuente, comentario:it.comentario, resultado:it.resultado, fotos:it.fotos||[], created_at:it.created_at }));
-    const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({accion:'pres_editar',id:ID,datos})});
-    const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'No se pudo guardar.');
-    $('msg').style.color='#bff0c8'; $('msg').textContent='Guardado ✓ ('+(d.total||datos.length)+')';
-    $('sub').textContent=($('sub').textContent.split(' · ')[0])+' · '+(d.total||datos.length)+' ejecuciones';
-  }catch(e){ $('msg').style.color='#ffb3ab'; $('msg').textContent=e.message; btn.disabled=false; }
-  finally{ btn.textContent=t0; }
+    if(!$('save').disabled){ await guardar(true); } // guardar los códigos cargados a mano
+    const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({accion:'pres_autofill',id:ID})});
+    const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'No se pudo.');
+    await cargar();
+    pintarReporte(d.report);
+    $('msg').style.color='#bff0c8'; $('msg').textContent='Listo: '+(d.report?d.report.completadas:0)+' completadas';
+    $('save').disabled=true;
+  }catch(e){ $('msg').style.color='#ffb3ab'; $('msg').textContent=e.message; }
+  finally{ btn.disabled=false; btn.textContent=t0; }
 };
 window.addEventListener('beforeunload',e=>{ if(!$('save').disabled){ e.preventDefault(); e.returnValue=''; } });
 cargar();
