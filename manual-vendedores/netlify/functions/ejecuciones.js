@@ -19,6 +19,9 @@ const MAN_KEY = 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
 const BUCKET = 'acciones-evidencias';
 const PREF = 'ejec/';
 const MAX_FOTOS = 3, MAX_BYTES = 3 * 1024 * 1024;
+// Presentaciones: fotos y videos por ejecución (en el deck van pasando en la misma filmina).
+const MAX_MEDIOS_PRES = 12;
+const TIPOS_PRES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp' };
 
 const CARGAN = ['ventas', 'mayorista', 'desarrollo', 'diseno'];
 const KAF = ['kaf'];
@@ -102,7 +105,8 @@ exports.handler = async (event) => {
       return { valor_punto: numOf(c.valor_punto, 100), nota: c.nota || null, modo: c.modo || 'plata', premio: c.premio || null };
     }
     // Links temporales (1 h) para las fotos de la carpeta privada.
-    async function firmar(filas) {
+    // conMedios: además devuelve medios = [{p, u}] en el mismo orden que fotos (para el editor).
+    async function firmar(filas, conMedios) {
       const todos = [].concat(...filas.map(f => (f.fotos || [])));
       const url = {};
       // Las que ya son URL pública (ej. fotos de ejemplo) pasan tal cual; el resto se firma.
@@ -113,7 +117,11 @@ exports.handler = async (event) => {
         const lista = r.ok ? await r.json() : [];
         (Array.isArray(lista) ? lista : []).forEach(x => { if (x && x.signedURL) url[x.path] = HUB_URL + '/storage/v1' + x.signedURL; });
       }
-      return filas.map(f => ({ ...f, fotos_url: (f.fotos || []).map(p => url[p]).filter(Boolean) }));
+      return filas.map(f => {
+        const o = { ...f, fotos_url: (f.fotos || []).map(p => url[p]).filter(Boolean) };
+        if (conMedios) o.medios = (f.fotos || []).map(p => ({ p, u: url[p] || null }));
+        return o;
+      });
     }
     const puntosDe = async (uid) => {
       const r = await hub('ejecuciones?usuario_id=eq.' + encodeURIComponent(uid) + '&estado=eq.aprobada&select=proveedor,puntos');
@@ -188,7 +196,7 @@ exports.handler = async (event) => {
         const p = (await hub('presentaciones?id=eq.' + qp.id + '&select=*'))[0];
         if (!p) return json(404, { error: 'No encontré la presentación.' });
         const items = Array.isArray(p.datos) ? p.datos : [];
-        const conFotos = await firmar(items);
+        const conFotos = await firmar(items, true);
         return json(200, { presentacion: { ...p, datos: conFotos }, preguntas: PREGUNTAS });
       }
 
@@ -399,7 +407,7 @@ exports.handler = async (event) => {
       };
       const datos = b.datos.slice(0, 2000).map(it => {
         it = it || {};
-        const fotos = (Array.isArray(it.fotos) ? it.fotos : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 10);
+        const fotos = (Array.isArray(it.fotos) ? it.fotos : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, MAX_MEDIOS_PRES);
         return {
           tipo_nombre: texto(it.tipo_nombre, 200), cliente_nombre: texto(it.cliente_nombre, 200),
           cliente_codigo: texto(it.cliente_codigo, 30),
@@ -413,6 +421,21 @@ exports.handler = async (event) => {
       const r = await sb('presentaciones?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patch) });
       if (!r.ok) return json(502, { error: 'No se pudo guardar.' });
       return json(200, { ok: true, total: datos.length });
+    }
+    // ============ Subir fotos/videos a una ejecución de la presentación (admin) ============
+    // Devuelve un link firmado para que el navegador suba el archivo DIRECTO al storage
+    // (así un video de hasta 50 MB no pasa por la función, que tiene límite de 6 MB).
+    // El editor después guarda el path en fotos[] de la ejecución con pres_editar.
+    if (b.accion === 'pres_subir_url') {
+      if (!esAdmin) return json(403, { error: 'No autorizado.' });
+      if (!esUuid(b.id)) return json(400, { error: 'Falta la presentación.' });
+      const ext = TIPOS_PRES[String(b.tipo || '').toLowerCase()];
+      if (!ext) return json(400, { error: 'Ese archivo no es una foto (jpg, png, webp) ni un video (mp4, mov, webm).' });
+      const p = PREF + 'pres/' + b.id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+      const r = await st('object/upload/sign/' + BUCKET + '/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const d = r.ok ? await r.json().catch(() => ({})) : {};
+      if (!d.url) return json(502, { error: 'No se pudo preparar la subida. Probá de nuevo.' });
+      return json(200, { ok: true, path: p, url: HUB_URL + '/storage/v1' + d.url });
     }
     // ============ Autollenar presentación con el ERP (admin) ============
     // Engancha cada punto de venta (nombre libre) con su cliente del ERP y trae

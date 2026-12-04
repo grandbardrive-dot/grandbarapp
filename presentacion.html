@@ -30,6 +30,19 @@
   .ex .foto{width:52%;background:#2a1416;flex:none;overflow:hidden}
   .ex .foto img,.ex .foto video{width:100%;height:100%;object-fit:cover;display:block;background:#000}
   .ex .foto.ph{display:flex;align-items:center;justify-content:center;color:#7a5b50;font-size:14px}
+  /* varias fotos/videos por ejecución: van pasando en la misma filmina */
+  .car{position:relative;cursor:pointer;user-select:none}
+  .car .m{position:absolute;inset:0;opacity:0;transition:opacity .8s ease;overflow:hidden;background:#140b0c}
+  .car .m.on{opacity:1;z-index:1}
+  .car .m.alto img.fg,.car .m.alto video{object-fit:contain;position:relative;background:transparent}
+  .car .m.alto .bg{display:block}
+  .car .m .bg{display:none;position:absolute;inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(22px) brightness(.55);background:none}
+  .car .cnt{position:absolute;top:12px;right:12px;z-index:3;background:rgba(0,0,0,.5);color:#fff;font-size:11.5px;font-weight:700;border-radius:20px;padding:3px 10px;letter-spacing:.03em}
+  .car .dots{position:absolute;left:0;right:0;bottom:12px;z-index:3;display:flex;justify-content:center;gap:6px}
+  .car .dots i{width:7px;height:7px;border-radius:4px;background:rgba(255,255,255,.5);transition:width .35s,background .35s}
+  .car .dots i.on{background:#fff;width:22px}
+  .car .son{position:absolute;left:12px;top:12px;z-index:3;border:0;background:rgba(0,0,0,.5);color:#fff;border-radius:20px;font:inherit;font-size:12px;font-weight:700;padding:4px 10px;cursor:pointer;display:none}
+  .car.vid .son{display:block}
   .ex .body{flex:1;padding:4.2% 4.6%;display:flex;flex-direction:column;min-width:0}
   .ex .num{color:var(--campari);font-weight:800;font-size:13px;letter-spacing:.04em}
   .ex h2{font-family:Fraunces,serif;font-weight:700;font-size:clamp(19px,2.6vw,30px);line-height:1.05;margin:4px 0 3px}
@@ -47,6 +60,15 @@
     .bar{display:none} body{background:#fff}
     .deck{max-width:none;margin:0;padding:0;gap:0}
     .slide{border:0;border-radius:0;box-shadow:none;aspect-ratio:16/9;width:100%;page-break-after:always;break-after:page}
+    /* en el PDF: mosaico con hasta 4 fotos de la ejecución (los videos no se imprimen) */
+    .car .cnt,.car .dots,.car .son{display:none!important}
+    .car{display:grid;gap:3px;background:#140b0c}
+    .car .m{display:none;position:relative;inset:auto;opacity:1;transition:none}
+    .car .m.pr{display:block}
+    .car.g2{grid-template-columns:1fr 1fr}
+    .car.g3{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}.car.g3 .m.pr1{grid-row:span 2}
+    .car.g4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+    .car .m .bg{display:none!important}.car .m.alto img.fg{object-fit:cover}
     @page{size:A4 landscape;margin:0}
   }
 </style>
@@ -84,21 +106,34 @@ function kpisDe(r,preg){
   if(r.botellas!=null) h+=chip(nf(r.botellas),'botellas compradas');
   return h;
 }
+const esVidU=u=>/\.(mp4|webm|mov|m4v|3gp|quicktime)(\?|#|$)/i.test(u||'');
+// Foto/video de la ejecución. Si hay varios, van pasando en la misma filmina (carrusel).
+function mediosEx(urls){
+  if(!urls.length) return '<div class="foto ph">sin foto</div>';
+  if(urls.length===1 && !esVidU(urls[0])) return '<div class="foto"><img src="'+esc(urls[0])+'" alt="" loading="lazy"></div>';
+  // para el PDF: hasta 4 fotos (si no hay fotos, el primer video)
+  let fotos=urls.map((u,j)=>esVidU(u)?-1:j).filter(j=>j>=0).slice(0,4);
+  if(!fotos.length) fotos=[0];
+  const ms=urls.map((u,j)=>{
+    const pr=fotos.includes(j)?' pr'+(j===fotos[0]?' pr1':''):'';
+    return esVidU(u)
+      ? '<div class="m v'+pr+(j===0?' on':'')+'"><video data-src="'+esc(u)+'" muted playsinline preload="none"></video></div>'
+      : '<div class="m'+pr+(j===0?' on':'')+'"><img class="bg" src="'+esc(u)+'" alt=""><img class="fg" src="'+esc(u)+'" alt="" loading="lazy"></div>';
+  }).join('');
+  const varios=urls.length>1;
+  return '<div class="foto car g'+fotos.length+'">'+ms+
+    (varios?'<div class="cnt">1 / '+urls.length+'</div><div class="dots">'+urls.map((u,j)=>'<i'+(j===0?' class="on"':'')+'></i>').join('')+'</div>':'')+
+    '<button class="son" type="button">🔇 Activar sonido</button></div>';
+}
 function slideEx(it,i,preg){
-  const foto=(it.fotos_url&&it.fotos_url[0]);
+  const urls=(it.fotos_url||[]).filter(Boolean);
   const by=it.fuente==='kaf'?'Relevado por KAF':(it.vendedor_nombre?'Ejecutado por '+esc(it.vendedor_nombre):'');
   const tag=it.fuente==='kaf'?'<span class="tag">KAF</span>':'';
   const r=it.resultado||{};
   let desc=r.que_se_hizo?esc(r.que_se_hizo):(it.comentario?esc(it.comentario):'');
   if(r.repetiria) desc+=(desc?' · ':'')+'Repetiría: '+esc(r.repetiria);
   if(r.comentario_cliente) desc+=(desc?'<br>':'')+'“'+esc(r.comentario_cliente)+'”';
-  const esVid = foto && /\.(mp4|webm|mov|m4v|quicktime)(\?|$)/i.test(foto);
-  return '<div class="slide ex">'+
-    (foto
-      ? (esVid
-         ? '<div class="foto"><video src="'+esc(foto)+'" controls playsinline preload="metadata"></video></div>'
-         : '<div class="foto"><img src="'+esc(foto)+'" alt="" loading="lazy"></div>')
-      : '<div class="foto ph">sin foto</div>')+
+  return '<div class="slide ex">'+mediosEx(urls)+
     '<div class="body"><div class="num">Ejecución '+(i)+'</div>'+
     '<h2>'+esc(it.tipo_nombre||'Ejecución')+tag+'</h2>'+
     '<div class="cli">'+esc(it.cliente_nombre||'Punto de venta')+'</div>'+
@@ -124,6 +159,62 @@ async function cargar(){
     '<div class="sub">Resumen de ejecuciones en los puntos de venta · '+esc(fmes(p.periodo))+'</div>'+
     '<div class="meta"><div><b>'+items.length+'</b>ejecuciones</div><div><b>'+new Set(items.map(x=>x.cliente_nombre).filter(Boolean)).size+'</b>puntos de venta</div><div class="gb"><img src="assets/logo-grandbar-claro.png" alt="GrandBar Distribuciones"></div></div></div>';
   deck.innerHTML=cover+(items.length?items.map((it,i)=>slideEx(it,i+1,preg)).join(''):'<div class="load">No hubo ejecuciones en este período.</div>');
+  iniciarCarruseles(deck);
+}
+
+// ---- carrusel: las fotos pasan cada 4 s; un video se ve entero y después sigue.
+// Solo corre la filmina que está a la vista. Clic = siguiente. El sonido arranca apagado (el navegador lo exige).
+let SONIDO=false;
+const CARS=[];
+function iniciarCarruseles(root){
+  root.querySelectorAll('.car').forEach(el=>{
+    const ms=[...el.querySelectorAll('.m')], dots=[...el.querySelectorAll('.dots i')], cnt=el.querySelector('.cnt'), son=el.querySelector('.son');
+    // fotos o videos verticales (flyers, videos de celular): enteros, con el fondo desenfocado
+    ms.forEach(m=>{
+      const im=m.querySelector('img.fg'), v=m.querySelector('video');
+      if(im){ const ver=()=>{ if(im.naturalHeight>im.naturalWidth*1.15) m.classList.add('alto'); }; if(im.complete&&im.naturalWidth) ver(); else im.addEventListener('load',ver); }
+      if(v) v.addEventListener('loadedmetadata',()=>{ if(v.videoHeight>v.videoWidth*1.15) m.classList.add('alto'); });
+    });
+    let k=0, t=null, vivo=false;
+    const vid=()=>ms[k].querySelector('video');
+    const marcar=()=>{
+      ms.forEach((m,x)=>m.classList.toggle('on',x===k));
+      dots.forEach((d,x)=>d.classList.toggle('on',x===k));
+      if(cnt) cnt.textContent=(k+1)+' / '+ms.length;
+      el.classList.toggle('vid',!!vid());
+    };
+    const ir=j=>{ clearTimeout(t); const v0=vid(); if(v0){ v0.pause(); v0.onended=null; } k=(j+ms.length)%ms.length; marcar(); if(vivo) correr(); };
+    const correr=()=>{
+      clearTimeout(t);
+      const v=vid();
+      if(!v){ if(ms.length>1) t=setTimeout(()=>ir(k+1),4000); return; }
+      if(!v.src) v.src=v.dataset.src;
+      v.muted=!SONIDO; v.loop=ms.length===1;
+      if(ms.length>1){
+        try{ v.currentTime=0; }catch(e){}
+        v.onended=()=>ir(k+1);
+        // por si el video se traba: sigue igual al rato
+        const tope=()=>{ clearTimeout(t); t=setTimeout(()=>ir(k+1),Math.min(isFinite(v.duration)&&v.duration>0?v.duration:25,90)*1000+2500); };
+        if(v.readyState>=1) tope(); else v.addEventListener('loadedmetadata',tope,{once:true});
+      }
+      const p=v.play();
+      if(p) p.catch(()=>{ if(!v.muted){ v.muted=true; v.play().catch(()=>{}); } else if(ms.length>1){ clearTimeout(t); t=setTimeout(()=>ir(k+1),4000); } });
+    };
+    el.addEventListener('click',e=>{
+      if(e.target.closest('.son')){ SONIDO=!SONIDO; CARS.forEach(c=>c.sonido()); return; }
+      if(ms.length>1) ir(k+1);
+    });
+    const c={ el,
+      play(){ if(vivo) return; vivo=true; correr(); },
+      stop(){ vivo=false; clearTimeout(t); ms.forEach(m=>{ const v=m.querySelector('video'); if(v) v.pause(); }); },
+      sonido(){ if(son) son.textContent=SONIDO?'🔊 Sonido':'🔇 Activar sonido'; const v=vid(); if(v) v.muted=!SONIDO; }
+    };
+    marcar(); c.sonido(); CARS.push(c);
+  });
+  if(!CARS.length) return;
+  if(!('IntersectionObserver' in window)){ CARS.forEach(c=>c.play()); return; }
+  const io=new IntersectionObserver(es=>es.forEach(e=>{ const c=CARS.find(x=>x.el===e.target); if(!c) return; if(e.isIntersecting&&e.intersectionRatio>=.55) c.play(); else c.stop(); }),{threshold:[0,.55]});
+  CARS.forEach(c=>io.observe(c.el));
 }
 cargar();
 </script>

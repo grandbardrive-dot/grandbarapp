@@ -26,8 +26,24 @@
   .msg{font-size:13px;font-weight:700}
   .tip{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--ink2);font-size:13px;line-height:1.5;margin-bottom:16px}
   .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px;display:flex;gap:14px}
-  .card .media{width:150px;flex:none;border-radius:10px;overflow:hidden;background:#17110f;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;color:#7a5b50;font-size:12px}
+  .medcol{width:168px;flex:none;display:flex;flex-direction:column;gap:7px}
+  .card .media{position:relative;width:100%;border-radius:10px;overflow:hidden;background:#17110f;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;color:#7a5b50;font-size:12px}
   .card .media img,.card .media video{width:100%;height:100%;object-fit:cover;display:block}
+  .media .cuenta{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:800;border-radius:20px;padding:2px 8px}
+  .thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+  .th{position:relative;aspect-ratio:1;border-radius:7px;overflow:hidden;background:#17110f;border:2px solid transparent}
+  .th.port{border-color:var(--gold)}
+  .th img,.th video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+  .th .play{position:absolute;left:3px;bottom:2px;color:#fff;font-size:10px;text-shadow:0 1px 3px #000;pointer-events:none}
+  .th button{position:absolute;top:2px;width:17px;height:17px;border:0;border-radius:50%;background:rgba(0,0,0,.62);color:#fff;font-size:10px;line-height:17px;padding:0;cursor:pointer}
+  .th .x{right:2px}.th .estrella{left:2px;color:#ffe08a}
+  .btn-sumar{display:block;text-align:center;background:#fff;border:1.5px dashed var(--gold-d);color:var(--gold-d);border-radius:9px;padding:7px 6px;font-size:12.5px;font-weight:800;cursor:pointer}
+  .btn-sumar:hover{background:#fbf6e6}
+  .btn-sumar.off{opacity:.45;pointer-events:none}
+  .upmsg{font-size:11.5px;font-weight:700;color:var(--navy);line-height:1.35}
+  .upmsg.err{color:var(--red)}
+  .upbar{height:5px;border-radius:3px;background:#e9e3d6;overflow:hidden;margin-top:4px}
+  .upbar i{display:block;height:100%;background:var(--gold-d);width:0;transition:width .2s}
   .card .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px}
   .rowtop{display:flex;align-items:center;gap:8px}
   .num{font-weight:800;color:var(--campari);font-size:13px;flex:none}
@@ -45,7 +61,7 @@
   details>summary::-webkit-details-marker{display:none}
   details[open]>summary{margin-bottom:9px}
   .nums{display:flex;flex-direction:column;gap:9px}
-  @media(max-width:620px){ .card{flex-direction:column} .card .media{width:100%;aspect-ratio:16/9} .g3{grid-template-columns:1fr 1fr} }
+  @media(max-width:620px){ .card{flex-direction:column} .medcol{width:100%} .card .media{aspect-ratio:16/9} .thumbs{grid-template-columns:repeat(6,1fr)} .g3{grid-template-columns:1fr 1fr} }
   .empty{text-align:center;color:var(--ink3);padding:40px;font-size:14px}
 </style>
 </head>
@@ -60,6 +76,7 @@
   <button class="btn gold" id="save" disabled>Guardar cambios</button>
 </div>
 <div class="wrap">
+  <div class="tip"><b>📷 Fotos y videos:</b> con <b>＋ Sumar fotos o videos</b> cargás varios por ejecución (hasta 12). En el deck van pasando solos en la misma filmina. La de borde dorado es la <b>portada</b>: con ★ elegís otra y con ✕ la sacás. Lo que subís se guarda solo. Videos hasta 50 MB.</div>
   <div class="tip"><b>⚡ Traer del ERP</b> engancha cada punto de venta con su cliente del sistema y trae solo las <b>botellas de la familia Campari</b> (Aperol/Campari/Skyy): el promedio mensual de <b>jul–sep</b> (antes) vs <b>oct–nov</b> (Q4). Así no cargás a mano. Los que tengan varias sucursales (ej. Zitto) o no matcheen quedan para enganchar vos con el <b>código de cliente</b>. Después podés ajustar cualquier número y tocar <b>Guardar cambios</b>.</div>
   <div id="rep"></div>
   <div id="lista"><div class="empty">Cargando…</div></div>
@@ -81,20 +98,52 @@ async function token(){ try{ const {data}=await hub().auth.getSession(); return 
 const ID=new URLSearchParams(location.search).get('id');
 let ITEMS=[], TITULO='';
 
-const esVid=u=>u&&/\.(mp4|webm|mov|m4v|quicktime)(\?|$)/i.test(u);
-function media(it){
-  const u=(it.fotos_url&&it.fotos_url[0])||'';
-  if(!u) return '<div class="media">sin foto</div>';
-  if(esVid(u)) return '<div class="media"><video src="'+esc(u)+'" muted playsinline preload="metadata"></video></div>';
-  return '<div class="media"><img src="'+esc(u)+'" alt="" loading="lazy"></div>';
+const esVid=u=>u&&/\.(mp4|webm|mov|m4v|3gp|quicktime)(\?|#|$)/i.test(u);
+// ---- fotos y videos de cada ejecución (fotos[] = paths del storage o URLs públicas; el primero es la portada)
+const MAX_MEDIOS=12, MAX_VID=50*1024*1024;
+const URLS={};            // path -> link para verlo (firmado, público o local recién subido)
+const VIDP={};            // path -> true si es video (los recién subidos tienen URL blob: sin extensión)
+const EST=new WeakMap();  // ejecución -> estado de la subida {txt, pct, err}
+const urlDe=p=>URLS[p]||(/^https?:\/\//i.test(p)?p:'');
+const esVidP=p=>!!VIDP[p]||esVid(p);
+function medios(it){
+  const fs=it.fotos||[], est=EST.get(it)||null;
+  const u0=fs.length?urlDe(fs[0]):'';
+  let h='<div class="medcol">';
+  if(!fs.length) h+='<div class="media">sin foto</div>';
+  else h+='<div class="media">'+(esVidP(fs[0])?'<video src="'+esc(u0)+'#t=0.5" muted playsinline preload="metadata"></video>':'<img src="'+esc(u0)+'" alt="" loading="lazy">')+
+    (fs.length>1?'<span class="cuenta">1 / '+fs.length+'</span>':'')+'</div>';
+  if(fs.length>1||est){
+    h+='<div class="thumbs">'+fs.map((p,j)=>{ const u=urlDe(p), v=esVidP(p);
+      return '<div class="th'+(j===0?' port':'')+'" title="'+(j===0?'Portada':(v?'Video':'Foto')+' '+(j+1))+'">'+
+        (v?'<video src="'+esc(u)+'#t=0.5" muted playsinline preload="metadata"></video><span class="play">▶</span>':'<img src="'+esc(u)+'" alt="" loading="lazy">')+
+        (j>0?'<button class="estrella" data-port="'+j+'" title="Poner de portada">★</button>':'')+
+        '<button class="x" data-quitar="'+j+'" title="Sacar de la filmina">✕</button></div>'; }).join('')+'</div>';
+  }
+  if(fs.length===1&&!est) h+='<button class="iconbtn del" data-quitar="0" title="Sacar esta foto" style="width:auto;padding:0 8px;font-size:12px;height:24px;align-self:flex-start">✕ sacar foto</button>';
+  const lleno=fs.length>=MAX_MEDIOS, subiendo=est&&!est.err&&est.pct!=null;
+  h+='<label class="btn-sumar'+(lleno||subiendo?' off':'')+'">'+(lleno?'Ya tiene 12':'＋ Sumar fotos o videos')+
+     '<input type="file" accept="image/*,video/*" multiple hidden data-subir></label>';
+  if(est) h+='<div class="upmsg'+(est.err?' err':'')+'">'+esc(est.txt)+(est.pct!=null&&!est.err?'<div class="upbar"><i style="width:'+Math.round(est.pct*100)+'%"></i></div>':'')+'</div>';
+  return h+'</div>';
 }
 function render(){
   if(!ITEMS.length){ $('lista').innerHTML='<div class="empty">Esta presentación no tiene ejecuciones.</div>'; return; }
-  $('lista').innerHTML=ITEMS.map((it,i)=>{
+  $('lista').innerHTML=ITEMS.map(cardHTML).join('');
+  enganchar($('lista'));
+}
+// redibuja una sola tarjeta (para no perder lo que se está tipeando en las otras)
+function renderCard(it){
+  const i=ITEMS.indexOf(it); if(i<0) return;
+  const viejo=$('lista').querySelector('.card[data-i="'+i+'"]'); if(!viejo){ render(); return; }
+  const t=document.createElement('div'); t.innerHTML=cardHTML(it,i); const nuevo=t.firstElementChild;
+  viejo.replaceWith(nuevo); enganchar(nuevo);
+}
+function cardHTML(it,i){
     const r=it.resultado||{};
     const canal=String(r._canal||'').toLowerCase();
     const u = r.unidad ? String(r.unidad) : (canal==='off' ? 'botellas' : 'copas');
-    return '<div class="card" data-i="'+i+'">'+media(it)+
+    return '<div class="card" data-i="'+i+'">'+medios(it)+
       '<div class="body">'+
         '<div class="rowtop"><span class="num">#'+(i+1)+'</span><div class="sp"></div>'+
           '<button class="iconbtn" data-up="'+i+'" '+(i===0?'disabled':'')+' title="Subir">▲</button>'+
@@ -132,17 +181,97 @@ function render(){
           '</div>'+
         '</details>'+
       '</div></div>';
-  }).join('');
-  // enganchar eventos
-  $('lista').querySelectorAll('[data-f]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i][el.dataset.f]=el.value; dirty(); });
-  $('lista').querySelectorAll('[data-r]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const k=el.dataset.r;
+}
+function enganchar(root){
+  const q=s=>root.querySelectorAll(s);
+  q('[data-f]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i][el.dataset.f]=el.value; dirty(); });
+  q('[data-r]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const k=el.dataset.r;
     if(el.value===''){ delete ITEMS[i].resultado[k]; } else { ITEMS[i].resultado[k]= (el.type==='number')?Number(el.value):el.value; }
     dirty(); });
-  $('lista').querySelectorAll('[data-uni]').forEach(el=>el.onchange=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const v=el.value.trim(); if(v) ITEMS[i].resultado.unidad=v; else delete ITEMS[i].resultado.unidad; render(); dirty(); });
-  $('lista').querySelectorAll('[data-cc]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; const v=el.value.trim(); if(v) ITEMS[i].cliente_codigo=v; else delete ITEMS[i].cliente_codigo; dirty(); });
-  $('lista').querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>mover(+b.dataset.up,-1));
-  $('lista').querySelectorAll('[data-down]').forEach(b=>b.onclick=()=>mover(+b.dataset.down,1));
-  $('lista').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.del; if(confirm('¿Sacar "'+(ITEMS[i].cliente_nombre||ITEMS[i].tipo_nombre||'esta ejecución')+'" del deck?')){ ITEMS.splice(i,1); render(); dirty(); } });
+  q('[data-uni]').forEach(el=>el.onchange=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const v=el.value.trim(); if(v) ITEMS[i].resultado.unidad=v; else delete ITEMS[i].resultado.unidad; render(); dirty(); });
+  q('[data-cc]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; const v=el.value.trim(); if(v) ITEMS[i].cliente_codigo=v; else delete ITEMS[i].cliente_codigo; dirty(); });
+  q('[data-up]').forEach(b=>b.onclick=()=>mover(+b.dataset.up,-1));
+  q('[data-down]').forEach(b=>b.onclick=()=>mover(+b.dataset.down,1));
+  q('[data-del]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.del; if(confirm('¿Sacar "'+(ITEMS[i].cliente_nombre||ITEMS[i].tipo_nombre||'esta ejecución')+'" del deck?')){ ITEMS.splice(i,1); render(); dirty(); } });
+  // fotos y videos
+  const itDe=el=>ITEMS[+el.closest('.card').dataset.i];
+  q('[data-subir]').forEach(el=>el.onchange=()=>{ const fs=[...el.files]; el.value=''; if(fs.length) subir(itDe(el),fs); });
+  q('[data-port]').forEach(b=>b.onclick=()=>{ const it=itDe(b), j=+b.dataset.port; const [p]=it.fotos.splice(j,1); it.fotos.unshift(p); renderCard(it); dirty(); });
+  q('[data-quitar]').forEach(b=>b.onclick=()=>{ const it=itDe(b), j=+b.dataset.quitar;
+    if(!confirm('¿Sacar '+(esVidP(it.fotos[j])?'este video':'esta foto')+' de la filmina?')) return;
+    it.fotos.splice(j,1); EST.delete(it); renderCard(it); dirty(); });
+}
+
+// Foto → JPG de hasta 1920 px (pesa poco y se ve bien en la tele). null si el navegador no la puede leer (ej. HEIC en Windows).
+async function achicar(file){
+  let img=null;
+  try{ img=await createImageBitmap(file); }catch(e){
+    img=await new Promise(res=>{ const u=URL.createObjectURL(file), im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null); im.src=u; });
+  }
+  if(!img) return null;
+  const w0=img.width||img.naturalWidth, h0=img.height||img.naturalHeight; if(!w0||!h0) return null;
+  const k=Math.min(1,1920/Math.max(w0,h0)), c=document.createElement('canvas');
+  c.width=Math.round(w0*k); c.height=Math.round(h0*k);
+  const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
+  return new Promise(res=>c.toBlob(res,'image/jpeg',.86));
+}
+const VID_EXT={mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm','3gp':'video/3gpp'};
+function tipoVideo(f){
+  const t=String(f.type||'').toLowerCase();
+  if(t==='video/x-m4v') return 'video/mp4';
+  if(['video/mp4','video/quicktime','video/webm','video/3gpp'].includes(t)) return t;
+  return VID_EXT[(String(f.name||'').split('.').pop()||'').toLowerCase()]||'';
+}
+const esFoto=f=>/^image\//i.test(f.type||'')||/\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(f.name||'');
+function subirXHR(url,blob,tipo,onp){
+  return new Promise((ok,ko)=>{
+    const x=new XMLHttpRequest(); x.open('PUT',url);
+    x.setRequestHeader('Content-Type',tipo); x.setRequestHeader('x-upsert','false');
+    x.upload.onprogress=e=>{ if(e.lengthComputable) onp(e.loaded/e.total); };
+    x.onload=()=>{ if(x.status>=200&&x.status<300) ok(); else { let m=''; try{ m=JSON.parse(x.responseText).message||''; }catch(e){} ko(new Error(/size|large|exceed/i.test(m)?'es demasiado pesado (máx. 50 MB)':'no se pudo subir ('+x.status+')')); } };
+    x.onerror=()=>ko(new Error('se cortó la conexión'));
+    x.send(blob);
+  });
+}
+const mb=n=>(n/1048576).toLocaleString('es-AR',{maximumFractionDigits:1})+' MB';
+async function subir(it,files){
+  it.fotos=it.fotos||[];
+  const lugar=MAX_MEDIOS-it.fotos.length;
+  const errores=[];
+  if(files.length>lugar){ errores.push('Entran hasta '+MAX_MEDIOS+' por ejecución: subí las primeras '+lugar+'.'); files=files.slice(0,Math.max(0,lugar)); }
+  if(!files.length){ EST.set(it,{txt:errores.join(' '),err:true}); renderCard(it); return; }
+  const est=(txt,pct)=>{ EST.set(it,{txt,pct}); renderCard(it); };
+  const tok=await token(); if(!tok){ EST.set(it,{txt:'Entrá de nuevo con tu cuenta.',err:true}); renderCard(it); return; }
+  let ok=0;
+  for(let n=0;n<files.length;n++){
+    const f=files[n], cual=files.length>1?' ('+(n+1)+' de '+files.length+')':'';
+    try{
+      let blob, tipo;
+      if(esFoto(f)){
+        est('Preparando foto'+cual+'…',0);
+        blob=await achicar(f); tipo='image/jpeg';
+        if(!blob) throw new Error('no la pude abrir. Si es una foto HEIC del iPhone, pasala a JPG o mandala por WhatsApp y bajala de ahí.');
+      } else {
+        tipo=tipoVideo(f);
+        if(!tipo) throw new Error('no es una foto ni un video (mp4, mov, webm).');
+        if(f.size>MAX_VID) throw new Error('pesa '+mb(f.size)+' y el máximo es 50 MB. Recortalo o mandalo por WhatsApp (lo achica) y subí ese.');
+        blob=f;
+      }
+      est('Subiendo'+cual+'…',0);
+      const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({accion:'pres_subir_url',id:ID,tipo})});
+      const d=await r.json().catch(()=>({})); if(!r.ok||!d.url) throw new Error(d.error||'no se pudo preparar la subida.');
+      await subirXHR(d.url,blob,tipo,p=>{ const e=EST.get(it)||{}; e.pct=p; EST.set(it,e); const bar=$('lista').querySelector('.card[data-i="'+ITEMS.indexOf(it)+'"] .upbar i'); if(bar) bar.style.width=Math.round(p*100)+'%'; });
+      it.fotos.push(d.path); URLS[d.path]=URL.createObjectURL(blob); if(/^video\//.test(tipo)) VIDP[d.path]=true; ok++;
+    }catch(e){ errores.push((f.name||'Archivo')+': '+e.message); }
+  }
+  if(ok){
+    est('Guardando…',null); dirty();
+    try{ await guardar(true); $('msg').style.color='#bff0c8'; $('msg').textContent='Guardado ✓'; $('save').disabled=true; }
+    catch(e){ errores.push('Se subió pero no se guardó: tocá Guardar cambios.'); }
+  }
+  if(errores.length) EST.set(it,{txt:(ok?'Subidas '+ok+'. ':'')+errores.join(' · '),err:true});
+  else EST.set(it,{txt:ok===1?'Subida y guardada ✓':'Subidas '+ok+' y guardadas ✓'});
+  renderCard(it);
 }
 const val=v=>v==null?'':esc(String(v));
 const tieneNums=r=>r&&(r.copas_normal!=null||r.copas_accion!=null||r.botellas!=null||r.que_se_hizo||r.precio!=null);
@@ -156,7 +285,12 @@ async function cargar(){
   try{ const r=await fetch(FN+'?vista=presentacion&id='+encodeURIComponent(ID),{headers:{Authorization:'Bearer '+tok}}); d=await r.json(); if(!r.ok) throw new Error(d.error||'No se pudo cargar.'); }
   catch(e){ $('lista').innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
   const p=d.presentacion||{}; TITULO=p.titulo||'';
-  ITEMS=(Array.isArray(p.datos)?p.datos:[]).map(x=>({...x, resultado:x.resultado?{...x.resultado}:null}));
+  ITEMS=(Array.isArray(p.datos)?p.datos:[]).map(x=>({...x, fotos:Array.isArray(x.fotos)?[...x.fotos]:[], resultado:x.resultado?{...x.resultado}:null}));
+  // links para ver cada foto/video (vienen firmados por 1 h, en el mismo orden que fotos)
+  ITEMS.forEach(x=>{
+    if(Array.isArray(x.medios)) x.medios.forEach(m=>{ if(m&&m.p&&m.u) URLS[m.p]=m.u; });
+    else if(Array.isArray(x.fotos_url)&&x.fotos_url.length===x.fotos.length) x.fotos.forEach((p,j)=>{ URLS[p]=x.fotos_url[j]; });
+  });
   $('tit').firstChild.textContent=p.titulo||'Editar presentación';
   $('sub').textContent=(p.proveedor||'')+' · '+ITEMS.length+' ejecuciones';
   $('ver').href='/presentacion.html?id='+encodeURIComponent(ID);
