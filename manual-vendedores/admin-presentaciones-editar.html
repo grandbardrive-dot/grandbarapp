@@ -197,7 +197,8 @@ function cardHTML(it,i){
         '</div>'+
         '<div class="g2">'+
           '<div><label class="fl">Cliente ERP (código) '+(it.cliente_codigo?'✓ enganchado':'<span style="color:var(--ink3)">sin enganchar</span>')+'</label><input data-cc="'+i+'" value="'+esc(it.cliente_codigo||'')+'" placeholder="ej. 09963"></div>'+
-          '<div>'+(r._auto?'<span class="fl">&nbsp;</span><div style="font-size:12px;color:var(--green);font-weight:700;padding-top:7px">⚡ Números traídos del ERP'+(r._marca?' · '+esc(r._marca):'')+'</div>':'')+'</div>'+
+          '<div>'+(r._auto?'<span class="fl">&nbsp;</span><div style="font-size:12px;color:var(--green);font-weight:700;padding-top:7px">⚡ Números traídos del ERP'+(r._marca?' · '+esc(r._marca):'')+'</div>':'')+
+            (r._fuente==='informe'?'<span class="fl">&nbsp;</span><div style="font-size:12px;color:var(--green);font-weight:700;padding-top:7px">📄 Números del informe de acciones (botellas pagas)'+(r._marca?' · '+esc(r._marca):'')+'</div>':'')+'</div>'+
         '</div>'+
         '<details'+(tieneNums(r)?' open':'')+'><summary>Números y resultado ▾</summary>'+
           '<div class="nums">'+
@@ -224,6 +225,11 @@ function enganchar(root){
   q('[data-f]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i][el.dataset.f]=el.value; dirty(); });
   q('[data-r]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const k=el.dataset.r;
     if(el.value===''){ delete ITEMS[i].resultado[k]; } else { ITEMS[i].resultado[k]= (el.type==='number')?Number(el.value):el.value; }
+    // Si se cambia a mano el antes o el después, el número ya no es del informe/ERP: se saca la nota de "botellas pagas"
+    if((k==='copas_normal'||k==='copas_accion')&&(ITEMS[i].resultado._fuente||ITEMS[i].resultado._auto)){
+      ['_fuente','_prelim','_auto'].forEach(x=>delete ITEMS[i].resultado[x]);
+      const c=el.closest('.card'); c.querySelectorAll('.g2 > div > div').forEach(dv=>{ if(/^(⚡|📄)/.test(dv.textContent)) dv.remove(); });
+    }
     marcarNeg(el.closest('.card')); dirty(); });
   q('[data-uni]').forEach(el=>el.onchange=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const v=el.value.trim(); if(v) ITEMS[i].resultado.unidad=v; else delete ITEMS[i].resultado.unidad; render(); dirty(); });
   q('[data-cc]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; const v=el.value.trim(); if(v) ITEMS[i].cliente_codigo=v; else delete ITEMS[i].cliente_codigo; dirty(); });
