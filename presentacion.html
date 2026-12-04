@@ -53,6 +53,7 @@
   .kpi .v{font-family:Fraunces,serif;font-weight:700;font-size:clamp(16px,2.2vw,24px);color:var(--campari);line-height:1}
   .kpi .l{font-size:10.5px;color:var(--mut);margin-top:3px;line-height:1.2}
   .ex .by{margin-top:10px;font-size:11.5px;color:var(--mut)}
+  .ex .nota{margin-top:8px;font-size:11px;color:var(--mut);font-style:italic}
   .tag{display:inline-block;background:#fbe7d9;color:#9a3b12;font-size:10.5px;font-weight:800;border-radius:6px;padding:2px 7px;margin-left:6px}
   .load{padding:60px 20px;text-align:center;color:var(--mut)}
   /* ---------- vista normal: cada filmina se anima al aparecer (solo en pantalla; el PDF sale quieto) ---------- */
@@ -228,7 +229,13 @@ let HUBCLI=null;
 function hub(){ return HUBCLI=HUBCLI||supabase.createClient('https://xqhyemccbwmzxqzkrtwa.supabase.co','sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc'); }
 async function token(){ try{ const {data}=await hub().auth.getSession(); return data&&data.session&&data.session.access_token||null; }catch(e){ return null; } }
 const nf=n=>Number(n).toLocaleString('es-AR');
-function fmes(p){ const M=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']; const [y,m]=String(p||'').split('-'); return (M[(+m||1)-1]||'')+' '+(y||''); }
+// periodo = '2026-11' (un mes) o '2026-10/2026-11' (rango: "Octubre y Noviembre 2026")
+function fmes(p){ const M=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const uno=s=>{ const [y,m]=String(s||'').split('-'); return [M[(+m||1)-1]||'', y||'', +m||1]; };
+  const ps=String(p||'').split('/'); const [a,ya,ma]=uno(ps[0]);
+  if(ps.length<2) return a+' '+ya;
+  const [b,yb,mb]=uno(ps[ps.length-1]); const sep=(ya===yb&&mb-ma===1)?' y ':' a ';
+  return ya===yb ? a+sep+b+' '+ya : a+' '+ya+sep+b+' '+yb; }
 
 function kpisDe(r,preg){
   if(!r) return '';
@@ -237,14 +244,24 @@ function kpisDe(r,preg){
   let h='';
   // Unidad elegida a mano (copas, tragos, botellas, combos…); si no, por canal.
   const u = r.unidad ? String(r.unidad) : (String(r._canal||'').toLowerCase()==='off' ? 'botellas' : 'copas');
-  if(r.copas_normal!=null) h+=chip(nf(r.copas_normal),u+'/sem antes');
-  if(r.copas_accion!=null) h+=chip(nf(r.copas_accion),u+' con la acción');
-  if(r.uplift_pct!=null) h+=chip((r.uplift_pct>=0?'+':'')+nf(r.uplift_pct)+'%','más que lo normal');
-  else if(r.uplift!=null) h+=chip((r.uplift>=0?'+':'')+nf(r.uplift),u+' de más');
-  if(r.precio_antes!=null) h+=chip('$'+nf(r.precio_antes),'precio antes');
-  if(r.precio!=null) h+=chip('$'+nf(r.precio),'precio con acción');
-  if(r.botellas!=null) h+=chip(nf(r.botellas),'botellas compradas');
+  // por = 'mes' cuando el número es un promedio mensual (informe de acciones / ERP); si no, por semana
+  const mes=r.por==='mes', t=mes?'/mes':'/sem';
+  const pos=v=>v!=null&&isFinite(v)&&Number(v)>=0;   // en el deck solo van números positivos
+  const nuevo=Number(r.copas_normal)===0&&Number(r.copas_accion)>0;
+  if(pos(r.copas_normal)) h+=chip(nf(r.copas_normal),u+t+' antes');
+  if(pos(r.copas_accion)) h+=chip(nf(r.copas_accion),u+t+(mes?' desde la acción':' con la acción'));
+  if(r.uplift_pct!=null&&r.uplift_pct>0) h+=chip('+'+nf(r.uplift_pct)+'%',mes?'más que antes':'más que lo normal');
+  else if(nuevo) h+=chip('Nuevo','no compraba la marca antes');
+  else if(r.uplift!=null&&r.uplift>0) h+=chip('+'+nf(r.uplift),u+' de más');
+  if(pos(r.precio_antes)) h+=chip('$'+nf(r.precio_antes),'precio antes');
+  if(pos(r.precio)) h+=chip('$'+nf(r.precio),'precio con acción');
+  if(pos(r.botellas)) h+=chip(nf(r.botellas),'botellas compradas');
   return h;
+}
+// Aclaración de dónde sale el número (informe de acciones comerciales)
+function notaDe(r){
+  if(!r||r._fuente!=='informe') return '';
+  return 'Botellas pagas de '+esc(r._marca||r.producto||'la marca')+' por mes, antes vs. desde la acción'+(r._prelim?' · noviembre medido al 20/11':'');
 }
 const esVidU=u=>/\.(mp4|webm|mov|m4v|3gp|quicktime)(\?|#|$)/i.test(u||'');
 // Foto/video de la ejecución. Si hay varios, van pasando en la misma filmina (carrusel).
@@ -279,6 +296,7 @@ function slideEx(it,i,preg){
     '<div class="cli">'+esc(it.cliente_nombre||'Punto de venta')+'</div>'+
     (desc?'<div class="desc">'+desc+'</div>':'<div class="desc"></div>')+
     '<div class="kpis">'+kpisDe(it.resultado,preg)+'</div>'+
+    (notaDe(r)?'<div class="nota">'+notaDe(r)+'</div>':'')+
     (by?'<div class="by">'+by+'</div>':'')+
     '</div></div>';
 }
@@ -383,7 +401,8 @@ function animarAlBajar(root){
    ===================================================================== */
 let DECK=null;
 const SH={el:null,stg:null,slides:[],cars:[],cur:-1,abierto:false,G:null,raf:0};
-const fmtN=n=>new Intl.NumberFormat('es-AR').format(Math.round(n));
+const decDe=n=>Number(n)%1?1:0;   // 18,7 lleva un decimal; 36 ninguno
+const fmtN=(n,d)=>{ d=d==null?decDe(n):d; return new Intl.NumberFormat('es-AR',{minimumFractionDigits:d,maximumFractionDigits:d}).format(n); };
 const words=(s,d=0)=>esc(s).split(/\s+/).filter(Boolean).map((w,i)=>'<span class="w"><span style="--i:'+i+';--d:'+d+'s">'+w+'</span></span>').join(' ');
 // paletas: por marca si se reconoce (SKYY azul, Aperol naranja, Campari rojo); si no, van rotando
 const PAL={
@@ -422,14 +441,16 @@ function formaD(tipo,t,beat,R){
 function chipsShow(r){
   if(!r) return '';
   const u=r.unidad?String(r.unidad):(String(r._canal||'').toLowerCase()==='off'?'botellas':'copas');
+  const mes=r.por==='mes', t=mes?'/mes':'/sem';
+  const pos=v=>v!=null&&isFinite(v)&&Number(v)>=0;   // solo números positivos
   const L=[]; let d=1.05;
   const c=(n,l,pre,suf)=>{ L.push('<div class="c pop" style="--d:'+(d+=.09).toFixed(2)+'s;--r:'+((L.length%2?1:-1)*1.2)+'deg"><b data-count="'+n+'" data-pre="'+(pre||'')+'" data-suf="'+(suf||'')+'">'+(pre||'')+fmtN(n)+(suf||'')+'</b><span>'+esc(l)+'</span></div>'); };
-  if(r.copas_normal!=null) c(r.copas_normal,u+'/sem antes');
-  if(r.copas_accion!=null) c(r.copas_accion,u+' con la acción');
-  if(r.uplift_pct==null&&r.uplift!=null) c(Math.abs(r.uplift),u+' de más',r.uplift>=0?'+':'-');
-  if(r.precio_antes!=null) c(r.precio_antes,'precio antes','$');
-  if(r.precio!=null) c(r.precio,'precio con acción','$');
-  if(r.botellas!=null) c(r.botellas,'botellas compradas');
+  if(pos(r.copas_normal)) c(r.copas_normal,u+t+' antes');
+  if(pos(r.copas_accion)) c(r.copas_accion,u+t+(mes?' desde la acción':' con la acción'));
+  if(r.uplift_pct==null&&r.uplift!=null&&r.uplift>0) c(r.uplift,u+' de más','+');
+  if(pos(r.precio_antes)) c(r.precio_antes,'precio antes','$');
+  if(pos(r.precio)) c(r.precio,'precio con acción','$');
+  if(pos(r.botellas)) c(r.botellas,'botellas compradas');
   return L.length?'<div class="pk">'+L.join('')+'</div>':'';
 }
 function placaEj(it,i,n){
@@ -440,6 +461,10 @@ function placaEj(it,i,n){
   if(r.comentario_cliente) desc+=(desc?'<br>':'')+'“'+esc(r.comentario_cliente)+'”';
   const by=it.fuente==='kaf'?'Relevado por KAF':(it.vendedor_nombre?'Ejecutado por '+esc(it.vendedor_nombre):'');
   const up=r.uplift_pct!=null&&r.uplift_pct>0;
+  // cliente nuevo de la marca (antes 0): el número grande son las botellas por mes que ahora compra
+  const nuevo=!up&&Number(r.copas_normal)===0&&Number(r.copas_accion)>0;
+  const uni=r.unidad?String(r.unidad):'botellas', marca=r._marca||r.producto||'la marca';
+  const nota=notaDe(r);
   const nn=String(i+1).padStart(2,'0');
   return '<section class="ps ej" style="'+varsPal(P)+'">'+
     svgForma(i%2?'flor':'blob',P.a,'','spin','left:-6cqw;bottom:-14cqw;width:26cqw;height:26cqw;opacity:.85')+
@@ -451,8 +476,10 @@ function placaEj(it,i,n){
       '<h2 class="ttl grad">'+words(it.tipo_nombre||'Ejecución',.35)+'</h2>'+
       '<div class="pdv rise" style="--d:.75s">'+esc(it.cliente_nombre||'Punto de venta')+'</div>'+
       (desc?'<div class="desc rise" style="--d:.9s">'+desc+'</div>':'')+
-      (up?'<div class="upl slam" style="--d:1s"><b data-count="'+r.uplift_pct+'" data-pre="+" data-suf="%" data-delay="1000">+'+fmtN(r.uplift_pct)+'%</b><span>más que lo normal</span></div>':'')+
-      chipsShow(up?Object.assign({},r,{uplift:null}):r)+
+      (up?'<div class="upl slam" style="--d:1s"><b data-count="'+r.uplift_pct+'" data-pre="+" data-suf="%" data-delay="1000">+'+fmtN(r.uplift_pct)+'%</b><span>'+(r.por==='mes'?'más '+esc(uni)+' por mes que antes':'más que lo normal')+'</span></div>':'')+
+      (nuevo?'<div class="upl slam" style="--d:1s"><b data-count="'+r.copas_accion+'" data-pre="+" data-delay="1000">+'+fmtN(r.copas_accion)+'</b><span>'+esc(uni)+(r.por==='mes'?' por mes':'')+' · cliente nuevo de '+esc(marca)+'</span></div>':'')+
+      chipsShow(up||nuevo?Object.assign({},r,{uplift:null}):r)+
+      (nota?'<div class="by rise" style="--d:1.45s;text-transform:none;letter-spacing:.02em;font-weight:500;font-style:italic">'+nota+'</div>':'')+
       (by?'<div class="by rise" style="--d:1.5s">'+by+'</div>':'')+
     '</div></div></section>';
 }
@@ -533,10 +560,10 @@ function ajustarShow(){
 function contar(el){
   el.querySelectorAll('[data-count]').forEach(n=>{
     const to=+n.dataset.count, pre=n.dataset.pre||'', suf=n.dataset.suf||'', delay=+(n.dataset.delay||1050), dur=1400;
-    if(!isFinite(to)) return; n.textContent=pre+'0'+suf;
+    if(!isFinite(to)) return; const dd=decDe(to); n.textContent=pre+fmtN(0,dd)+suf;
     const t0=performance.now()+delay;
     const step=now=>{ const k=Math.min(1,Math.max(0,(now-t0)/dur)), e=1-Math.pow(1-k,4);
-      n.textContent=pre+fmtN(to*e)+suf; if(k<1&&SH.slides[SH.cur]===el) requestAnimationFrame(step); else n.textContent=pre+fmtN(to)+suf; };
+      n.textContent=pre+fmtN(to*e,dd)+suf; if(k<1&&SH.slides[SH.cur]===el) requestAnimationFrame(step); else n.textContent=pre+fmtN(to,dd)+suf; };
     requestAnimationFrame(step);
   });
 }

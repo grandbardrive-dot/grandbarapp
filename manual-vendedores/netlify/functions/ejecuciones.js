@@ -394,7 +394,7 @@ exports.handler = async (event) => {
         }
         if (out.copas_normal != null && out.copas_accion != null) {
           const base = Number(out.copas_normal), act = Number(out.copas_accion);
-          out.uplift = Math.round(act - base);
+          out.uplift = Math.round((act - base) * 10) / 10;   // admite medias botellas (1 → 2,5 = +1,5)
           out.uplift_pct = base > 0 ? Math.round((act / base - 1) * 100) : null;
         }
         const canal = String(r._canal || '').toLowerCase();
@@ -403,6 +403,11 @@ exports.handler = async (event) => {
         const uni = texto(r.unidad, 20);
         if (uni) { out.unidad = uni; hay = true; }
         if (r._marca) { out._marca = texto(r._marca, 40); hay = true; }
+        // por = 'mes' si los números son promedio mensual (informe de acciones / ERP); el deck dice "/mes" en vez de "/sem"
+        if (r.por === 'mes' || r.por === 'sem') out.por = r.por;
+        if (r._fuente) out._fuente = texto(r._fuente, 20);
+        if (r._prelim === true) out._prelim = true;
+        if (r._auto === true) out._auto = true;
         return hay ? out : null;
       };
       const datos = b.datos.slice(0, 2000).map(it => {
@@ -510,6 +515,7 @@ exports.handler = async (event) => {
         if (baseTot === 0 && q4Tot === 0) { report.sin_ventas.push({ i: items.indexOf(it), nombre: it.cliente_nombre || '', codigo: it.cliente_codigo }); return; }
         const r = it.resultado && typeof it.resultado === 'object' ? { ...it.resultado } : {};
         r.unidad = 'botellas';
+        r.por = 'mes';   // son promedios mensuales
         r.producto = r.producto || marcaLabel(marcas);
         r.copas_normal = Math.round(baseTot / BASE.length); // promedio mensual antes del Q4
         r.copas_accion = Math.round(q4Tot / Q4.length);     // promedio mensual en el Q4

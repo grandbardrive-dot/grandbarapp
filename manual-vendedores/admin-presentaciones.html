@@ -97,7 +97,13 @@ async function token(){ try{ const {data}=await hub().auth.getSession(); return 
 function toggleMenu(ev){ ev.stopPropagation(); $('perfil-menu').classList.toggle('open'); }
 document.addEventListener('click',()=>$('perfil-menu').classList.remove('open'));
 function cerrarSesion(){ try{ Object.keys(localStorage).filter(k=>/^sb-.*-auth-token/.test(k)).forEach(k=>localStorage.removeItem(k)); }catch(e){} location.href='/index.html'; }
-function fmes(p){ const M=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']; const [y,m]=String(p||'').split('-'); return (M[(+m||1)-1]||'')+' '+(y||''); }
+// periodo = '2026-11' (un mes) o '2026-10/2026-11' (rango: "Octubre y Noviembre 2026")
+function fmes(p){ const M=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const uno=s=>{ const [y,m]=String(s||'').split('-'); return [M[(+m||1)-1]||'', y||'', +m||1]; };
+  const ps=String(p||'').split('/'); const [a,ya,ma]=uno(ps[0]);
+  if(ps.length<2) return a+' '+ya;
+  const [b,yb,mb]=uno(ps[ps.length-1]); const sep=(ya===yb&&mb-ma===1)?' y ':' a ';
+  return ya===yb ? a+sep+b+' '+ya : a+' '+ya+sep+b+' '+yb; }
 function fcorta(f){ if(!f) return ''; const p=String(f).slice(0,10).split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
 
 async function cargarLista(){
