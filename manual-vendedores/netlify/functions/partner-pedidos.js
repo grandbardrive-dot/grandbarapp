@@ -121,7 +121,7 @@ exports.handler = async (event) => {
       const det = resumen(p) + ' · lo pide ' + (p.vendedor_nombre || 'un vendedor');
       await Promise.all((await supervisoresDe(vend)).map(id => avisar(id, '📨', 'Pedido de acción para validar · ' + (p.marca || ''), det, 'supervisor-pedidos.html')));
       if (p.prov_requerido) await Promise.all((await usuariosMarca(p.prov_empresa)).map(id =>
-        avisar(id, '📨', 'Pedido de acción de un boliche para aprobar', (p.marca ? p.marca + ' · ' : '') + det, 'proveedor.html#pedidos-accion')));
+        avisar(id, '📨', 'Pedido de acción de una disco para aprobar', (p.marca ? p.marca + ' · ' : '') + det, 'proveedor.html#pedidos-accion')));
       return json(200, { ok: true, avisado: true });
     }
 

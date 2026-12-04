@@ -256,8 +256,10 @@ const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','
 const MES_INI=['E','F','M','A','M','J','J','A','S','O','N','D'];
 const DIAS=['lunes','martes','miércoles','jueves','viernes','sábados','domingos'];
 const DIAS_INI=['L','M','M','J','V','S','D'];
-const RUBRO={restaurante:'restaurantes',bar:'bares',vinoteca:'vinotecas',disco:'boliches',hotel:'hoteles',autoservicio:'autoservicios',
+const RUBRO={restaurante:'restaurantes',bar:'bares',vinoteca:'vinotecas',disco:'discos',hotel:'hoteles',autoservicio:'autoservicios',
   'tienda de bebidas':'tiendas de bebidas',mayorista:'mayoristas',evento:'clientes de eventos'};
+// artículo que va con el rubro: "las discos", "las vinotecas", "las tiendas de bebidas"; el resto "los"
+const artRubro=r=>/^(discos|vinotecas|tiendas)/.test(r||'')?'las':'los';
 const CAT={vinos:['Vinos','#FF3DA5'],sin_alcohol:['Sin alcohol','#2DE2E6'],espirituosas:['Espirituosas','#F5E50A'],cervezas:['Cervezas','#FF6B1A'],otros:['Otros','#C6F432']};
 const fmt=n=>new Intl.NumberFormat('es-AR').format(Math.round(n));
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -438,8 +440,8 @@ function armarPlacas(r,D){
       ${svgForma('estrella','none','#F5E50A',{cls:'spin-r',style:'width:120cqw;left:-10cqw;top:28cqw;opacity:.5'})}
       <p class="lead">${words('Estás en el',.1)}</p>
       <h2 class="mega grad slam" style="--d:.4s;--a:var(--yel);--b:var(--ora);font-size:27cqw">Top ${D.topPct}%</h2>
-      <p class="lead rise" style="--d:.9s">de los ${esc(D.rubro)} de GrandBar.</p>
-      <p class="body rise" style="--d:1.4s">Puesto <b>${D.rk.puesto}</b> entre los ${fmt(D.rk.de)} ${esc(D.rubro)} que nos compraron en ${r.anio}.</p>`});
+      <p class="lead rise" style="--d:.9s">de ${artRubro(D.rubro)} ${esc(D.rubro)} de GrandBar.</p>
+      <p class="body rise" style="--d:1.4s">Puesto <b>${D.rk.puesto}</b> entre ${artRubro(D.rubro)} ${fmt(D.rk.de)} ${esc(D.rubro)} que nos compraron en ${r.anio}.</p>`});
   }
 
   // Perfil

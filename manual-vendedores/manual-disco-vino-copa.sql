@@ -10,7 +10,7 @@
 --  dibuja la calculadora de precio por copa solo para s7. Con el mismo código,
 --  el mismo nombre ("Vino por Copa", que además engancha la herramienta de
 --  vinos por copa de Luciana) y las mismas tareas, discos muestra lo mismo.
---  Sigue siendo solo para boliches con previa (solo_formato = 'con_previa').
+--  Sigue siendo solo para discos con previa (solo_formato = 'con_previa').
 --  Se puede correr más de una vez.
 -- ============================================================
 

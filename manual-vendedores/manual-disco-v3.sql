@@ -53,7 +53,7 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 -- B) Eventos pre armados vendidos. Un evento se le puede vender a todos los
---    boliches; "vendido" es por cliente (uno por evento y cliente).
+--    discos; "vendido" es por cliente (uno por evento y cliente).
 create table if not exists public.evento_ventas (
   id              uuid primary key default gen_random_uuid(),
   plan_id         uuid not null,          -- el evento (checklist_planes)
@@ -113,7 +113,7 @@ on conflict (canal, zona, codigo) do nothing;
 update public.checklist_secciones s
    set activa = true, orden = v.orden, nombre = v.nombre, descripcion = v.descripcion, intro = v.intro
   from (values
-    ('dc_eventos',        5, 'EVENTOS PRE ARMADOS',   'Eventos con marcas para ofrecerle al boliche',   null),
+    ('dc_eventos',        5, 'EVENTOS PRE ARMADOS',   'Eventos con marcas para ofrecerle a la disco',   null),
     ('dc_eventos_mes',    0, 'Eventos para ofrecer',  'Condiciones de compra, materiales y beneficios', 'Los carga Luciana. Cuando el cliente toma uno, tocá "Cerrar evento" y queda como vendido.'),
     ('dc_acuerdos',       6, 'ACUERDOS CON PARTNERS', 'Pedidos de acción a las marcas de spirits',      null),
     ('dc_acuerdos_marca', 0, 'Pedido de acción',      'Lo que el cliente necesita de la marca',         'El pedido de acción queda pendiente hasta que lo valida el supervisor.'),

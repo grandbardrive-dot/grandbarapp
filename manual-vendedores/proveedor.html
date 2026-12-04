@@ -136,7 +136,7 @@
     <h2 id="reservas">Reservas de beneficios</h2>
     <div id="resv"><div class="empty">Cargando…</div></div>
 
-    <h2 id="pedidos-accion">Pedidos de acción de boliches</h2>
+    <h2 id="pedidos-accion">Pedidos de acción de discos</h2>
     <div id="pacc"><div class="empty">Cargando…</div></div>
 
     <h2 id="pedidos-materiales">Pedidos de materiales de tu marca</h2>
@@ -600,7 +600,7 @@ async function resolverReserva(id,estado){
   }catch(e){ alert(e.message||e); }
 }
 
-// Pedidos de acción de boliches (30/11/2026): en la visita a un boliche el vendedor arma
+// Pedidos de acción de discos (30/11/2026): en la visita a una disco el vendedor arma
 // un pedido a tu marca (qué necesita el cliente, volumen, fee). Lo tienen que aprobar el
 // supervisor de GrandBar y tu marca: si alguno no lo aprueba, no sale.
 let PACC=[];
@@ -617,7 +617,7 @@ async function cargarPedidosAccion(){
 }
 function pintarPedidosAccion(){
   const cont=$('pacc');
-  if(!PACC.length){ cont.innerHTML='<div class="empty">Todavía no hay pedidos de acción para '+esc(PROV.empresa)+'.<br>Cuando un vendedor de GrandBar le arme a un boliche un pedido a tu marca, aparece acá para que lo apruebes.</div>'; return; }
+  if(!PACC.length){ cont.innerHTML='<div class="empty">Todavía no hay pedidos de acción para '+esc(PROV.empresa)+'.<br>Cuando un vendedor de GrandBar le arme a una disco un pedido a tu marca, aparece acá para que lo apruebes.</div>'; return; }
   const EST={ pendiente:['Para aprobar','pend'], aprobado:['Aprobado','ok'], rechazado:['No aprobado','no'] };
   const SUP={ pendiente:'el supervisor todavía no lo vio', aprobado:'el supervisor lo aprobó', rechazado:'el supervisor no lo aprobó' };
   const pesos=n=>(n==null||n==='')?'':'$'+Number(n).toLocaleString('es-AR');
@@ -627,7 +627,7 @@ function pintarPedidosAccion(){
     const mio=EST[x.prov_estado]||EST.pendiente;
     const datos=[x.volumen?'Volumen: '+esc(x.volumen):'', x.preferidas?'Prefiere: '+esc(x.preferidas):'', x.fee!=null?'Fee: '+pesos(x.fee):''].filter(Boolean).join(' · ');
     return `<div class="evi"><div class="ex">
-      <div class="et">${esc(x.cliente_nombre||'Boliche')} · ${esc(x.marca||'')} <span class="chip ${mio[1]}">${esc(mio[0])}</span></div>
+      <div class="et">${esc(x.cliente_nombre||'Disco')} · ${esc(x.marca||'')} <span class="chip ${mio[1]}">${esc(mio[0])}</span></div>
       ${x.necesita?`<div class="ec">${esc(x.necesita)}</div>`:''}
       ${datos?`<div class="em">${datos}</div>`:''}
       ${x.notas?`<div class="em">📝 ${esc(x.notas)}</div>`:''}

@@ -6,8 +6,8 @@
 //   activaciones y fechas especiales → materiales y visibilidad →
 //   eventos pre armados → acuerdos con partners → cierre.
 //
-//   · CON PREVIA o SIN PREVIA: al entrar al manual de un boliche se elige cómo
-//     trabaja ("Boliche con previa" o "Boliche sin previa", sin más detalle: así
+//   · CON PREVIA o SIN PREVIA: al entrar al manual de una disco se elige cómo
+//     trabaja ("Disco con previa" o "Disco sin previa", sin más detalle: así
 //     lo pidió el usuario). Queda en la ficha del cliente (clientes.perfil) y las
 //     próximas visitas ya entran con eso. El manual se arma SIN las secciones
 //     que no corresponden: cada sección dice en qué caso se muestra
@@ -35,8 +35,8 @@ const DC_OTRA     = 'Otra marca';
 const DC_RECURSOS = ['Bartender', 'Bandejas de shot', 'Tragos regalados', 'Merchandise de marca', 'Precintos'];
 
 const DC_FORMATOS = {
-  con_previa: { ico: '🍽️', nombre: 'Boliche con previa' },
-  sin_previa: { ico: '🌙', nombre: 'Boliche sin previa' },
+  con_previa: { ico: '🍽️', nombre: 'Disco con previa' },
+  sin_previa: { ico: '🌙', nombre: 'Disco sin previa' },
 };
 
 const DC_ESTADOS = {
@@ -86,7 +86,7 @@ const DC_LISTAS = {
   },
   eventos: {
     tipo: 'dc_eventos', titulo: 'Eventos propios del cliente', boton: '+ Agregar evento',
-    nota: 'Aniversarios, fiestas temáticas, fechas fuertes del boliche: sirven para ofrecerle el evento o la activación justa.',
+    nota: 'Aniversarios, fiestas temáticas, fechas fuertes de la disco: sirven para ofrecerle el evento o la activación justa.',
     cols: [['fecha', 'Fecha', '', 'date'], ['evento', 'Evento', 'Ej: aniversario 10 años'], ['necesita', 'Qué necesita', 'Ej: botellas con bengala']],
   },
 };
@@ -109,7 +109,7 @@ function dcWidgetDe(sec) {
 }
 
 // ── Con previa / sin previa ─────────────────────────────────
-// Lo llama init() de visita.html ANTES de dibujar el manual. Si el boliche
+// Lo llama init() de visita.html ANTES de dibujar el manual. Si la disco
 // todavía no tiene formato, pregunta y espera la respuesta. Devuelve el manual
 // sin las secciones que no corresponden (una copia: el original queda en caché).
 async function dcPrepararChecklist(cl) {
@@ -149,7 +149,7 @@ function dcPedirFormato(cancelable) {
       return `<button type="button" class="dc-op${DC.formato === v ? ' on' : ''}" data-v="${v}"><b>${f.ico} ${f.nombre}</b></button>`; };
     document.body.insertAdjacentHTML('beforeend', `
       <div class="dc-modal-ov" id="dc-modal"><div class="dc-modal" role="dialog" aria-modal="true">
-        <div class="dc-modal-tit">¿Cómo trabaja ${esc((cliente && cliente.nombre) || 'este boliche')}?</div>
+        <div class="dc-modal-tit">¿Cómo trabaja ${esc((cliente && cliente.nombre) || 'esta disco')}?</div>
         <div class="dc-modal-sub">Según esto, el manual te muestra qué ofrecerle. Queda guardado para las próximas visitas.</div>
         <div class="dc-ops">${op('con_previa')}${op('sin_previa')}</div>
         ${cancelable ? '<button type="button" class="dc-modal-x" data-v="">Cancelar</button>' : ''}
@@ -483,7 +483,7 @@ function dcMinuta(bloque) {
   const fecha = f => f ? new Date(f + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }) : '';
   const f = DC_FORMATOS[d.formato];
   const s = d.sunset_info || {};
-  return bloque('Formato del boliche', f ? [f.nombre] : [])
+  return bloque('Formato de la disco', f ? [f.nombre] : [])
     + bloque('Eventos vendidos', d.eventos_vendidos.map(e => e.nombre))
     + bloque('Pedidos de acción (a validar)', d.pedidos_enviados.map(p => unir([p.marca, p.necesita])))
     + bloque('Pedidos de acción sin enviar', d.pedidos_sin_enviar.map(p => p.marca + ': todavía no se mandó a validar'))

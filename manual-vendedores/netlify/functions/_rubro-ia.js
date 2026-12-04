@@ -15,7 +15,7 @@ const RUBROS = {
     activar: 'trago especial en la carta, happy hour, combo, degustación, presencia de marca, materiales',
   },
   disco: {
-    lugar: 'un BOLICHE (discoteca)', off: false,
+    lugar: 'una DISCO (discoteca)', off: false,
     rotar: 'shots o tragos de barra con ese producto, botellas para VIP/mesas, promo por horario, presencia de marca en la pista o la barra',
     activar: 'shots o trago de la noche, botellas VIP con bengala, promo por horario, presencia de marca, materiales para la barra',
   },

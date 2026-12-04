@@ -20,12 +20,12 @@
 -- ============================================================
 
 -- 0) Ficha del cliente: rasgos que se definen una vez y quedan para las
---    próximas visitas (formato del boliche, si hace sunset). La sincronización
+--    próximas visitas (formato de la disco, si hace sunset). La sincronización
 --    con CUBO no toca esta columna.
 alter table public.clientes add column if not exists perfil jsonb not null default '{}'::jsonb;
 
--- 0b) Cada sección dice en qué boliches se muestra: null = siempre,
---     'con_previa' = solo boliches con previa, 'sin_previa' = solo boliches sin previa.
+-- 0b) Cada sección dice en qué discos se muestra: null = siempre,
+--     'con_previa' = solo discos con previa, 'sin_previa' = solo discos sin previa.
 --     Se cambia desde Secciones → Discos ("¿Cuándo se muestra?").
 alter table public.checklist_secciones add column if not exists solo_formato text
   check (solo_formato in ('con_previa', 'sin_previa'));
@@ -38,9 +38,9 @@ update public.checklist_secciones
 -- 2) Secciones madre
 with m (codigo, nombre, descripcion, icono, especial, intro, orden) as (values
   ('dc_intro',       'INTRODUCCIÓN & PREPARACIÓN', 'Preparación de la visita',                              '🎧', null,             null, 0),
-  ('dc_carta',       'CARTA',                      'Solo boliches con previa',                              '🍽️', null,             'Solo para boliches con previa.', 1),
+  ('dc_carta',       'CARTA',                      'Solo discos con previa',                              '🍽️', null,             'Solo para discos con previa.', 1),
   ('dc_acuerdos',    'ACUERDOS',                   'Relevamiento: volumen, marcas, fee y plata solicitada', '🤝', null,             null, 2),
-  ('dc_eventos',     'EVENTOS & ACTIVACIONES',     'Eventos prearmados del mes y activaciones en el boliche','🎉', null,             null, 3),
+  ('dc_eventos',     'EVENTOS & ACTIVACIONES',     'Eventos prearmados del mes y activaciones en la disco','🎉', null,             null, 3),
   ('dc_materiales',  'MATERIALES',                 'Disponibles y restringidos',                            '📦', null,             null, 4),
   ('dc_seguimiento', 'SEGUIMIENTO',                'Fechas especiales y eventos del cliente',               '📅', null,             null, 5),
   ('dc_cierre',      'CIERRE DE VISITA',           'Resumen, próxima acción y envío al cliente',            '✅', 'cierre_resumen', null, 6)
@@ -58,13 +58,13 @@ with h (madre, codigo, nombre, descripcion, icono, especial, intro, orden) as (v
   ('dc_carta',       'dc_cocteleria',       'Desarrollo de Coctelería',      'Cócteles sugeridos con costeo por medida',        '🍸', null,                null, 3),
   ('dc_acuerdos',    'dc_acuerdos_marca',   'Acuerdos por marca',            'Volumen, marcas preferidas, fee y plata solicitada', '📝', null,             'Es un relevamiento, no un acuerdo cerrado: Comercial lo define después con esta información.', 0),
   ('dc_acuerdos',    'dc_spirits_rotacion', 'Acciones de Rotación de Spirits', 'Ofertas del catálogo ON',                       '🥃', null,                null, 1),
-  ('dc_acuerdos',    'dc_sunset',           'Sunset',                        'Si el boliche hace sunset',                       '🌅', null,                null, 2),
+  ('dc_acuerdos',    'dc_sunset',           'Sunset',                        'Si la disco hace sunset',                       '🌅', null,                null, 2),
   ('dc_eventos',     'dc_eventos_mes',      'Eventos del mes',               'Eventos prearmados con marcas',                   '🗓️', null,                'Eventos prearmados con condiciones de compra, materiales y beneficios. Los carga Luciana como planes.', 0),
   ('dc_eventos',     'dc_activaciones',     'Activaciones en el PDV',        'Bartenders, shots, tragos regalados, merchandise','🎊', null,                null, 1),
   ('dc_materiales',  'dc_mat_disponibles',  'Materiales disponibles',        'Se piden sin restricción',                        '🧰', 'vt_materiales',     null, 0),
   ('dc_materiales',  'dc_mat_restringidos', 'Materiales restringidos',       'Necesitan aprobación: se piden con el motivo',    '🔒', null,                null, 1),
   ('dc_seguimiento', 'dc_fechas',           'Fechas especiales',             'Calendario de fechas del rubro',                  '📆', 'calendario_fechas', null, 0),
-  ('dc_seguimiento', 'dc_eventos_cliente',  'Eventos del cliente',           'Aniversarios y fechas fuertes del boliche',       '🎈', null,                null, 1)
+  ('dc_seguimiento', 'dc_eventos_cliente',  'Eventos del cliente',           'Aniversarios y fechas fuertes de la disco',       '🎈', null,                null, 1)
 )
 insert into public.checklist_secciones (canal, zona, codigo, nombre, descripcion, icono, especial, intro, orden, activa, parent_id)
 select 'disco', 'mendoza', h.codigo, h.nombre, h.descripcion, h.icono, h.especial, h.intro, h.orden, true,
@@ -73,7 +73,7 @@ select 'disco', 'mendoza', h.codigo, h.nombre, h.descripcion, h.icono, h.especia
   from h
 on conflict (canal, zona, codigo) do nothing;
 
--- 3b) Carta (Vino por Copa, Mix Ideal, Coctelería…) va solo en los boliches con previa.
+-- 3b) Carta (Vino por Copa, Mix Ideal, Coctelería…) va solo en las discos con previa.
 update public.checklist_secciones set solo_formato = 'con_previa'
  where canal = 'disco' and codigo = 'dc_carta' and solo_formato is null;
 
