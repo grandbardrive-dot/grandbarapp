@@ -348,6 +348,18 @@ body{display:grid;place-items:center}
 
 .tele .t-dos .lado.txt .cuenta .cn{display:block;margin:0 0 1.5cqw;line-height:.85}
 
+/* tele: pantalla de inicio (un clic = pantalla completa + música) y cartel del sonido */
+.tele .estado .inicio{display:flex;flex-direction:column;align-items:center;gap:2.2vh}
+.tele .estado .kicker{font-size:2.2vh}
+.tele .estado .play{width:14vh;height:14vh;border-radius:50%;display:grid;place-items:center;font-size:5.4vh;padding-left:.7vh;margin:1vh 0;
+  background:var(--cream);color:var(--ink);animation:latido 1.8s ease-out infinite}
+@keyframes latido{0%{box-shadow:0 0 0 0 rgba(246,241,231,.45)}100%{box-shadow:0 0 0 4vh rgba(246,241,231,0)}}
+.tele .estado .inicio h1{margin:0}
+.tele .estado .teclas{font-size:1.7vh;letter-spacing:.12em;text-transform:uppercase;opacity:.5;margin-top:2vh}
+.tele .aviso-son{position:absolute;z-index:9;right:3vw;bottom:4vh;font-size:1.9vh;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  background:rgba(7,6,11,.7);padding:.9em 1.5em;border-radius:99px;opacity:0;transition:opacity .3s;pointer-events:none}
+.tele .aviso-son.ver{opacity:1}
+
 @media (prefers-reduced-motion:reduce){
   .grain{animation:none}.shape.spin,.shape.spin-r{animation:none}
 }
@@ -896,12 +908,183 @@ function aviso(titulo,texto){
   estado.innerHTML=`<div><h1>${esc(titulo)}</h1><p>${esc(texto)}</p></div>`;
 }
 
+/* ---------------- sonido del modo tele: música hecha en vivo + efectos ----------------
+   Todo se genera con Web Audio: no hay archivos de audio ni temas con derechos de autor.
+   La música va al mismo pulso (BPM) que mueve el fondo. Arranca con el primer clic o tecla.
+   Placa 1 = intro (filtrada, sin bombo) · del medio = tema completo · última = cierre suave. */
+function crearSonido(ctx){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!ctx){ if(!AC) return null; ctx=new AC(); }
+  const SPB=60/BPM, STEP=SPB/4, SR=ctx.sampleRate;
+  const hz=m=>440*Math.pow(2,(m-69)/12);
+  // ruido blanco (platillos, aplausos, golpes) e impulso para la reverb
+  const ruido=ctx.createBuffer(1,SR*2,SR);
+  { const d=ruido.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; }
+  const imp=ctx.createBuffer(2,Math.floor(SR*2.4),SR);
+  for(let c=0;c<2;c++){ const d=imp.getChannelData(c); for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2.4); }
+
+  // salida: todo pasa por un compresor para que nunca sature
+  const comp=ctx.createDynamicsCompressor();
+  comp.threshold.value=-16; comp.knee.value=8; comp.ratio.value=4; comp.attack.value=.004; comp.release.value=.18;
+  const master=ctx.createGain(); master.gain.value=0; master.connect(comp); comp.connect(ctx.destination);
+  // música: filtro general (cerrado en la intro) + colchón que "respira" con el bombo
+  const musica=ctx.createGain(); musica.gain.value=.42;
+  const filtro=ctx.createBiquadFilter(); filtro.type='lowpass'; filtro.frequency.value=1200; filtro.Q.value=.8;
+  musica.connect(filtro); filtro.connect(master);
+  const padBus=ctx.createGain(); padBus.connect(musica);
+  const revM=ctx.createGain(), rev2=ctx.createConvolver(), rev2Out=ctx.createGain();
+  rev2.buffer=imp; rev2Out.gain.value=.5; revM.connect(rev2); rev2.connect(rev2Out); rev2Out.connect(musica);
+  const eco=ctx.createDelay(1), ecoFb=ctx.createGain(), ecoF=ctx.createBiquadFilter(), ecoOut=ctx.createGain();
+  eco.delayTime.value=STEP*3; ecoFb.gain.value=.35; ecoF.type='lowpass'; ecoF.frequency.value=2400; ecoOut.gain.value=.5;
+  eco.connect(ecoF); ecoF.connect(ecoFb); ecoFb.connect(eco); ecoF.connect(ecoOut); ecoOut.connect(musica);
+  // efectos: cada placa tiene su "capa", que se apaga al pasar de placa
+  const sfx=ctx.createGain(); sfx.gain.value=.85; sfx.connect(master);
+  const revIn=ctx.createGain(), rev=ctx.createConvolver(), revOut=ctx.createGain();
+  rev.buffer=imp; revOut.gain.value=.4; revIn.connect(rev); rev.connect(revOut); revOut.connect(sfx);
+  let capa=ctx.createGain(), capaR=ctx.createGain(); capa.connect(sfx); capaR.connect(revIn);
+
+  function env(g,t,a,pico,dec){ g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(pico,t+a); g.gain.exponentialRampToValueAtTime(.0001,t+a+dec); }
+  function tono(tipo,f,t,dec,dest,pico,o={}){
+    const a=o.a||.004, x=ctx.createOscillator(), g=ctx.createGain();
+    x.type=tipo; x.frequency.setValueAtTime(f,t);
+    if(o.f2) x.frequency.exponentialRampToValueAtTime(o.f2,t+(o.fd||dec));
+    env(g,t,a,pico,dec); x.connect(g); [].concat(dest).forEach(d=>g.connect(d));
+    x.start(t); x.stop(t+a+dec+.05);
+  }
+  function soplo(t,dec,dest,pico,o={}){
+    const a=o.a||.002, s=ctx.createBufferSource(), f=ctx.createBiquadFilter(), g=ctx.createGain();
+    s.buffer=ruido; f.type=o.tipo||'highpass'; f.frequency.setValueAtTime(o.f||8000,t); f.Q.value=o.q||.7;
+    if(o.f2) f.frequency.exponentialRampToValueAtTime(o.f2,t+a+dec);
+    env(g,t,a,pico,dec); s.connect(f); f.connect(g); [].concat(dest).forEach(d=>g.connect(d));
+    s.start(t,Math.random()*1.4); s.stop(t+a+dec+.05);
+  }
+
+  // ---- instrumentos ----
+  const bombo=t=>{
+    tono('sine',160,t,.38,musica,.95,{a:.002,f2:44,fd:.12}); soplo(t,.012,musica,.12,{f:3000});
+    padBus.gain.setValueAtTime(.35,t); padBus.gain.linearRampToValueAtTime(1,t+SPB*.85);
+  };
+  const palmas=t=>{
+    [0,.012,.024].forEach((k,i)=>soplo(t+k,i<2?.02:.16,musica,.3,{tipo:'bandpass',f:1500,q:1.1}));
+    soplo(t+.02,.3,revM,.18,{tipo:'bandpass',f:1700,q:.9});
+  };
+  const platillo=(t,v,abierto)=>soplo(t,abierto?.11:.03,musica,v,{f:abierto?6500:9500});
+  const bajo=(t,m,d,v=.38)=>{
+    const x=ctx.createOscillator(), y=ctx.createOscillator(), f=ctx.createBiquadFilter(), g=ctx.createGain(), gy=ctx.createGain();
+    x.type='sawtooth'; y.type='sine'; x.frequency.value=hz(m); y.frequency.value=hz(m); gy.gain.value=.7;
+    f.type='lowpass'; f.Q.value=5; f.frequency.setValueAtTime(1500,t); f.frequency.exponentialRampToValueAtTime(240,t+d);
+    g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(v,t+.006); g.gain.setValueAtTime(v,t+d*.6); g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    x.connect(f); f.connect(g); y.connect(gy); gy.connect(g); g.connect(musica);
+    [x,y].forEach(o=>{ o.start(t); o.stop(t+d+.03); });
+  };
+  const colchon=(t,notas,d)=>notas.forEach(m=>[-9,9].forEach(det=>{
+    const x=ctx.createOscillator(), f=ctx.createBiquadFilter(), g=ctx.createGain();
+    x.type='sawtooth'; x.frequency.value=hz(m); x.detune.value=det; f.type='lowpass'; f.frequency.value=1600;
+    g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.03,t+.4); g.gain.setValueAtTime(.03,t+d-.1); g.gain.exponentialRampToValueAtTime(.0001,t+d+.6);
+    x.connect(f); f.connect(g); g.connect(padBus); g.connect(revM); x.start(t); x.stop(t+d+.7);
+  }));
+  const punteo=(t,m,v)=>{
+    const x=ctx.createOscillator(), f=ctx.createBiquadFilter(), g=ctx.createGain();
+    x.type='square'; x.frequency.value=hz(m); f.type='lowpass'; f.frequency.setValueAtTime(3000,t); f.frequency.exponentialRampToValueAtTime(450,t+.22);
+    env(g,t,.003,v,.26); x.connect(f); f.connect(g); g.connect(musica); g.connect(eco); x.start(t); x.stop(t+.32);
+  };
+
+  // ---- el tema: La menor, Am9 · Fmaj9 · Cmaj9 · G (un acorde por compás) ----
+  const ACORDES=[{b:45,p:[60,64,67,71]},{b:41,p:[57,60,64,67]},{b:48,p:[59,62,64,67]},{b:43,p:[57,59,62,67]}];
+  const BAJO={2:[0,1.6],6:[0,1.6],10:[0,1.6],13:[7,.9],14:[12,1.4]};     // paso: [semitonos, largo en pasos]
+  const ARP=[0,1,2,3,2,1,3,2,0,2,1,3,2,3,1,2], ARPON=[1,0,1,1,0,1,1,0,1,0,1,1,0,1,0,1];
+  let seccion='intro', sig=0, paso=0, andando=false, mudo=false, reloj=null;
+  const VOL=.9;
+  function tocar(t){
+    const s=paso%16, bar=Math.floor(paso/16), A=ACORDES[bar%4];
+    if(s===0) colchon(t,A.p,STEP*16);
+    if(seccion==='lleno'){
+      if(s%4===0) bombo(t);
+      if(s===4||s===12) palmas(t);
+      if(s%4===2) platillo(t,.1,true); else if(s%2) platillo(t,.03,false);
+      const b=BAJO[s]; if(b) bajo(t,A.b+b[0],b[1]*STEP);
+      if(bar%8>=4&&ARPON[s]) punteo(t,A.p[ARP[s]]+12,.06);
+    } else {
+      if(s%2===0) platillo(t,s%4===2?.05:.025,false);
+      if(seccion!=='lleno'&&(s===2||s===10)) bajo(t,A.b,STEP*3,.16);   // en la intro y el cierre, el bajo apenas marca
+      if(seccion==='fin'&&ARPON[s]) punteo(t,A.p[ARP[s]]+12,.05);
+    }
+  }
+  function tocarHasta(hasta){ while(sig<hasta){ if(sig>=ctx.currentTime-.05) tocar(sig); sig+=STEP; paso++; } }
+  function seccionA(x){
+    if(x===seccion) return; seccion=x; const t=ctx.currentTime;
+    filtro.frequency.cancelScheduledValues(t); filtro.frequency.setValueAtTime(Math.max(60,filtro.frequency.value),t);
+    filtro.frequency.exponentialRampToValueAtTime(x==='intro'?1200:x==='fin'?5000:18000,t+(x==='lleno'?.25:1.2));
+  }
+  // el pulso de la música cae justo con el pulso del fondo
+  function alinear(){
+    const lat=ctx.outputLatency||ctx.baseLatency||0, T=performance.now()/1000;
+    let s=ctx.currentTime+(Math.ceil(T/SPB)*SPB-T)-lat; while(s<ctx.currentTime+.05) s+=SPB;
+    sig=s; paso=Math.ceil(paso/4)*4;
+  }
+  function empezar(){
+    if(ctx.resume) ctx.resume(); if(andando) return; andando=true; alinear();
+    const t=ctx.currentTime; master.gain.setValueAtTime(.0001,t); master.gain.exponentialRampToValueAtTime(mudo?.0001:VOL,t+1.5);
+    reloj=setInterval(()=>tocarHasta(ctx.currentTime+.18),40);
+  }
+  function pausa(p){
+    if(!andando) return;
+    if(p){ if(ctx.suspend) ctx.suspend(); }
+    else Promise.resolve(ctx.resume&&ctx.resume()).then(alinear);
+  }
+  function silencio(){ mudo=!mudo; const t=ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(mudo?0:VOL,t,.08); return mudo; }
+
+  // ---- efectos ----
+  function nuevaCapa(){
+    const t=ctx.currentTime, a=capa, b=capaR;
+    a.gain.setTargetAtTime(0,t,.04); b.gain.setTargetAtTime(0,t,.04); setTimeout(()=>{ a.disconnect(); b.disconnect(); },700);
+    capa=ctx.createGain(); capaR=ctx.createGain(); capa.connect(sfx); capaR.connect(revIn);
+  }
+  const NOTAS=[72,74,76,79,81,84,86,88,91,93,96,98];
+  const fx={
+    barrido(t){ soplo(t,.42,capa,.55,{tipo:'bandpass',f:300,f2:4500,q:1.3,a:.2}); },                 // cambio de placa
+    impacto(t){ tono('sine',130,t,.75,capa,.9,{a:.003,f2:36,fd:.5}); soplo(t,.32,capa,.3,{tipo:'lowpass',f:2000,f2:180}); soplo(t,.6,capaR,.2,{tipo:'lowpass',f:3000,f2:400}); },
+    pop(t,k=0){ const f=1+(k%6)*.1; tono('sine',420*f,t,.13,capa,.32,{a:.002,f2:1150*f,fd:.05}); },
+    campana(t,m=91){ tono('sine',hz(m),t,.8,[capa,capaR],.16); tono('sine',hz(m+19),t,.35,capa,.05); },
+    tic(t){ tono('square',2600,t,.016,capa,.13,{a:.001}); },
+    papel(t,k=0){ soplo(t,.1,capa,.42,{tipo:'lowpass',f:1000+(k%5)*120}); soplo(t,.035,capa,.12,{f:2600}); tono('sine',150,t,.12,capa,.3,{a:.002,f2:68,fd:.1}); },
+    nota(t,i=0){ tono('triangle',hz(NOTAS[i%NOTAS.length]),t,.24,[capa,capaR],.26); },
+    brillo(t){ [84,88,91,96,100].forEach((m,i)=>tono('triangle',hz(m),t+i*.065,.55,[capa,capaR],.14)); },
+  };
+  // los números que suben: tics que se van frenando (igual que el número) y una campanita al final
+  function contar(t,dur=1.5,n=18){ for(let k=1;k<=n;k++) fx.tic(t+(1-Math.pow(1-k/n,.25))*dur); fx.campana(t+dur+.02,96); }
+  const seg=v=>{ const s=String(v||'0').split(',')[0].trim(); return s.endsWith('ms')?parseFloat(s)/1000:(parseFloat(s)||0); };
+  // al entrar a una placa: cada cosa que aparece suena cuando aparece (lee los tiempos de las animaciones)
+  function placa(el,i,n){
+    seccionA(i===0?'intro':i===n-1?'fin':'lleno');
+    if(!andando) return;
+    nuevaCapa();
+    const t0=ctx.currentTime+.04, ev=[];
+    const en=(sel,fn,dt)=>el.querySelectorAll(sel).forEach((x,k)=>ev.push([seg(getComputedStyle(x).animationDelay)+dt,fn,k]));
+    ev.push([-.02,fx.barrido]);
+    en('.slam',fx.impacto,.1);
+    en('.pop',fx.pop,.12);
+    en('.chip.rise,.chips.rise',t=>fx.campana(t,93),.15);
+    en('.marcas li,.ejl li,.rank li',fx.nota,.06);
+    en('.chart .bar',fx.nota,.04);
+    en('.pila figure',fx.papel,.26);
+    en('.pola figure',fx.papel,.42);
+    en('.vids figure',fx.pop,.18);
+    en('.card',fx.brillo,.25);
+    el.querySelectorAll('.num [data-count],.num[data-count]').forEach(x=>ev.push([(+x.dataset.delay||0)/1000,t=>contar(t)]));
+    if(i===0) ev.push([.3,fx.brillo]);
+    ev.forEach(([d,fn,k])=>fn(Math.max(ctx.currentTime,t0+d),k));
+  }
+  return {ctx,empezar,pausa,silencio,placa,seccionA,tocarHasta,fx,contar,master,get mudo(){ return mudo; }};
+}
+
 // El grano sobresale del escenario: si algo lo desplaza, lo devolvemos a su lugar.
 stage.addEventListener('scroll',()=>{ if(stage.scrollTop||stage.scrollLeft){ stage.scrollTop=0; stage.scrollLeft=0; } });
 
 // ?tele: versión horizontal para mostrar en un televisor (en un celular parado se ignora)
 const TELE=(Q.has('tele')||Q.has('tv'))&&innerWidth>innerHeight;
 if(TELE) stage.classList.add('tele');
+let SON=null;   // música y efectos (solo en la tele; se crea con el primer clic o tecla)
 
 iniciar((Q.get('t')||'').trim());
 
@@ -943,6 +1126,7 @@ if(TELE){
     if(['PageDown','ArrowDown','Enter'].includes(e.key)){ e.preventDefault(); next(); }
     else if(['PageUp','ArrowUp'].includes(e.key)){ e.preventDefault(); prevSlide(); }
     else if(e.key==='Home') go(0);
+    else if((e.key==='m'||e.key==='M')&&SON) avisoSon(SON.silencio()?'Sin sonido · M para volver':'Con sonido');
     else if(e.key==='f'||e.key==='F'){ const d=document; if(d.fullscreenElement) d.exitFullscreen(); else if(d.documentElement.requestFullscreen) d.documentElement.requestFullscreen().catch(()=>{}); }
   });
   // al terminar, vuelve a empezar solo (para dejarlo corriendo en la tele)
@@ -953,8 +1137,32 @@ if(TELE){
   // el mouse se esconde si no se mueve
   let ct=null; const cursor=()=>{ stage.classList.remove('sincursor'); clearTimeout(ct); ct=setTimeout(()=>stage.classList.add('sincursor'),2500); };
   addEventListener('pointermove',cursor); cursor();
+  // cartelito al apretar M
+  var avisoEl=document.createElement('div'); avisoEl.className='aviso-son'; stage.append(avisoEl);
+  var avisoT=null;
   // que la pantalla no se apague mientras corre
   if(navigator.wakeLock){ const luz=()=>navigator.wakeLock.request('screen').catch(()=>{}); luz(); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) luz(); }); }
+}
+
+function avisoSon(txt){
+  if(!avisoEl) return; avisoEl.textContent=txt; avisoEl.classList.add('ver');
+  clearTimeout(avisoT); avisoT=setTimeout(()=>avisoEl.classList.remove('ver'),1800);
+}
+// En la tele arranca con un clic o una tecla: así el navegador deja sonar la música y se pone en pantalla completa.
+function esperarInicio(nombre,anio,fn){
+  estado.innerHTML=`<div class="inicio"><div class="kicker">${esc(nombre)}</div><div class="play">▶</div>
+    <h1>Tu ${anio} con GrandBar</h1><p>Hacé clic o apretá cualquier tecla para empezar</p>
+    <p class="teclas">F pantalla completa · M sonido · Espacio pausa · ← → placas</p></div>`;
+  const tipos=['keydown','pointerdown','pointerup'];
+  const ir=e=>{
+    e.preventDefault(); e.stopImmediatePropagation(); if(e.type==='pointerdown') return;
+    tipos.forEach(k=>removeEventListener(k,ir,true));
+    const d=document.documentElement; if(!document.fullscreenElement&&d.requestFullscreen) d.requestFullscreen().catch(()=>{});
+    try{ SON=crearSonido(); }catch(x){ SON=null; }
+    if(SON) SON.empezar();
+    fn();
+  };
+  tipos.forEach(k=>addEventListener(k,ir,true));
 }
 
 async function iniciar(t){
@@ -987,9 +1195,20 @@ async function iniciar(t){
   }
   bars.forEach(b=>b.addEventListener('animationend',()=>{ if(b.classList.contains('now')) next(); }));
   ajustar(); document.fonts&&document.fonts.ready.then(ajustar);
-  estado.classList.add('fuera');
-  go(Math.min(S.length-1,Math.max(0,(+Q.get('p')||1)-1)));
   window.W={go,setPause,S,D,quieto:v=>{QUIETO=v;go(cur);}};
+  const p0=Math.min(S.length-1,Math.max(0,(+Q.get('p')||1)-1));
+  if(!TELE){ estado.classList.add('fuera'); go(p0); return; }
+  // tele: cada placa que entra hace sonar sus efectos; la pausa también frena la música
+  const mo=new MutationObserver(rs=>{
+    if(!SON) return; const nuevas=new Set();
+    rs.forEach(r=>{ const el=r.target; if(el.classList.contains('on')&&!/\bon\b/.test(r.oldValue||'')) nuevas.add(el); });
+    nuevas.forEach(el=>SON.placa(el,+el.dataset.i,S.length));
+  });
+  els.forEach(el=>mo.observe(el,{attributes:true,attributeFilter:['class'],attributeOldValue:true}));
+  let pz=false;
+  new MutationObserver(()=>{ const p=stage.classList.contains('paused'); if(p!==pz){ pz=p; if(SON) SON.pausa(p); } })
+    .observe(stage,{attributes:true,attributeFilter:['class']});
+  esperarInicio(D.nombre,RAW.anio,()=>{ estado.classList.add('fuera'); go(p0); });
 }
 </script>
 
