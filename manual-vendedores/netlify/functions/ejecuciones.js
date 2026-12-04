@@ -391,6 +391,9 @@ exports.handler = async (event) => {
         }
         const canal = String(r._canal || '').toLowerCase();
         if (canal === 'on' || canal === 'off') out._canal = canal;
+        // Unidad de venta elegida a mano (copas, tragos, botellas, combos, etc.).
+        const uni = texto(r.unidad, 20);
+        if (uni) { out.unidad = uni; hay = true; }
         return hay ? out : null;
       };
       const datos = b.datos.slice(0, 2000).map(it => {

@@ -73,8 +73,8 @@ function kpisDe(r,preg){
   if(!r) return '';
   const chip=(v,l)=>'<div class="kpi"><div class="v">'+esc(v)+'</div><div class="l">'+esc(l)+'</div></div>';
   let h='';
-  // OFF (vinotecas/tiendas) se mide en botellas; ON en copas/tragos.
-  const u = String(r._canal||'').toLowerCase()==='off' ? 'botellas' : 'copas';
+  // Unidad elegida a mano (copas, tragos, botellas, combos…); si no, por canal.
+  const u = r.unidad ? String(r.unidad) : (String(r._canal||'').toLowerCase()==='off' ? 'botellas' : 'copas');
   if(r.copas_normal!=null) h+=chip(nf(r.copas_normal),u+'/sem antes');
   if(r.copas_accion!=null) h+=chip(nf(r.copas_accion),u+' con la acción');
   if(r.uplift_pct!=null) h+=chip((r.uplift_pct>=0?'+':'')+nf(r.uplift_pct)+'%','más que lo normal');

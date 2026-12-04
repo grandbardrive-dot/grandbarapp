@@ -62,6 +62,10 @@
   <div class="tip">Editá el nombre de la ejecución, el punto de venta y los números de cada una. Con la flecha ▲▼ cambiás el orden y con 🗑 sacás una ejecución del deck. Las fotos y videos no se tocan acá. Cuando termines, tocá <b>Guardar cambios</b>.</div>
   <div id="lista"><div class="empty">Cargando…</div></div>
 </div>
+<datalist id="unidades">
+  <option value="copas"></option><option value="tragos"></option><option value="botellas"></option>
+  <option value="combos"></option><option value="boxes"></option><option value="promos"></option><option value="unidades"></option>
+</datalist>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/assets/auth-persist.js?v=2"></script>
@@ -87,7 +91,7 @@ function render(){
   $('lista').innerHTML=ITEMS.map((it,i)=>{
     const r=it.resultado||{};
     const canal=String(r._canal||'').toLowerCase();
-    const u = canal==='off' ? 'botellas' : 'copas';
+    const u = r.unidad ? String(r.unidad) : (canal==='off' ? 'botellas' : 'copas');
     return '<div class="card" data-i="'+i+'">'+media(it)+
       '<div class="body">'+
         '<div class="rowtop"><span class="num">#'+(i+1)+'</span><div class="sp"></div>'+
@@ -100,10 +104,7 @@ function render(){
           '<div><label class="fl">Punto de venta</label><input data-f="cliente_nombre" value="'+esc(it.cliente_nombre||'')+'"></div>'+
         '</div>'+
         '<div class="g2">'+
-          '<div><label class="fl">Canal (unidad)</label><select data-r="_canal">'+
-            '<option value="on"'+(canal!=='off'?' selected':'')+'>ON · copas/tragos</option>'+
-            '<option value="off"'+(canal==='off'?' selected':'')+'>OFF · botellas</option>'+
-          '</select></div>'+
+          '<div><label class="fl">Unidad de venta</label><input data-uni="'+i+'" list="unidades" value="'+esc(r.unidad||(canal==='off'?'botellas':'copas'))+'" placeholder="copas, tragos, botellas, combos…"></div>'+
           '<div><label class="fl">Marca / producto</label><input data-r="producto" value="'+esc(r.producto||'')+'"></div>'+
         '</div>'+
         '<details'+(tieneNums(r)?' open':'')+'><summary>Números y resultado ▾</summary>'+
@@ -131,6 +132,7 @@ function render(){
   $('lista').querySelectorAll('[data-r]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const k=el.dataset.r;
     if(el.value===''){ delete ITEMS[i].resultado[k]; } else { ITEMS[i].resultado[k]= (el.type==='number')?Number(el.value):el.value; }
     dirty(); });
+  $('lista').querySelectorAll('[data-uni]').forEach(el=>el.onchange=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const v=el.value.trim(); if(v) ITEMS[i].resultado.unidad=v; else delete ITEMS[i].resultado.unidad; render(); dirty(); });
   $('lista').querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>mover(+b.dataset.up,-1));
   $('lista').querySelectorAll('[data-down]').forEach(b=>b.onclick=()=>mover(+b.dataset.down,1));
   $('lista').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.del; if(confirm('¿Sacar "'+(ITEMS[i].cliente_nombre||ITEMS[i].tipo_nombre||'esta ejecución')+'" del deck?')){ ITEMS.splice(i,1); render(); dirty(); } });
