@@ -96,6 +96,7 @@ const qv = arr => arr.map(x => '"' + String(x).replace(/"/g, '') + '"').join(','
 const { pushA } = require('./_notificar');
 const { traerTodo } = require('./_paginar');
 const { excluidos, esExcluido } = require('./_vendedores-excluidos');
+const { carteraVisible } = require('./_cartera-visible');
 exports.handler = async (event) => {
   try {
     const srole = process.env.HUB_SERVICE_ROLE;
@@ -243,12 +244,14 @@ exports.handler = async (event) => {
         if (!/^\d{4}-\d{2}$/.test(mes)) return json(400, { error: 'Falta el mes.' });
         const ant = mesAntes(mes), hoy = hoyAR();
         const ev = encodeURIComponent(vend);
-        const [antes, ya, cart, frec] = await Promise.all([
+        const [antes, ya, cartCubo, frec] = await Promise.all([
           traerTodo(sb, 'agenda_plan?vendedor=eq.' + ev + '&mes=eq.' + ant + '&select=fecha,cliente_codigo,cliente_nombre&order=fecha.asc'),
           traerTodo(sb, 'agenda_plan?vendedor=eq.' + ev + '&mes=eq.' + mes + '&select=cliente_codigo'),
-          traerTodo(cob, 'cuentas_cubo?vendedor=eq.' + ev + '&select=codigo,nombre', 5000),
+          traerTodo(cob, 'cuentas_cubo?vendedor=eq.' + ev + '&select=codigo,nombre,actualizado', 5000),
           traerTodo(sb, 'agenda_frecuencia?vendedor=eq.' + ev + '&select=cliente_codigo,frecuencia'),
         ]);
+        // Los que CUBO dio de baja o el vendedor quitó de su cartera cuentan como fuera de cartera (04/12/2026).
+        const cart = await carteraVisible(cob, vend, cartCubo);
         const nomCart = {}; cart.forEach(c => { nomCart[String(c.codigo)] = c.nombre; });
         const frecDe = {}; frec.forEach(f => { frecDe[String(f.cliente_codigo)] = f.frecuencia; });
         const yaSet = new Set(ya.map(r => String(r.cliente_codigo)));
@@ -385,11 +388,12 @@ exports.handler = async (event) => {
       return json(200, { items: Array.isArray(rows) ? rows : [] });
     }
 
-    // Clientes del vendedor + su frecuencia
+    // Clientes del vendedor + su frecuencia. Solo los que ve en su lista de Clientes
+    // (04/12/2026): sin los que CUBO dio de baja ni los que quitó de su cartera.
     if (vista === 'clientes') {
       const vend = await vendObjetivo();
       if (!(await puede(vend))) return json(403, { error: 'No autorizado.' });
-      const cli = await traerTodo(cob, 'cuentas_cubo?vendedor=eq.' + encodeURIComponent(vend) + '&select=codigo,nombre&order=nombre.asc', 5000);
+      const cli = await carteraVisible(cob, vend, await traerTodo(cob, 'cuentas_cubo?vendedor=eq.' + encodeURIComponent(vend) + '&select=codigo,nombre,actualizado&order=nombre.asc', 5000));
       const frec = await (await sb('agenda_frecuencia?vendedor=eq.' + encodeURIComponent(vend) + '&select=cliente_codigo,frecuencia')).json();
       const fmap = {}; (frec || []).forEach(f => { fmap[String(f.cliente_codigo)] = f.frecuencia; });
       const clientes = (Array.isArray(cli) ? cli : []).map(c => ({ codigo: String(c.codigo), nombre: c.nombre, frecuencia: fmap[String(c.codigo)] || null }));
