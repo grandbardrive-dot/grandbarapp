@@ -63,6 +63,13 @@
   .nums{display:flex;flex-direction:column;gap:9px}
   @media(max-width:620px){ .card{flex-direction:column} .medcol{width:100%} .card .media{aspect-ratio:16/9} .thumbs{grid-template-columns:repeat(6,1fr)} .g3{grid-template-columns:1fr 1fr} }
   .empty{text-align:center;color:var(--ink3);padding:40px;font-size:14px}
+  /* ejecuciones que dan negativo (venden menos que antes): puntito rojo para revisarlas */
+  .negdot{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--red)}
+  .negdot::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 0 3px rgba(192,57,43,.18);flex:none}
+  .negdot:empty{display:none}
+  .card.neg{border-color:rgba(192,57,43,.55);box-shadow:0 0 0 1px rgba(192,57,43,.25)}
+  .tip.negs{border-color:rgba(192,57,43,.4);background:#fff4f2}
+  .tip.negs button{border:1px solid rgba(192,57,43,.35);background:#fff;color:var(--red);border-radius:999px;padding:2px 9px;margin:4px 4px 0 0;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 </style>
 </head>
 <body>
@@ -79,6 +86,7 @@
   <div class="tip"><b>📷 Fotos y videos:</b> con <b>＋ Sumar fotos o videos</b> cargás varios por ejecución (hasta 12). En el deck van pasando solos en la misma filmina. La de borde dorado es la <b>portada</b>: con ★ elegís otra y con ✕ la sacás. Lo que subís se guarda solo. Videos hasta 50 MB.</div>
   <div class="tip"><b>⚡ Traer del ERP</b> engancha cada punto de venta con su cliente del sistema y trae solo las <b>botellas de la familia Campari</b> (Aperol/Campari/Skyy): el promedio mensual de <b>jul–sep</b> (antes) vs <b>oct–nov</b> (Q4). Así no cargás a mano. Los que tengan varias sucursales (ej. Zitto) o no matcheen quedan para enganchar vos con el <b>código de cliente</b>. Después podés ajustar cualquier número y tocar <b>Guardar cambios</b>.</div>
   <div id="rep"></div>
+  <div id="negs"></div>
   <div id="lista"><div class="empty">Cargando…</div></div>
 </div>
 <datalist id="unidades">
@@ -131,6 +139,33 @@ function render(){
   if(!ITEMS.length){ $('lista').innerHTML='<div class="empty">Esta presentación no tiene ejecuciones.</div>'; return; }
   $('lista').innerHTML=ITEMS.map(cardHTML).join('');
   enganchar($('lista'));
+  contarNeg();
+}
+// Da negativo si desde la acción vende menos que antes (o si quedó algún número negativo).
+// En el deck esas no muestran números: acá se marcan con un puntito rojo para cambiarlas.
+function negInfo(r){
+  if(!r) return '';
+  const nfmt=x=>Number(x).toLocaleString('es-AR');
+  const a=Number(r.copas_normal), d=Number(r.copas_accion);
+  if(r.copas_normal!=null&&r.copas_accion!=null&&isFinite(a)&&isFinite(d)&&d<a){
+    const pct=a>0?Math.round((d/a-1)*100):null;
+    return 'Da negativo: '+nfmt(a)+' → '+nfmt(d)+(pct!=null?' ('+pct+'%)':'');
+  }
+  for(const k of ['copas_normal','copas_accion','botellas','precio','precio_antes']) if(r[k]!=null&&Number(r[k])<0) return 'Hay un número negativo';
+  return '';
+}
+function marcarNeg(card){
+  const i=+card.dataset.i, t=negInfo(ITEMS[i]&&ITEMS[i].resultado);
+  card.classList.toggle('neg',!!t); const s=card.querySelector('.negdot'); if(s) s.textContent=t;
+  contarNeg();
+}
+function contarNeg(){
+  const box=$('negs'); if(!box) return;
+  const l=ITEMS.map((it,i)=>({it,i})).filter(x=>negInfo(x.it.resultado));
+  if(!l.length){ box.innerHTML=''; return; }
+  box.innerHTML='<div class="tip negs"><b>🔴 '+l.length+(l.length===1?' ejecución da':' ejecuciones dan')+' negativo</b> (venden menos que antes de la acción). En el deck no muestran números hasta que las cambies:<br>'+
+    l.map(x=>'<button type="button" data-ir="'+x.i+'">#'+(x.i+1)+' '+esc(x.it.cliente_nombre||x.it.tipo_nombre||'')+'</button>').join('')+'</div>';
+  box.querySelectorAll('[data-ir]').forEach(b=>b.onclick=()=>{ const c=$('lista').querySelector('.card[data-i="'+b.dataset.ir+'"]'); if(c){ c.scrollIntoView({behavior:'smooth',block:'center'}); const d=c.querySelector('details'); if(d) d.open=true; } });
 }
 // redibuja una sola tarjeta (para no perder lo que se está tipeando en las otras)
 function renderCard(it){
@@ -138,14 +173,16 @@ function renderCard(it){
   const viejo=$('lista').querySelector('.card[data-i="'+i+'"]'); if(!viejo){ render(); return; }
   const t=document.createElement('div'); t.innerHTML=cardHTML(it,i); const nuevo=t.firstElementChild;
   viejo.replaceWith(nuevo); enganchar(nuevo);
+  contarNeg();
 }
 function cardHTML(it,i){
     const r=it.resultado||{};
     const canal=String(r._canal||'').toLowerCase();
     const u = r.unidad ? String(r.unidad) : (canal==='off' ? 'botellas' : 'copas');
-    return '<div class="card" data-i="'+i+'">'+medios(it)+
+    const ng=negInfo(r);
+    return '<div class="card'+(ng?' neg':'')+'" data-i="'+i+'">'+medios(it)+
       '<div class="body">'+
-        '<div class="rowtop"><span class="num">#'+(i+1)+'</span><div class="sp"></div>'+
+        '<div class="rowtop"><span class="num">#'+(i+1)+'</span><span class="negdot">'+esc(ng)+'</span><div class="sp"></div>'+
           '<button class="iconbtn" data-up="'+i+'" '+(i===0?'disabled':'')+' title="Subir">▲</button>'+
           '<button class="iconbtn" data-down="'+i+'" '+(i===ITEMS.length-1?'disabled':'')+' title="Bajar">▼</button>'+
           '<button class="iconbtn del" data-del="'+i+'" title="Sacar del deck">🗑</button>'+
@@ -187,7 +224,7 @@ function enganchar(root){
   q('[data-f]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i][el.dataset.f]=el.value; dirty(); });
   q('[data-r]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const k=el.dataset.r;
     if(el.value===''){ delete ITEMS[i].resultado[k]; } else { ITEMS[i].resultado[k]= (el.type==='number')?Number(el.value):el.value; }
-    dirty(); });
+    marcarNeg(el.closest('.card')); dirty(); });
   q('[data-uni]').forEach(el=>el.onchange=()=>{ const i=+el.closest('.card').dataset.i; ITEMS[i].resultado=ITEMS[i].resultado||{}; const v=el.value.trim(); if(v) ITEMS[i].resultado.unidad=v; else delete ITEMS[i].resultado.unidad; render(); dirty(); });
   q('[data-cc]').forEach(el=>el.oninput=()=>{ const i=+el.closest('.card').dataset.i; const v=el.value.trim(); if(v) ITEMS[i].cliente_codigo=v; else delete ITEMS[i].cliente_codigo; dirty(); });
   q('[data-up]').forEach(b=>b.onclick=()=>mover(+b.dataset.up,-1));

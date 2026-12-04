@@ -237,7 +237,18 @@ function fmes(p){ const M=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Jul
   const [b,yb,mb]=uno(ps[ps.length-1]); const sep=(ya===yb&&mb-ma===1)?' y ':' a ';
   return ya===yb ? a+sep+b+' '+ya : a+' '+ya+sep+b+' '+yb; }
 
+// En el deck nunca se muestra una baja: si desde la acción vende menos que antes, esos números no van
+// (en el editor quedan marcados con un puntito rojo para cambiarlos).
+function paraDeck(r){
+  if(!r) return r;
+  const a=Number(r.copas_normal), d=Number(r.copas_accion);
+  if(r.copas_normal!=null&&r.copas_accion!=null&&isFinite(a)&&isFinite(d)&&d<a){
+    const o=Object.assign({},r); ['copas_normal','copas_accion','uplift','uplift_pct','_fuente','_prelim'].forEach(k=>delete o[k]); return o;
+  }
+  return r;
+}
 function kpisDe(r,preg){
+  r=paraDeck(r);
   if(!r) return '';
   let nk=0;
   const chip=(v,l)=>'<div class="kpi" style="--i:'+(nk++)+'"><div class="v">'+esc(v)+'</div><div class="l">'+esc(l)+'</div></div>';
@@ -260,6 +271,7 @@ function kpisDe(r,preg){
 }
 // Aclaración de dónde sale el número (informe de acciones comerciales)
 function notaDe(r){
+  r=paraDeck(r);
   if(!r||r._fuente!=='informe') return '';
   return 'Botellas pagas de '+esc(r._marca||r.producto||'la marca')+' por mes, antes vs. desde la acción'+(r._prelim?' · noviembre medido al 20/11':'');
 }
@@ -439,6 +451,7 @@ function formaD(tipo,t,beat,R){
 }
 
 function chipsShow(r){
+  r=paraDeck(r);
   if(!r) return '';
   const u=r.unidad?String(r.unidad):(String(r._canal||'').toLowerCase()==='off'?'botellas':'copas');
   const mes=r.por==='mes', t=mes?'/mes':'/sem';
@@ -454,7 +467,7 @@ function chipsShow(r){
   return L.length?'<div class="pk">'+L.join('')+'</div>':'';
 }
 function placaEj(it,i,n){
-  const P=palDe(it,i), r=it.resultado||{};
+  const P=palDe(it,i), r=paraDeck(it.resultado||{});
   const urls=(it.fotos_url||[]).filter(Boolean);
   let desc=r.que_se_hizo?esc(r.que_se_hizo):(it.comentario?esc(it.comentario):'');
   if(r.repetiria) desc+=(desc?' · ':'')+'Repetiría: '+esc(r.repetiria);
