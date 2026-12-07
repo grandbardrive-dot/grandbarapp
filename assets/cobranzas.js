@@ -165,11 +165,79 @@ const cobCabecera = (t, sub) => `
   ${cobSolo() ? '' : '<button class="cb-volver" onclick="cobTablero()">‹ Volver al tablero</button>'}
   <div class="head"><div><h1>${cesc(t)}</h1><div class="head-sub">${cesc(sub)}</div></div></div>`;
 
+// ── 1b · Clientes por supervisor (solo Dirección, 07/12/2026) ──
+// Pedido de Fernando: los clientes que deben, separados por el equipo de cada supervisor,
+// de mayor a menor deuda vencida, con su vendedor y el total del equipo. Arriba, el total
+// de cada equipo; abajo, un desplegable por equipo. Tocar un cliente abre su ficha, y al
+// volver quedan abiertos los mismos desplegables. "Buscar un cliente" es la lista de siempre.
+let _cModo = 'sup';
+const _psAbiertos = new Set();
+const cobClientesModos = () => cobSoloLectura() ? `
+  <div class="cb-paginado ps-modos">
+    <button class="cb-b ${_cModo === 'sup' ? 'on' : ''}" onclick="_cModo='sup';cobClientes()">Por supervisor</button>
+    <button class="cb-b ${_cModo === 'buscar' ? 'on' : ''}" onclick="_cModo='buscar';cobClientes(0)">Buscar un cliente</button>
+  </div>` : '';
+
+async function cobPorSupervisor() {
+  cq('cob').innerHTML = cobCabecera('Clientes', 'Los clientes que deben, por equipo de cada supervisor, de mayor a menor deuda vencida.') +
+    cobClientesModos() + `<div id="ps-cont"><div class="pv-vacio">Cargando…</div></div>`;
+  try {
+    const d = await cobApi('?que=por-supervisor');
+    const bloques = (d.bloques || []).filter(b => b.total.clientes);
+    if (!bloques.length) { cq('ps-cont').innerHTML = '<div class="pv-vacio">Ningún cliente de los equipos tiene deuda.</div>'; return; }
+    const cant = n => n.toLocaleString('es-AR') + (n === 1 ? ' cliente' : ' clientes');
+    const sub = b => b.equipo ? 'Equipo ' + b.equipo : '';
+    cq('ps-cont').innerHTML = `
+      <h2 class="ps-h2">Total por equipo</h2>
+      <table class="cb-tabla ps-resumen">
+        <thead><tr><th>Equipo</th><th class="num ps-c">Clientes con deuda</th><th class="num">Saldo</th><th class="num">Vencida</th></tr></thead>
+        <tbody>${bloques.map(b => `<tr onclick="cobPsIr('${cesc(b.id)}')">
+          <td><b>${cesc(b.titulo)}</b>${b.equipo ? `<span class="ps-sub">${cesc(sub(b))}</span>` : ''}</td>
+          <td class="num ps-c">${b.total.clientes.toLocaleString('es-AR')}</td>
+          <td class="num">${cnum(b.total.saldo)}</td>
+          <td class="num ${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}</td>
+        </tr>`).join('')}</tbody>
+      </table>
+      ${bloques.map(b => `
+        <details class="ps-bloque" id="ps-${cesc(b.id)}" data-id="${cesc(b.id)}" ${_psAbiertos.has(b.id) ? 'open' : ''}>
+          <summary>
+            <div class="ps-tit"><b>${cesc(b.titulo)}</b><span>${cesc([sub(b), cant(b.total.clientes)].filter(Boolean).join(' · '))}</span></div>
+            <div class="ps-tot"><span class="ps-k">Saldo</span><b>${cnum(b.total.saldo)}</b></div>
+            <div class="ps-tot"><span class="ps-k">Vencida</span><b class="${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}</b></div>
+          </summary>
+          <table class="cb-tabla ps-tabla">
+            <thead><tr><th class="num ps-n">#</th><th>Cliente</th><th class="ps-v">Vendedor</th><th class="num">Saldo</th><th class="num">Vencida</th></tr></thead>
+            <tbody>${b.clientes.map((c, i) => `<tr onclick="cobFicha('${cesc(c.codigo)}')">
+              <td class="num ps-n">${i + 1}</td>
+              <td><b>${cesc(c.nombre || '—')}</b> <span class="ps-cod">${cesc(c.codigo || '')}</span><span class="ps-sub ps-vm">${cesc(c.vendedor || '')}</span></td>
+              <td class="ps-v">${cesc(c.vendedor || '—')}</td>
+              <td class="num">${cnum(c.saldo)}</td>
+              <td class="num ${c.vencida > 0 ? 'rojo' : ''}">${cnum(c.vencida)}</td>
+            </tr>`).join('')}</tbody>
+            <tfoot><tr><td class="ps-n"></td><td>Total${b.equipo ? ' del equipo' : ''}</td><td class="ps-v"></td>
+              <td class="num">${cnum(b.total.saldo)}</td>
+              <td class="num ${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}</td></tr></tfoot>
+          </table>
+        </details>`).join('')}`;
+    cq('ps-cont').querySelectorAll('details.ps-bloque').forEach(el => el.addEventListener('toggle', () => {
+      if (el.open) _psAbiertos.add(el.dataset.id); else _psAbiertos.delete(el.dataset.id);
+    }));
+  } catch (e) { cq('ps-cont').innerHTML = cerror(e.message); }
+}
+
+// Desde el total de arriba: abre ese equipo y lo lleva a la vista.
+function cobPsIr(id) {
+  const el = cq('ps-' + id); if (!el) return;
+  el.open = true; _psAbiertos.add(id);
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 // ── 1 · Clientes ───────────────────────────────────────────
 let _cPag = 0, _cQ = '', _cDeuda = false;
 async function cobClientes(pag) {
+  if (cobSoloLectura() && _cModo === 'sup') return cobPorSupervisor();
   if (pag != null) _cPag = pag;
-  cq('cob').innerHTML = cobCabecera('Clientes', 'Cuenta corriente de cada cliente.') +
+  cq('cob').innerHTML = cobCabecera('Clientes', 'Cuenta corriente de cada cliente.') + cobClientesModos() +
     `<div class="buscador"><span class="lupa">🔎</span>
        <input id="c-q" type="text" placeholder="Buscar por código o nombre…" value="${cesc(_cQ)}"></div>
      <div class="cb-paginado" style="margin-top:10px">

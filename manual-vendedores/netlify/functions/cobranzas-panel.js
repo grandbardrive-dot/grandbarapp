@@ -20,6 +20,7 @@
 //
 //    GET  ?que=resumen | clientes | cliente&codigo= | bloquear | efectivo
 //                      | supervision | reclamos | whatsapp | estadisticas
+//                      | por-supervisor (solo Dirección)
 //    POST {accion:'bloquear'|'desbloquear', id}
 //         {accion:'cobro-cobrado'|'cobro-cancelado', id}
 //         {accion:'reclamo-estado', id, estado}
@@ -42,6 +43,9 @@ const { zonaDe, armarZona } = require('./_zona-cobranzas');
 const compVend = require('./_comp-vendedor');
 const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 const { filtroVigentes } = require('./_cuentas-vigentes');
+const { regionDe } = require('./_equipo');
+// Cuentas de gestión, no son vendedores: en el cuadro por supervisor van aparte (07/12/2026).
+const GESTION_COB = { '021': 'Gestión judicial', '022': 'Incobrables', '023': 'Gestión administrativa' };
 
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
 const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
@@ -496,6 +500,70 @@ exports.handler = async (event) => {
       // Pasados de tope: hay que comparar dos columnas entre sí, así que se cuenta acá.
       const aBloquear = clientes.filter(c => pasadoDeTope(c) && c.estado !== 'bloqueado').length;
       return json(200, { rol, nombre: perfil.nombre, cuentas, compPend, reclAbiertos, cobrosPend, aBloquear });
+    }
+
+    // Clientes por supervisor (07/12/2026, pedido de Fernando): los clientes que deben, separados
+    // por el equipo de cada supervisor, de mayor a menor deuda vencida, con su vendedor y el total
+    // del equipo. Decisiones del usuario (07/12/2026):
+    //  · Equipo = la misma regla que el panel del supervisor (supervisor-equipo): los vendedores
+    //    con usuario de su región y canal, él incluido. No sale del equipo que trae CUBO.
+    //  · Gestión judicial, Incobrables y Gestión administrativa van en un bloque aparte, aunque
+    //    en CUBO estén cargadas dentro de ON, OFF o San Luis.
+    //  · Lo que no es de ningún supervisor (mayoristas, Fernando, Atamisque, proveedores…) no va.
+    //  Como el resto de Cobranzas de Dirección: solo cuentas vigentes en CUBO (VIG), sin excluir
+    //  vendedores. Solo lo pide Dirección.
+    if (que === 'por-supervisor') {
+      if (!SOLO_MIRA.includes(rol)) return json(403, { error: 'Este cuadro es del panel de Dirección.' });
+      const hubKey = process.env.HUB_SERVICE_ROLE;
+      if (!hubKey) return json(500, { error: 'Falta configurar HUB_SERVICE_ROLE en Netlify.' });
+      const uRes2 = await fetch(HUB_URL + '/rest/v1/usuarios?rol=eq.ventas&codigo_vendedor=not.is.null&select=nombre,codigo_vendedor,canal,region,es_supervisor',
+        { headers: { apikey: hubKey, Authorization: 'Bearer ' + hubKey } });
+      if (!uRes2.ok) return json(502, { error: 'No se pudo leer el equipo de cada supervisor.' });
+      const vendedores = (await uRes2.json()) || [];
+      const cod = v => String(v == null ? '' : v).trim();
+      const canal = u => String(u.canal || '').toLowerCase();
+      const nombreDe = {}; vendedores.forEach(u => { nombreDe[cod(u.codigo_vendedor)] = u.nombre; });
+
+      const tomados = new Set();
+      const equipos = vendedores.filter(u => u.es_supervisor).map(s => {
+        const reg = regionDe(s), pc = canal(s);
+        // Si un vendedor entrara en dos equipos (canal 'ambos' en la misma región), cuenta en uno solo.
+        const codigos = vendedores.filter(u => {
+          const c = cod(u.codigo_vendedor);
+          if (!c || tomados.has(c) || GESTION_COB[c]) return false;
+          if (reg && regionDe(u) !== reg) return false;
+          const uc = canal(u);
+          return !pc || pc === 'ambos' || uc === 'ambos' || pc === uc;
+        }).map(u => cod(u.codigo_vendedor));
+        codigos.forEach(c => tomados.add(c));
+        const equipo = reg === 'san_luis' ? 'San Luis' : ((pc && pc !== 'ambos') ? pc.toUpperCase() + ' ' : '') + 'Mendoza';
+        return { id: 'sup-' + cod(s.codigo_vendedor), titulo: s.nombre, equipo, codigos };
+      });
+
+      const todos = [...new Set([...equipos.flatMap(e => e.codigos), ...Object.keys(GESTION_COB)])];
+      const cuentas = todos.length ? (await leerTodo('cuentas_cubo?select=codigo,nombre,saldo,vencida,vendedor'
+        + '&vendedor=in.(' + todos.map(c => '"' + c + '"').join(',') + ')'
+        + '&or=(saldo.gt.0,vencida.gt.0)&order=codigo' + (VIG ? '&' + VIG : '')))
+        .filter(c => !Z || Z.codOk(c.codigo)) : [];
+
+      const num = v => Number(v || 0);
+      const bloque = (b, codigos, etiqueta) => {
+        const set = new Set(codigos);
+        const clientes = cuentas.filter(c => set.has(cod(c.vendedor)))
+          .map(c => ({ codigo: c.codigo, nombre: c.nombre, vendedor: etiqueta(cod(c.vendedor)), saldo: num(c.saldo), vencida: Math.max(0, num(c.vencida)) }))
+          .sort((a, b2) => (b2.vencida - a.vencida) || (b2.saldo - a.saldo));
+        return { ...b, clientes, total: {
+          clientes: clientes.length,
+          conVencida: clientes.filter(c => c.vencida > 0).length,
+          saldo: clientes.reduce((a, c) => a + c.saldo, 0),
+          vencida: clientes.reduce((a, c) => a + c.vencida, 0),
+        } };
+      };
+      const bloques = equipos.map(e => bloque({ id: e.id, titulo: e.titulo, equipo: e.equipo }, e.codigos, c => nombreDe[c] || c))
+        .sort((a, b) => b.total.vencida - a.total.vencida);
+      bloques.push(bloque({ id: 'gestion', titulo: 'Gestión judicial, administrativa e incobrables', equipo: null },
+        Object.keys(GESTION_COB), c => GESTION_COB[c]));
+      return json(200, { bloques });
     }
 
     if (que === 'clientes') {
