@@ -180,6 +180,33 @@ const cobClientesModos = () => cobSoloLectura() ? `
     <button class="cb-b ${_cModo === 'buscar' ? 'on' : ''}" onclick="_cModo='buscar';cobClientes(0)">Buscar un cliente</button>
   </div>` : '';
 
+// 08/12/2026: al abrir un equipo se ven los 10 clientes con más deuda vencida y de a 10 los
+// que siguen; el buscador de cada equipo filtra por cliente, código o vendedor.
+const _psVer = {}, _psQ = {}, _psDatos = {};
+const psNorm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function psFilas(b) {
+  const q = psNorm((_psQ[b.id] || '').trim());
+  const lista = b.clientes.map((c, i) => ({ c, i }))
+    .filter(({ c }) => !q || psNorm(c.nombre).includes(q) || psNorm(c.codigo).includes(q) || psNorm(c.vendedor).includes(q));
+  if (!lista.length) return `<tr class="ps-masf"><td colspan="5">Ningún cliente de este equipo coincide con «${cesc((_psQ[b.id] || '').trim())}».</td></tr>`;
+  const n = _psVer[b.id] || 10;
+  const quedan = lista.length - n;
+  const filas = lista.slice(0, n).map(({ c, i }) => `<tr onclick="cobFicha('${cesc(c.codigo)}')">
+              <td class="num ps-n">${i + 1}</td>
+              <td><b>${cesc(c.nombre || '—')}</b> <span class="ps-cod">${cesc(c.codigo || '')}</span><span class="ps-sub ps-vm">${cesc(c.vendedor || '')}</span></td>
+              <td class="ps-v">${cesc(c.vendedor || '—')}</td>
+              <td class="num">${cnum(c.saldo)}</td>
+              <td class="num ${c.vencida > 0 ? 'rojo' : ''}">${cnum(c.vencida)}</td>
+            </tr>`).join('');
+  if (quedan <= 0 && n <= 10) return filas;
+  const id = cesc(b.id);
+  return filas + `<tr class="ps-masf"><td colspan="5"><div class="ps-mas">
+    ${quedan > 0 ? `<button type="button" class="cb-b" data-mas="${id}">Ver ${Math.min(10, quedan)} más</button>` : ''}
+    ${quedan > 10 ? `<button type="button" class="cb-b" data-todos="${id}">Ver todos</button>` : ''}
+    ${n > 10 ? `<button type="button" class="cb-b" data-menos="${id}">Ver solo los 10 primeros</button>` : ''}
+    <span class="ps-quedan">${quedan > 0 ? 'Quedan ' + quedan.toLocaleString('es-AR') + ' de ' : 'Se ven los '}${lista.length.toLocaleString('es-AR')}${q ? ' que coinciden' : ''}</span>
+  </div></td></tr>`;
+}
 async function cobPorSupervisor() {
   cq('cob').innerHTML = cobCabecera('Clientes', 'Los clientes que deben, por equipo de cada supervisor, de mayor a menor deuda vencida.') +
     cobClientesModos() + `<div id="ps-cont"><div class="pv-vacio">Cargando…</div></div>`;
@@ -187,6 +214,7 @@ async function cobPorSupervisor() {
     const d = await cobApi('?que=por-supervisor');
     const bloques = (d.bloques || []).filter(b => b.total.clientes);
     if (!bloques.length) { cq('ps-cont').innerHTML = '<div class="pv-vacio">Ningún cliente de los equipos tiene deuda.</div>'; return; }
+    bloques.forEach(b => { _psDatos[b.id] = b; });
     const cant = n => n.toLocaleString('es-AR') + (n === 1 ? ' cliente' : ' clientes');
     const sub = b => b.equipo ? 'Equipo ' + b.equipo : '';
     cq('ps-cont').innerHTML = `
@@ -207,15 +235,10 @@ async function cobPorSupervisor() {
             <div class="ps-tot"><span class="ps-k">Saldo total</span><b>${cnum(b.total.saldo)}</b></div>
             <div class="ps-tot"><span class="ps-k">Vencida</span><b class="${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}</b></div>
           </summary>
+          <div class="ps-buscar"><input type="search" class="ps-q" data-id="${cesc(b.id)}" value="${cesc(_psQ[b.id] || '')}" placeholder="Buscar cliente, código o vendedor en este equipo…" autocomplete="off"></div>
           <table class="cb-tabla ps-tabla">
             <thead><tr><th class="num ps-n">#</th><th>Cliente</th><th class="ps-v">Vendedor</th><th class="num">Saldo total</th><th class="num">Vencida</th></tr></thead>
-            <tbody>${b.clientes.map((c, i) => `<tr onclick="cobFicha('${cesc(c.codigo)}')">
-              <td class="num ps-n">${i + 1}</td>
-              <td><b>${cesc(c.nombre || '—')}</b> <span class="ps-cod">${cesc(c.codigo || '')}</span><span class="ps-sub ps-vm">${cesc(c.vendedor || '')}</span></td>
-              <td class="ps-v">${cesc(c.vendedor || '—')}</td>
-              <td class="num">${cnum(c.saldo)}</td>
-              <td class="num ${c.vencida > 0 ? 'rojo' : ''}">${cnum(c.vencida)}</td>
-            </tr>`).join('')}</tbody>
+            <tbody id="ps-tb-${cesc(b.id)}">${psFilas(b)}</tbody>
             <tfoot><tr><td class="ps-n"></td><td>Total${b.equipo ? ' del equipo' : ''}</td><td class="ps-v"></td>
               <td class="num">${cnum(b.total.saldo)}</td>
               <td class="num ${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}</td></tr></tfoot>
@@ -224,6 +247,20 @@ async function cobPorSupervisor() {
     cq('ps-cont').querySelectorAll('details.ps-bloque').forEach(el => el.addEventListener('toggle', () => {
       if (el.open) _psAbiertos.add(el.dataset.id); else _psAbiertos.delete(el.dataset.id);
     }));
+    const cont = cq('ps-cont');
+    cont.addEventListener('click', ev => {
+      const bt = ev.target.closest('[data-mas],[data-todos],[data-menos]'); if (!bt) return;
+      ev.stopPropagation();
+      const id = bt.dataset.mas || bt.dataset.todos || bt.dataset.menos, b = _psDatos[id]; if (!b) return;
+      _psVer[id] = bt.dataset.mas ? (_psVer[id] || 10) + 10 : bt.dataset.todos ? b.clientes.length : 10;
+      cq('ps-tb-' + id).innerHTML = psFilas(b);
+    });
+    let tq = null;
+    cont.addEventListener('input', ev => {
+      const inp = ev.target.closest('.ps-q'); if (!inp) return;
+      clearTimeout(tq);
+      tq = setTimeout(() => { const id = inp.dataset.id; _psQ[id] = inp.value; _psVer[id] = 10; if (_psDatos[id]) cq('ps-tb-' + id).innerHTML = psFilas(_psDatos[id]); }, 150);
+    });
   } catch (e) { cq('ps-cont').innerHTML = cerror(e.message); }
 }
 
