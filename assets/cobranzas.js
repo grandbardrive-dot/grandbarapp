@@ -114,8 +114,9 @@ const cobRol = () => String((COB_RESUMEN && COB_RESUMEN.rol) || '').toLowerCase(
 // arranque por #seccion, así los tres muestran lo mismo.
 // Roles que tienen solo algunas secciones, sin Tablero (03/11/2026: Agostina, rol reclamos,
 // cubre a Brenda solo en Reclamos; el servidor tampoco le sirve otra cosa). 12/11/2026: también
-// WhatsApp, igual que Brenda, para responder a los clientes.
-const COB_SOLO = { reclamos: ['reclamos', 'whatsapp'] };
+// WhatsApp, igual que Brenda, para responder a los clientes. 07/12/2026: también Supervisión de
+// cobranzas (solo mirar, esa pantalla no tiene acciones), pedido del usuario.
+const COB_SOLO = { reclamos: ['reclamos', 'whatsapp', 'comprobantes'] };
 // Los envíos de WhatsApp los hacen las funciones del Portal del Cliente (grandbar-gestioncuenta),
 // que tienen su propia lista de roles: si el rol no está ahí, responden 403.
 const WA_SIN_PERMISO = 'tu usuario todavía no está habilitado en el Portal del Cliente para enviar por WhatsApp. Avisale a Desarrollo.';

@@ -35,8 +35,9 @@
 //
 //  Rol reclamos (03/11/2026): Agostina cubre a Brenda solo en Reclamos. Lee el
 //  resumen (solo reclamos abiertos) y los reclamos, y puede responder y cambiar
-//  el estado; desde el 12/11/2026 también lee la bandeja de WhatsApp. Cualquier
-//  otra lectura o acción le devuelve 403.
+//  el estado; desde el 12/11/2026 también lee la bandeja de WhatsApp y desde el
+//  07/12/2026 Supervisión de cobranzas (solo lectura). Cualquier otra lectura o
+//  acción le devuelve 403.
 // ============================================================
 
 const { zonaDe, armarZona } = require('./_zona-cobranzas');
@@ -451,7 +452,8 @@ exports.handler = async (event) => {
       }
       // 12/11/2026: también la bandeja de WhatsApp, igual que Brenda (las respuestas salen por
       // las funciones del Portal del Cliente, que controlan el rol por su lado).
-      if (que !== 'reclamos' && que !== 'whatsapp') return json(403, { error: 'Tu usuario tiene solo Reclamos y WhatsApp.' });
+      // 07/12/2026: también Supervisión de cobranzas, que solo se mira (no tiene acciones).
+      if (que !== 'reclamos' && que !== 'whatsapp' && que !== 'supervision') return json(403, { error: 'Tu usuario tiene solo Reclamos, WhatsApp y Supervisión de cobranzas.' });
     }
 
     // Deuda de cada cliente del portal para decidir bloqueos. Sale de cuentas_cubo,
