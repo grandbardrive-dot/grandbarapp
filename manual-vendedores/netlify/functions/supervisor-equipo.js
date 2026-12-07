@@ -107,7 +107,7 @@ exports.handler = async (event) => {
     for (const c of clientes) { if (c.actualizado && (!actualizado || c.actualizado > actualizado)) actualizado = c.actualizado; }
     // La deuda vencida no puede superar el saldo neto: una nota de crédito / anticipo
     // baja la deuda aunque el cubo viejo la dejara inflada. (Corrige la vista al toque.)
-    clientes = clientes.map(c => ({ ...c, vencida: Math.max(0, num(c.vencida)) })); // vencida = facturas vencidas, sin descontar el saldo a favor (29/09/2026)
+    clientes = clientes.map(c => ({ ...c, vencida: Math.max(0, num(c.vencida)) })); // vencida = facturas vencidas menos el saldo a favor (07/12/2026)
 
     // Los clientes OCULTOS no van, ni en las listas ni en la plata, aunque deban: "si tienen
     // deuda no importa, los pueden ocultar igual; la deuda es tarea de Administración, fuera de

@@ -389,8 +389,8 @@
 
   // ── Deuda de mis clientes (datos reales del ERP, tabla cuentas_cubo) ────────
   let CLIENTES = [], SUB = 'venc';
-  // Con deuda = tiene saldo a pagar o facturas vencidas (la vencida no descuenta el saldo a
-  // favor, regla del 29/09). Tres pestañas: con vencido / con saldo (nada vencido) / deuda 0.
+  // Con deuda = tiene saldo a pagar o facturas vencidas (la vencida ya descuenta el saldo a
+  // favor, regla del 07/12). Tres pestañas: con vencido / con saldo (nada vencido) / deuda 0.
   const debe = c => c.saldo > 0 || c.vencida > 0;
   const grupo = c => c.vencida > 0 ? "venc" : c.saldo > 0 ? "saldo" : "cero";
   function verSub(cual){
@@ -940,7 +940,7 @@
       if(j.error){ document.getElementById("dLista").innerHTML = `<div class="empty">No pude cargar la deuda: ${j.error}</div>`; return; }
       if(!j.codigo){ document.getElementById("dLista").innerHTML = `<div class="empty"><div class="big">🔒</div>Tu usuario todavía no tiene código de vendedor cargado, así que no puedo mostrar tus clientes. Avisale a Desarrollo.</div>`; return; }
       // Misma cuenta que el panel del supervisor, Dirección y tesorería: la vencida son
-      // todas las facturas vencidas, sin descontar el saldo a favor (29/09/2026).
+      // las facturas vencidas menos el saldo a favor, nunca menos de cero (07/12/2026).
       CLIENTES = (j.clientes||[]).map(c=>({ ...c, saldo:Number(c.saldo)||0, vencida:Math.max(0, Number(c.vencida)||0) }));
       pintarEfectivo(j.cobros||[]);
       pintarDeuda();

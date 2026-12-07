@@ -98,7 +98,7 @@ exports.handler = async (event) => {
       let saldo = 0, vencida = 0, clientesVencidos = 0;
       const porVend = {};
       rows.forEach(c => {
-        const s = num(c.saldo), v = Math.max(0, num(c.vencida)); // vencida = facturas vencidas, sin descontar el saldo a favor (29/09/2026)
+        const s = num(c.saldo), v = Math.max(0, num(c.vencida)); // vencida = facturas vencidas menos el saldo a favor (07/12/2026)
         saldo += s; vencida += v; if (v > 0) clientesVencidos++;
         const cod = String(c.vendedor || ''); if (!cod) return;
         if (!porVend[cod]) porVend[cod] = { codigo: cod, nombre: nombreDeCod[cod] || nombreMan[cod3(cod)] || ('Vendedor ' + cod), clientes: 0, saldo: 0, vencida: 0 };

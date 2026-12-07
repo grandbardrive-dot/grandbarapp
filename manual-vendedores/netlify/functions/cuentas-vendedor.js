@@ -66,8 +66,8 @@ exports.handler = async (event) => {
       const corte = await corteVigentes(cob);
       if (corte) { const t = new Date(corte).getTime(); clientes = clientes.map(c => ({ ...c, vigente: !c.actualizado || new Date(c.actualizado).getTime() >= t })); }
     } catch (e) { /* sin la marca, la lista usa la cartera del manual como antes */ }
-    // Deuda vencida = todas las facturas vencidas, sin descontar el saldo a favor y sin
-    // tope (regla del 29/09/2026, igual que supervisor, Dirección y tesorería). Hasta el
+    // Deuda vencida = facturas vencidas menos el saldo a favor, nunca menos de cero; la
+    // calcula la base (regla del 07/12/2026, igual en todos los paneles). Hasta el
     // 07/10 acá se la recortaba al saldo neto (regla vieja del 02/09), y el vendedor y la
     // tienda veían menos vencido que el resto en los clientes con saldo a favor.
     clientes = clientes.map(c => ({ ...c, vencida: Math.max(0, Number(c.vencida) || 0) }));
