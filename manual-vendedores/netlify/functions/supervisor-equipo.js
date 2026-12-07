@@ -18,7 +18,9 @@ const MAN_URL  = 'https://fzaxwuuodseyyinveknn.supabase.co';
 const MAN_ANON = 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
 
 const { traerTodo } = require('./_paginar.js');
-const { corteVigentes } = require('./_cuentas-vigentes');
+const { corteVigentes, filtroVigentes } = require('./_cuentas-vigentes');
+// Deuda del equipo: la misma cuenta que Dirección (Cobranzas › Clientes › Por supervisor), 07/12/2026.
+const { armarPorSupervisor } = require('./_deuda-supervisores');
 const { excluidos, esExcluido } = require('./_vendedores-excluidos');
 
 function json(s, b) { return { statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) }; }
@@ -128,10 +130,32 @@ exports.handler = async (event) => {
       const k = normCod(c.codigo);
       return (k in cartera.est) ? cartera.est[k] === false : cartera.col[k] === false;
     };
+    const crudos = clientes;
     clientes = clientes.filter(c => !oculto(c));
 
-    // ¿drill-in de un vendedor puntual?
+    // DEUDA = la misma que ve Dirección (Fernando, Sebastián, Agostina) en Cobranzas › Clientes ›
+    // Por supervisor, para este equipo (07/12/2026, pedido del usuario: "que sean los mismos datos").
+    // Sale de _deuda-supervisores.js: cuentas vigentes en CUBO, sin sacar clientes ocultos ni
+    // vendedores excluidos (en Cobranzas nadie está excluido). Los clientes que no deben siguen la
+    // regla de antes (los ocultos no van). Si no se pudo armar, queda la cuenta anterior.
     const qp = event.queryStringParameters || {};
+    let deuda = null;
+    if (hubService) {
+      try {
+        const VIG = await filtroVigentes(cob);
+        const { bloques } = await armarPorSupervisor({ hubKey: hubService, leerTodo: p => traerTodo(cob, p), VIG, Z: null });
+        deuda = bloques.find(b => b.id === 'sup-' + String(perfil.codigo_vendedor || '').trim()) || null;
+      } catch (e) { deuda = null; }
+    }
+    if (deuda) {
+      const crudo = {}; crudos.forEach(c => { crudo[normCod(c.codigo)] = c; });
+      clientes = clientes.filter(c => !(num(c.saldo) > 0 || num(c.vencida) > 0))
+        .concat(deuda.clientes.map(d => ({ ...(crudo[normCod(d.codigo)] || {}), codigo: d.codigo, nombre: d.nombre, saldo: d.saldo, vencida: d.vencida, vendedor: d.vendedor_cod })));
+    }
+    // La lista "Deuda del equipo", igual que el desplegable del supervisor en el panel de Dirección.
+    if (qp.deuda) return json(200, deuda ? { total: deuda.total, clientes: deuda.clientes } : { error: 'No se pudo armar la deuda del equipo.' });
+
+    // ¿drill-in de un vendedor puntual?
     if (qp.vendedor) {
       const cod = String(qp.vendedor);
       let lista = clientes.filter(c => String(c.vendedor) === cod);
@@ -162,6 +186,8 @@ exports.handler = async (event) => {
       venta_hoy: de(vc.hoy, cod), venta_ant: de(vc.ant, cod), ccc_mes: de(vc.ccc, cod), cobrado_hoy: de(vc.cobrado, cod),
     })).sort((a, b) => (b.venta_hoy || 0) - (a.venta_hoy || 0) || (b.venta_ant || 0) - (a.venta_ant || 0));
     const totales = equipoOut.reduce((t, v) => ({ vendedores: t.vendedores + 1, clientes: t.clientes + v.clientes, saldo: t.saldo + v.saldo, vencida: t.vencida + v.vencida }), { vendedores: 0, clientes: 0, saldo: 0, vencida: 0 });
+    // Saldo y vencida del equipo: el total de Dirección (incluye vendedores que no tienen tarjeta acá).
+    if (deuda) { totales.saldo = deuda.total.saldo; totales.vencida = deuda.total.vencida; }
 
     let listaClientes = [];
     if (qp.clientes) {
