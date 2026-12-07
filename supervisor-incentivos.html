@@ -392,12 +392,18 @@
         return `<div class="cli"><div class="cn">${esc(c.nombre)}<small>#${esc(c.codigo)}${full?'':' · faltan '+c.faltan.length}</small></div>
           ${full?'<span class="cfull">✓ Completo</span>':`<div class="chips">${chips}</div>`}</div>`;
       }).join('');
+      const sv = v.sinVenta || [];
+      const svHTML = sv.length ? `<details style="margin-top:10px;border-top:1px dashed rgba(0,0,0,.12);padding-top:9px">
+          <summary style="cursor:pointer;font-weight:800;font-size:13px;color:#C8102E;list-style:none">🎯 Clientes SIN ningún producto Campari: ${sv.length} · tocá para verlos (a visitar)</summary>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin-top:9px">
+            ${sv.map(c=>`<div style="font-size:12.5px;display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(0,0,0,.06);padding:3px 0"><span>${esc(c.nombre)}</span><small style="color:var(--muted,#888)">#${esc(c.codigo)}</small></div>`).join('')}
+          </div></details>` : '';
       return `<div class="vrow"><div class="vhead" onclick="this.parentNode.classList.toggle('open')">
           <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 6l6 6-6 6"/></svg>
-          <div class="vn">${esc(v.nombre)}<div class="vmeta"><span>Objetivo: <b>${v.objetivo}</b></span><span>Clientes compradores: <b>${v.clientes}</b></span><span>No compradores: <b>${Math.max(0,(v.objetivo||0)-(v.clientes||0))}</b></span>${v.noComprVencida?`<span class="vven">⚠ Con deuda vencida: <b>${v.noComprVencida}</b></span>`:''}<span>Con 4+ marcas: <b>${v.completos}</b></span></div></div>
+          <div class="vn">${esc(v.nombre)}<div class="vmeta"><span>Objetivo: <b>${v.objetivo}</b></span><span>Clientes compradores: <b>${v.clientes}</b></span><span>Sin Campari: <b>${sv.length||Math.max(0,(v.objetivo||0)-(v.clientes||0))}</b></span>${v.noComprVencida?`<span class="vven">⚠ Con deuda vencida: <b>${v.noComprVencida}</b></span>`:''}<span>Con 4+ marcas: <b>${v.completos}</b></span></div></div>
           <div class="vmini"><div class="track"><div class="fill ${cls}" style="width:${v.pct}%"></div></div></div>
           <div class="vpct">${v.pct}%</div></div>
-        <div class="vbody">${clientes}</div></div>`;
+        <div class="vbody">${clientes}${svHTML}</div></div>`;
     }).join('');
     return `<div class="hero">${ring(per.pct)}<div class="heroR">
           <div class="stat"><span class="n">${per.completos}</span><span class="l">de ${per.universo} que compran Campari tienen 4+ de 5</span></div>
@@ -914,12 +920,25 @@
     plan._seguimiento = (rep.seguimiento||[]).filter(v => todos || mapaC[v.equipo]===d.canal);
   }
 
+  // Engancha a la Convivencia Campari (plan 5T) la lista de clientes de cada vendedor
+  // a los que NO les vendió ningún producto Campari, desde campari-sinventa.js.
+  async function sumarCampariSinVenta(d){
+    const prov=(d.proveedores||[]).find(p=>String(p.id)==='campari'); if(!prov) return;
+    const p5=(prov.planes||[]).find(p=>p && (p.id==='campari5t' || p.porMarca)); if(!p5) return;
+    const r = await fetch('/.netlify/functions/campari-sinventa');
+    const j = await r.json().catch(()=>null);
+    if(!j || !j.ok || !j.porVendedor) return;
+    const per = p5.periodos || { '3m':p5, 'mes':p5 };
+    const attach=(obj,key)=>{ if(!obj || !Array.isArray(obj.porVendedor)) return; obj.porVendedor.forEach(v=>{ const s=j.porVendedor[String(v.codigo)]; v.sinVenta = s ? (s[key]||[]) : []; }); };
+    attach(per['3m'],'p3'); attach(per['mes'],'pm');
+  }
+
   async function cargar(){
     try{
       const r = await fetch('/.netlify/functions/incentivos', { headers:{ Authorization:'Bearer '+TOKEN } });
       const d = await r.json();
       if(!r.ok) throw new Error(d.error||('Error '+r.status));
-      try{ await Promise.all([ sumar11t(d), sumarSeptimaClientes(d), sumarExhibidores(d), sumarOntrade(d) ]); }catch(e){}
+      try{ await Promise.all([ sumar11t(d), sumarSeptimaClientes(d), sumarExhibidores(d), sumarOntrade(d), sumarCampariSinVenta(d) ]); }catch(e){}
       render(d);
     }catch(e){ $('#cont').innerHTML = '<div class="empty">No se pudieron cargar los planes.<br>'+esc(e.message||e)+'</div>'; }
   }
