@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operación Raspberry</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Great+Vibes&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#fdf4f8; --surface:#ffffff; --surface2:#fbeef4; --ink:#2a0414; --muted:#8a6b78;
+  --line:#f0d9e4; --rasp:#E6007E; --rasp-soft:#fde3ef; --magenta:#B3005F; --teal:#1aa6a8;
+  --teal-soft:#e2f5f5; --gold:#b98f2f;
+  --on:#1aa6a8; --off:#E6007E; --shadow:0 1px 0 rgba(42,4,20,.03),0 14px 34px -20px rgba(42,4,20,.35);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#1b0510; --surface:#2a0a1a; --surface2:#330d20; --ink:#fbe9f1; --muted:#c79bb0;
+    --line:#4a1430; --rasp:#ff5fa6; --rasp-soft:#3a0c22; --magenta:#ff4d94; --teal:#5ED9DB;
+    --teal-soft:#0c2e2e; --gold:#e7c76a;
+    --on:#5ED9DB; --off:#ff5fa6; --shadow:0 1px 0 rgba(0,0,0,.3),0 18px 40px -22px rgba(0,0,0,.8);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1b0510; --surface:#2a0a1a; --surface2:#330d20; --ink:#fbe9f1; --muted:#c79bb0;
+  --line:#4a1430; --rasp:#ff5fa6; --rasp-soft:#3a0c22; --magenta:#ff4d94; --teal:#5ED9DB;
+  --teal-soft:#0c2e2e; --gold:#e7c76a;
+  --on:#5ED9DB; --off:#ff5fa6; --shadow:0 1px 0 rgba(0,0,0,.3),0 18px 40px -22px rgba(0,0,0,.8);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Montserrat",system-ui,sans-serif; line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1080px; margin:0 auto; padding:0 16px}
+.tnum{font-variant-numeric:tabular-nums}
+.beb{font-family:"Bebas Neue",system-ui,sans-serif;font-weight:400}
+
+/* ---------- header / hero ---------- */
+header{padding:18px 0 8px}
+.hero{position:relative;overflow:hidden;border-radius:22px;color:#fff;padding:34px 32px;display:flex;gap:24px;align-items:center;
+  background:radial-gradient(130% 130% at 82% 0%, #ff2f9c 0%, #E6007E 42%, #B3005F 84%, #6d0538 100%)}
+.hero .ribbon{position:absolute;left:-10%;right:-10%;height:52px;bottom:-8px;background:linear-gradient(#5ED9DB,#1aa6a8);transform:rotate(-4deg);opacity:.9;box-shadow:0 0 0 2px rgba(255,255,255,.3) inset}
+.hero .gframe{position:absolute;inset:10px;border:1.5px solid var(--gold);border-radius:14px;pointer-events:none}
+.hero .htext{position:relative;z-index:2;flex:1}
+.hero .hbottle{position:relative;z-index:2;height:280px;flex:none;filter:drop-shadow(0 18px 24px rgba(0,0,0,.45))}
+.kicker{display:inline-flex;align-items:center;gap:8px;font-family:"Bebas Neue";letter-spacing:.14em;font-size:15px;color:#fff;opacity:.95}
+.kicker::before{content:"";width:26px;height:2px;background:var(--teal)}
+h1{font-family:"Bebas Neue";font-weight:400;font-size:clamp(46px,9vw,92px);line-height:.86;letter-spacing:.01em;margin:10px 0 2px;text-wrap:balance;color:#fff}
+h1 em{font-family:"Great Vibes";font-style:normal;font-weight:400;color:#ffe08a;font-size:1.05em;padding:0 .1em}
+.tagline{font-family:"Bebas Neue";font-size:clamp(22px,3.6vw,34px);letter-spacing:.03em;color:var(--teal);margin:0 0 12px}
+.sub{font-size:clamp(15px,2.2vw,18px);color:#ffe0ee;max-width:54ch;margin:0}
+.meta{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px}
+.chip{font-family:"Bebas Neue";font-size:15px;letter-spacing:.04em;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:5px 14px;color:#fff}
+.chip b{color:#ffe08a}
+@media(max-width:720px){.hero{flex-direction:column-reverse;text-align:center;padding:26px 20px}.hero .hbottle{height:200px}.kicker,.meta{justify-content:center}.sub{margin-inline:auto}}
+
+/* ---------- thesis / mecanica ---------- */
+.band{margin:22px 0;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:620px){.band{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:var(--shadow)}
+.card h3{font-family:"Bebas Neue";font-size:21px;letter-spacing:.03em;margin:0 0 10px;color:var(--ink)}
+.card p{margin:0;color:var(--muted);font-size:15px}
+.mech{display:flex;align-items:baseline;gap:10px;margin:4px 0 8px}
+.mech .big{font-family:"Bebas Neue";font-size:46px;color:var(--rasp);line-height:1}
+.mech small{font-weight:500;color:var(--muted);font-size:14px}
+
+/* ---------- supuestos ---------- */
+.model{position:relative;overflow:hidden;background:linear-gradient(135deg,#0e5b5c,#0a4344);color:#eafafa;border-radius:16px;padding:24px;margin:22px 0}
+.model h3{font-family:"Bebas Neue";letter-spacing:.06em;font-size:19px;margin:0 0 10px;color:#ffe08a}
+.model .formula{font-family:"Bebas Neue";font-size:clamp(19px,3vw,26px);letter-spacing:.02em;line-height:1.3}
+.model .formula span{color:#8ff0ef}
+.model ul{margin:14px 0 0;padding-left:18px;color:#d5f0f0;font-size:14px;columns:2;column-gap:28px;line-height:1.5}
+@media(max-width:620px){.model ul{columns:1}}
+
+/* ---------- section ---------- */
+.sec{margin:38px 0 0}
+.sechead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px solid var(--line);padding-bottom:10px;margin-bottom:20px}
+.sechead h2{font-family:"Bebas Neue";font-size:clamp(30px,5vw,44px);letter-spacing:.03em;margin:0;display:flex;align-items:center;gap:12px;color:var(--ink)}
+.dot{width:14px;height:14px;border-radius:50%}
+.dot.on{background:var(--on)} .dot.off{background:var(--off)}
+.sectot{font-family:"Bebas Neue";font-size:16px;letter-spacing:.04em;color:var(--muted)}
+.sectot b{font-size:26px;color:var(--ink)}
+
+/* ---------- bomba cards ---------- */
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}}
+.bomba{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px 20px 20px 22px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:14px;position:relative;overflow:hidden}
+.bomba::before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:var(--accent,var(--rasp))}
+.bomba.on{--accent:var(--on)} .bomba.off{--accent:var(--off)}
+.bhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.bname{font-family:"Montserrat";font-weight:800;font-size:18px;letter-spacing:-.01em;line-height:1.1;color:var(--ink)}
+.bnum{font-family:"Bebas Neue";font-size:16px;color:#fff;background:var(--accent);border-radius:50%;width:28px;height:28px;display:grid;place-items:center;flex:none}
+:root[data-theme="dark"] .bnum,@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .bnum{color:#1b0510}}
+.rows{display:flex;flex-direction:column;gap:9px}
+.row{display:grid;grid-template-columns:84px 1fr;gap:10px;font-size:14px;align-items:baseline}
+.row .lbl{font-family:"Bebas Neue";letter-spacing:.06em;font-size:13px;color:var(--muted);padding-top:1px}
+.row .val{color:var(--ink)}
+.row .val b{color:var(--accent)}
+.tag{display:inline-block;font-size:11px;font-weight:600;background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:2px 8px;color:var(--muted);margin:2px 4px 0 0}
+.tag.ready{color:var(--teal);border-color:color-mix(in srgb,var(--teal) 45%,transparent)}
+.pot{margin-top:4px;padding:14px 0 2px;border-top:1px dashed var(--line);display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.pot .n{font-family:"Bebas Neue";font-size:50px;line-height:.82;color:var(--accent)}
+.pot .n small{font-family:"Montserrat";font-weight:700;font-size:12px;color:var(--muted);margin-left:5px}
+.pot .calc{font-size:11.5px;color:var(--muted);text-align:right;max-width:46%}
+
+/* ---------- consolidado ---------- */
+.total{position:relative;overflow:hidden;margin:38px 0 10px;border-radius:22px;padding:32px 28px;color:#fff;
+  background:radial-gradient(130% 130% at 85% 0%, #ff2f9c, #B3005F 55%, #4a0824 100%)}
+.total .gframe{position:absolute;inset:10px;border:1.5px solid var(--gold);border-radius:14px;pointer-events:none}
+.total h2{font-family:"Bebas Neue";font-size:clamp(28px,4.4vw,40px);letter-spacing:.03em;margin:0 0 6px;position:relative}
+.total p{position:relative}
+.total .tgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px;position:relative}
+@media(max-width:620px){.total .tgrid{grid-template-columns:1fr}}
+.tbox .tn{font-family:"Bebas Neue";font-size:clamp(46px,8vw,68px);line-height:.85;color:#ffe08a}
+.tbox .tl{font-family:"Bebas Neue";letter-spacing:.05em;font-size:15px;opacity:.9;margin-top:4px}
+.warn{margin-top:22px;font-size:13.5px;opacity:.92;border-left:3px solid var(--teal);padding-left:12px;position:relative}
+
+/* ---------- materiales ---------- */
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line)}
+th{font-family:"Bebas Neue";letter-spacing:.05em;font-size:14px;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+.speed{font-family:"Bebas Neue";font-size:13px;letter-spacing:.03em;padding:2px 9px;border-radius:6px;white-space:nowrap}
+.s-now{background:var(--rasp-soft);color:var(--rasp)}
+.s-today{background:var(--teal-soft);color:var(--teal)}
+.s-lead{background:var(--surface2);color:var(--muted);border:1px solid var(--line)}
+
+footer{margin:40px 0;padding-top:20px;border-top:2px solid var(--line);color:var(--muted);font-size:13px}
+footer b{color:var(--ink)}
+
+.toggle{position:fixed;top:14px;right:14px;z-index:9;font-family:"Bebas Neue";font-size:15px;letter-spacing:.06em;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 16px;cursor:pointer;box-shadow:var(--shadow)}
+@media print{
+  :root{--bg:#fff;--surface:#fff;--surface2:#fbeef4}
+  .toggle{display:none}.bomba,.card{box-shadow:none}
+  .sec,.total,.hero{break-inside:avoid}.bomba{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<button class="toggle" id="tg" aria-label="Cambiar tema">◐ Tema</button>
+<div class="wrap">
+
+<header>
+  <div class="hero">
+    <div class="ribbon"></div>
+    <div class="gframe"></div>
+    <div class="htext">
+      <span class="kicker">Trade Marketing · GrandBar · Campaña CRM</span>
+      <h1>Operación <em>Raspberry</em></h1>
+      <div class="tagline">la incorporación que rota</div>
+      <p class="sub">Diez bombas para sacar por el CRM del nuevo Smirnoff Raspberry. El 1+1 paga el ingreso del SKU; lo que genera rotación es que el producto <b style="color:#fff">aparezca y se sirva o exhiba</b> en el punto de venta. Cada acción condiciona el beneficio a esa ejecución, con foto como evidencia.</p>
+      <div class="meta">
+        <span class="chip">Base: <b>clientes activos</b> del Manual</span>
+        <span class="chip">5 bombas <b>ON</b> · 5 bombas <b>OFF</b></span>
+        <span class="chip">Potencial estimado: <b>editable</b></span>
+      </div>
+    </div>
+    <img class="hbottle" src="./smirnoff-raspberry-bottle.webp" alt="Smirnoff Raspberry 700 ml">
+  </div>
+</header>
+
+<!-- mecanica -->
+<section class="band">
+  <div class="card">
+    <h3>La tensión del combo</h3>
+    <div class="mech"><span class="big">1+1</span><small>sabor nuevo (incorporación) · más caro · no combina</small></div>
+    <div class="mech"><span class="big">5+1</span><small>Smirnoff que ya trabaja · ambos canales</small></div>
+    <p>Son SKU distintos y de costo distinto: no se mezclan en una sola mecánica.</p>
+  </div>
+  <div class="card" style="border-color:var(--rasp);background:var(--rasp-soft)">
+    <h3 style="color:var(--rasp)">La solución: apilar, no combinar</h3>
+    <div class="mech"><span class="big" style="color:var(--rasp)">6+2</span><small>Pack Incorporación</small></div>
+    <p style="color:var(--ink)"><b>5+1 estándar + 1+1 nuevo en el mismo pedido.</b> El cliente compra 6, se lleva 2 bonificadas (1 estándar + 1 nuevo). Cada SKU mantiene su costo real, vos no mezclás nada, y el cliente escucha “6+2”. Es el titular de la campaña.</p>
+  </div>
+</section>
+
+<!-- supuestos -->
+<section class="model">
+  <h3>Cómo se calcula el potencial (supuestos a la vista)</h3>
+  <div class="formula">Botellas = <span>clientes activos del rubro</span> × <span>% que adopta la acción</span> × <span>botellas por cliente en la ventana</span></div>
+  <ul>
+    <li><b>Base real:</b> vinoteca 652 · restaurante 448 · bar 368 · disco 91 · tienda de bebidas 85 · hotel 61 · evento 3. <b style="color:#ffe08a">Autoservicio queda afuera</b>: no se le vende Smirnoff / Peñaflor.</li>
+    <li><b>% adopción:</b> supuesto de campaña (8–25% según palanca). Es la perilla principal para ajustar.</li>
+    <li><b>Botellas por cliente:</b> unidades movidas (vendidas + bonificadas) por cliente participante en la ventana de la acción.</li>
+    <li><b>Ventana:</b> ~30 días de campaña por CRM.</li>
+  </ul>
+</section>
+
+<!-- ON -->
+<section class="sec">
+  <div class="sechead">
+    <h2><span class="dot on"></span>ON-TRADE</h2>
+    <span class="sectot">Potencial del canal: <b>≈ 950–1.150 botellas</b></span>
+  </div>
+  <div class="grid">
+
+    <div class="bomba on">
+      <div class="bhead"><div class="bname">El Shot de la Casa</div><div class="bnum">1</div></div>
+      <div class="rows">
+        <div class="row"><span class="lbl">Rubros</span><span class="val">bar · disco</span></div>
+        <div class="row"><span class="lbl">Mecánica</span><span class="val"><b>1+1</b> del sabor nuevo + bandeja de degustación de shots + vacitos</span></div>
+        <div class="row"><span class="lbl">Ejecución</span><span class="val">noche de degustación y queda como <b>shot/trago fijo 15 días</b> · foto en barra</span></div>
+        <div class="row"><span class="lbl">Material</span><span class="val"><span class="tag ready">bandeja Spicy ✓ ya existe</span><span class="tag ready">vasitos ✓</span></span></div>
+      </div>
+      <div class="pot"><div class="n">≈370<small>botellas</small></div><div class="calc">459 clientes × 10% × 8 bot.</div></div>
+    </div>
+
+    <div class="bomba on">
+      <div class="bhead"><div class="bname">Trago de la Noche</div><div class="bnum">2</div></div>
+      <div class="rows">
+        <div class="row"><span class="lbl">Rubros</span><span class="val">bar · disco</span></div>
+        <div class="row"><span class="lbl">Mecánica</span><span class="val"><b>Pack 6+2</b></span></div>
+        <div class="row"><span class="lbl">Ejecución</span><span class="val">pizarra “Trago de la noche con el nuevo Smirnoff” + botella a la vista en barra</span></div>
+        <div class="row"><span class="lbl">Material</span><span class="val"><span class="tag">pizarra física (ML · llega 1/12)</span><span class="tag ready">vasos polipapel ✓</span></span></div>
+      </div>
+      <div class="pot"><div class="n">≈440<small>botellas</small></div><div class="calc">459 clientes × 12% × 8 bot.</div></div>
+    </div>
+
+    <div class="bomba on">
+      <div class="bhead"><div class="bname">Barra Tomada</div><div class="bnum">3</div></div>
+      <div class="rows">
+        <div class="row"><span class="lbl">Rubros</span><span class="val">bar · hotel (lobby)</span></div>
+        <div class="row"><span class="lbl">Mecánica</span><span class="val">bonificación extra por <b>exhibir fila de botellas + cenefa</b> el mes (visibilidad pagada)</span></div>
+        <div class="row"><span class="lbl">Ejecución</span><span class="val">presencia permanente en barra · foto</span></div>
+        <div class="row"><span class="lbl">Material</span><span class="val"><span class="tag">cenefa / glorificador</span></span></div>
+      </div>
+      <div class="pot"><div class="n">≈205<small>botellas</small></div><div class="calc">429 clientes × 8% × 6 bot.</div></div>
+    </div>
+
+    <div class="bomba on">
+      <div class="bhead"><div class="bname">Mesa VIP / Combo de la Previa</div><div class="bnum">4</div></div>
+      <div class="rows">
+        <div class="row"><span class="lbl">Rubros</span><span class="val">disco · evento</span></div>
+        <div class="row"><span class="lbl">Mecánica</span><span class="val">combo de mesa con botella del nuevo a <b>precio accionado</b> + servicio (hielo, mixer, bengala)</span></div>
+        <div class="row"><span class="lbl">Ejecución</span><span class="val">ofrecido como opción de mesa / carta de mesas</span></div>
+        <div class="row"><span class="lbl">Material</span><span class="val"><span class="tag">carta de mesas</span></span></div>
+      </div>
+      <div class="pot"><div class="n">≈230<small>botellas</small></div><div class="calc">94 clientes × 20% × 12 bot.</div></div>
+    </div>
+
+    <div class="bomba on">
+      <div class="bhead"><div class="bname">Bartender Embajador</div><div class="bnum">5</div></div>
+      <div class="rows">
+        <div class="row"><span class="lbl">Rubros</span><span class="val">bar · restaurante</span></div>
+        <div class="row"><span class="lbl">Mecánica</span><span class="val"><b>1+1</b> + mini-kit (recetario de 2 tragos + vasos)</span></div>
+        <div class="row"><span class="lbl">Ejecución</span><span class="val">2 tragos con el sabor nuevo en la carta</span></div>
+        <div class="row"><span class="lbl">Material</span><span class="val"><span class="tag">recetario 1 cara</span><span class="tag ready">vasos ✓</span></span></div>
+      </div>
+      <div class="pot"><div class="n">≈390<small>botellas</small></div><div class="calc">816 clientes × 8% × 6 bot.</div></div>
+    </div>
+
+  </div>
+</section>
+
+<!-- OFF -->
+<section class="sec">
+  <div class="sechead">
+    <h2><span class="dot off"></span>OFF-TRADE</h2>
+    <span class="sectot">Potencial del canal: <b>≈ 1.400–1.800 botellas</b></span>
+  </div>
+  <div class="grid">
+
+    <div class="bomba off">
+      <div class="bhead"><div class="bname">Pack Incorporación 6+2 <span style="color:var(--off)">· el titular</span></div><div class="bnum">1</div></div>
+      <div class="rows">
+        <div class="row"><span class="lbl">Rubros</span><span class="val">vinoteca · tienda de bebidas</span></div>
+        <div class="row"><span class="lbl">Mecánica</span><span class="val"><b>5+1 estándar + 1+1 nuevo</b> en una compra</span></div>
+        <div class="row"><span class="lbl">Ejecución</span><span class="val">exhibición del sabor nuevo en góndola · foto</span></div>
+        <div class="row"><span class="lbl">Material</span><span class="val"><span class="tag">cartel de góndola</span></span></div>
+      </div>
+      <div class="pot"><div class="n">≈1.060<small>botellas</small></div><div class="calc">737 clientes × 18% × 8 bot.</div></div>
+    </div>
+
+    <div class="bomba off">
+      <div class="bhead"><div class="bname">Exhibidor del Nuevo</div><div class="bnum">2</div></div>
+      <div class="rows">
+        <div class="row"><span class="lbl">Rubros</span><span class="val">tienda de bebidas</span></div>
+        <div class="row"><span class="lbl">Mecánica</span><span class="val">bonif extra por <b>exhibidor / facing + cartel de precio</b> en góndola o heladera</span></div>
+        <div class="row"><span class="lbl">Ejecución</span><span class="val">exhibidor armado · foto</span></div>
+        <div class="row"><span class="lbl">Material</span><span class="val"><span class="tag">cartel de precio</span><span class="tag">stopper</span></span></div>
+      </div>
+      <div class="pot"><div class="n">≈135<small>botellas</small></div><div class="calc">85 clientes × 20% × 8 bot.</div></div>
+    </div>
+
+    <div class="bomba off">
+      <div class="bhead"><div class="bname">Combo Previa Fría</div><div class="bnum">3</div></div>
+      <div class="rows">
+        <div class="row"><span class="lbl">Rubros</span><span class="val">tienda de bebidas</span></div>
+        <div class="row"><span class="lbl">Mecánica</span><span class="val">nuevo Smirnoff + mixer/hielo a <b>precio combo</b>, producto frío en heladera</span></div>
+        <div class="row"><span class="lbl">Ejecución</span><span class="val">producto frío y combo armado en heladera</span></div>
+        <div class="row"><span class="lbl">Material</span><span class="val"><span class="tag">sticker de heladera</span></span></div>
+      </div>
+      <div class="pot"><div class="n">≈170<small>botellas</small></div><div class="calc">85 clientes × 25% × 8 bot.</div></div>
+    </div>
+
+    <div class="bomba off">
+      <div class="bhead"><div class="bname">Vinoteca con Afiche</div><div class="bnum">4</div></div>
+      <div class="rows">
+        <div class="row"><span class="lbl">Rubros</span><span class="val">vinoteca</span></div>
+        <div class="row"><span class="lbl">Mecánica</span><span class="val"><b>1+1</b> + afiche A3 del sabor nuevo + degustación de finde</span></div>
+        <div class="row"><span class="lbl">Ejecución</span><span class="val">afiche colgado + recomendación del vendedor · foto</span></div>
+        <div class="row"><span class="lbl">Material</span><span class="val"><span class="tag s-lead">afiche A3 (imprenta)</span><span class="tag ready">vasitos ✓</span></span></div>
+      </div>
+      <div class="pot"><div class="n">≈590<small>botellas</small></div><div class="calc">652 clientes × 15% × 6 bot.</div></div>
+    </div>
+
+    <div class="bomba off">
+      <div class="bhead"><div class="bname">Precio Lanzamiento + Sampling</div><div class="bnum">5</div></div>
+      <div class="rows">
+        <div class="row"><span class="lbl">Rubros</span><span class="val">vinoteca · tienda de bebidas</span></div>
+        <div class="row"><span class="lbl">Mecánica</span><span class="val"><b>precio promocional de lanzamiento 15 días</b> + sampling con vasos de polipapel</span></div>
+        <div class="row"><span class="lbl">Ejecución</span><span class="val">precio visible en góndola + jornada de degustación</span></div>
+        <div class="row"><span class="lbl">Material</span><span class="val"><span class="tag">cartel de precio</span><span class="tag ready">vasos polipapel ✓</span></span></div>
+      </div>
+      <div class="pot"><div class="n">≈710<small>botellas</small></div><div class="calc">737 clientes × 12% × 8 bot.</div></div>
+    </div>
+
+  </div>
+</section>
+
+<!-- consolidado -->
+<section class="total">
+  <div class="gframe"></div>
+  <h2>Potencial consolidado de la campaña</h2>
+  <p style="opacity:.9;margin:0;max-width:62ch">Si se sacan las bombas más fuertes de cada canal por CRM, con los supuestos de arriba.</p>
+  <div class="tgrid">
+    <div class="tbox"><div class="tn tnum">950–1.150</div><div class="tl">botellas ON-trade</div></div>
+    <div class="tbox"><div class="tn tnum">1.400–1.800</div><div class="tl">botellas OFF-trade</div></div>
+    <div class="tbox"><div class="tn tnum">2.400–2.900</div><div class="tl">botellas totales · ventana ~30 días</div></div>
+  </div>
+  <div class="warn"><b>No sumar las acciones directo.</b> Los potenciales por acción se solapan: un mismo cliente puede entrar al 6+2 y además armar el exhibidor. El total consolidado ya descuenta ese doble conteo (clientes únicos por canal). La perilla real es el <b>% de adopción</b>: subir o bajar 5 puntos mueve el total cientos de botellas.</div>
+</section>
+
+<!-- materiales -->
+<section class="sec">
+  <div class="sechead"><h2>Materiales — del más rápido al que lleva tiempo</h2></div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Material</th><th>Para</th><th>Bombas</th><th>Tiempo</th></tr></thead>
+      <tbody>
+        <tr><td>Bandeja degustación + vacitos (Spicy)</td><td>shots ON</td><td>1</td><td><span class="speed s-now">YA EXISTE</span></td></tr>
+        <tr><td>Vasos polipapel (Bitter Citric)</td><td>long drinks / sampling</td><td>2 · 5 · 9 · 10</td><td><span class="speed s-now">YA EXISTE</span></td></tr>
+        <tr><td>Cartel de precio / stopper / sticker heladera (digital)</td><td>visibilidad OFF</td><td>6 · 7 · 8 · 10</td><td><span class="speed s-today">HOY</span></td></tr>
+        <tr><td>Pizarra “Trago de la noche” (física, comprada por Mercado Libre · llega sem. 1/12)</td><td>bar / disco</td><td>2</td><td><span class="speed s-lead">LLEGA 1/12</span></td></tr>
+        <tr><td>Recetario 1 cara (2 tragos)</td><td>bartender</td><td>5</td><td><span class="speed s-today">HOY</span></td></tr>
+        <tr><td>Afiche A3 a imprenta + cenefa de barra</td><td>vinoteca / barra</td><td>3 · 9</td><td><span class="speed s-lead">LEAD IMPRENTA</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<footer>
+  <b>Fuente de la base:</b> clientes activos por rubro del Manual de vendedores (Supabase), excluyendo quitados · consulta del 27/11/2026.<br>
+  <b>Los números de botellas son potencial estimado</b>, no facturación: salen de la fórmula de arriba con supuestos de adopción editables. Ajustamos % y botellas/cliente cuando definas precios y SKU con Luci.<br>
+  <b>Producto confirmado:</b> Smirnoff Raspberry, botella 700 ml, 1+1 (incorporación), ideal combos previa. <b>Falta definir:</b> SKU y costo, precios accionados y qué materiales imprime el cliente vs. GrandBar.
+</footer>
+
+</div>
+<script>
+(function(){
+  var b=document.getElementById('tg');
+  b.addEventListener('click',function(){
+    var r=document.documentElement;
+    var cur=r.getAttribute('data-theme');
+    if(!cur){cur=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';}
+    r.setAttribute('data-theme',cur==='dark'?'light':'dark');
+  });
+})();
+</script>
+</body>
+</html>

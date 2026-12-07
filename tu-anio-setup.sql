@@ -358,17 +358,39 @@ grant execute on function public.wrapped_ver(text, boolean) to anon, authenticat
 -- cliente (con o sin ceros adelante) y esta función devuelve su token.
 -- OJO: cualquiera que pruebe números ve el resumen de ese cliente
 -- (decisión de Josefina: solo número, sin CUIT).
+-- Desde el 3/12/2026 cada número que se escribe queda anotado en
+-- wrapped_intentos, exista o no (pedido de Josefina). Antes de esa fecha
+-- solo están las vistas por cliente (wrapped_clientes.vistas).
 -- ------------------------------------------------------------------
+create table if not exists public.wrapped_intentos (
+  id          bigint generated always as identity primary key,
+  creado      timestamptz not null default now(),
+  tipeado     text,          -- lo que mandó la página (solo dígitos)
+  codigo      text,          -- normalizado, sin ceros adelante
+  anio        int,
+  encontrado  boolean not null
+);
+alter table public.wrapped_intentos enable row level security;  -- sin políticas: solo service role
+revoke all on public.wrapped_intentos from anon, authenticated;
+create index if not exists wrapped_intentos_creado on public.wrapped_intentos (creado);
+
 create or replace function public.wrapped_por_codigo(p_codigo text, p_anio int default null)
 returns text
-language sql stable security definer
+language plpgsql volatile security definer
 set search_path = public
 as $$
-  select w.token
-  from wrapped_clientes w
-  where w.codigo = nullif(ltrim(regexp_replace(coalesce(p_codigo,''), '\D', '', 'g'), '0'), '')
-    and w.anio = coalesce(p_anio, (select max(anio) from wrapped_clientes))
-  limit 1
+declare
+  c text := nullif(ltrim(regexp_replace(coalesce(p_codigo,''), '\D', '', 'g'), '0'), '');
+  a int  := coalesce(p_anio, (select max(anio) from wrapped_clientes));
+  t text;
+begin
+  if c is not null then
+    select w.token into t from wrapped_clientes w where w.codigo = c and w.anio = a limit 1;
+  end if;
+  insert into wrapped_intentos (tipeado, codigo, anio, encontrado)
+  values (left(p_codigo, 40), c, a, t is not null);
+  return t;
+end
 $$;
 revoke all on function public.wrapped_por_codigo(text, int) from public;
 grant execute on function public.wrapped_por_codigo(text, int) to anon, authenticated;

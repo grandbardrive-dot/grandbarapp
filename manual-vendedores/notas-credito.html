@@ -127,6 +127,7 @@ const fFecha=f=>{ const p=String(f||'').slice(0,10).split('-'); return p.length=
 let HUBCLI=null; function hub(){ return HUBCLI=HUBCLI||supabase.createClient(HUB.url,HUB.key); }
 async function token(){ try{ const {data}=await hub().auth.getSession(); return data&&data.session&&data.session.access_token||null; }catch(e){ return null; } }
 
+const EQUIPO = new URLSearchParams(location.search).get('equipo')==='1';
 let NOTAS=[]; const F={ per:'90', tipo:'', vend:'', q:'' };
 
 function desdeDe(){
@@ -201,10 +202,16 @@ $('csv').onclick=()=>{
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.download='notas-credito-'+new Date().toISOString().slice(0,10)+'.csv'; document.body.appendChild(a); a.click(); a.remove();
 };
+// Modo supervisor: barra lateral simple (volver al panel de equipo) en vez del nav comercial.
+if(EQUIPO){
+  document.querySelector('.sb-nav').innerHTML='<a class="sb-item" href="supervisor.html"><span class="sb-ico">←</span><span class="sb-txt-main">Volver al panel<span class="sb-txt-sub">Equipo y ranking</span></span></a>';
+  const h=document.querySelector('.head h1'); if(h) h.textContent='Notas de crédito · tu equipo';
+  const hp=document.querySelector('.head p'); if(hp) hp.innerHTML='Las notas de crédito de los clientes de <b>tus vendedores</b>, con el detalle de lo que se acreditó. Tocá una fila para ver el detalle.';
+}
 (async()=>{
   const tok=await token(); if(!tok){ $('tb').innerHTML='<tr><td colspan="9" class="empty">Entrá con tu cuenta de GrandBar.</td></tr>'; $('sub').textContent=''; return; }
   try{
-    const r=await fetch('/.netlify/functions/notas-credito',{headers:{Authorization:'Bearer '+tok}});
+    const r=await fetch('/.netlify/functions/notas-credito'+(EQUIPO?'?equipo=1':''),{headers:{Authorization:'Bearer '+tok}});
     const j=await r.json(); if(!r.ok||j.error) throw new Error(j.error||('Error '+r.status));
     NOTAS=j.notas||[];
     $('sub').textContent=nf(NOTAS.length)+' notas · datos al '+new Date(j.generado).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -212,6 +219,6 @@ $('csv').onclick=()=>{
   }catch(e){ $('tb').innerHTML='<tr><td colspan="9" class="empty">'+esc(e.message||e)+'</td></tr>'; $('sub').textContent=''; }
 })();
 </script>
-<script src="_comercial-nav.js?v=13"></script>
+<script>if(!EQUIPO){ const s=document.createElement('script'); s.src='_comercial-nav.js?v=13'; document.body.appendChild(s); }</script>
 </body>
 </html>

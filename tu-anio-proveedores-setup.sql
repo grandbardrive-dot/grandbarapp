@@ -87,6 +87,20 @@ insert into public.wrapped_prov_marcas (proveedor, marca, patron, orden) values
 on conflict do nothing;
 delete from public.wrapped_prov_marcas where proveedor = 'Campari Group' and marca = 'Cinzano';
 
+-- Total de clientes de GrandBar por año (placa "Estás en X de cada 10"). Si hay fila, gana sobre el
+-- calculado. 2026: 1.560 lo pasó Josefina el 4/12 (el calculado daba 2.156 = todo el que compró bebida
+-- alguna vez en el año, incluidos quitados, ocasionales y mayoristas).
+create table if not exists public.wrapped_prov_config (
+  anio              int primary key,
+  clientes_grandbar int,
+  nota              text
+);
+alter table public.wrapped_prov_config enable row level security;   -- sin políticas: solo service role
+revoke all on public.wrapped_prov_config from anon, authenticated;
+insert into public.wrapped_prov_config (anio, clientes_grandbar, nota) values
+ (2026, 1560, 'Número que pasó Josefina el 4/12/2026 (el calculado daba 2.156)')
+on conflict (anio) do nothing;
+
 create or replace function public.wrapped_prov_generar(p_anio int default null, p_hasta date default null)
 returns int
 language plpgsql
@@ -112,6 +126,8 @@ begin
     where fecha between v_desde and v_hasta and left(sku, 2) in ('01','13','02','05','07','08')
       and not (vendedor = any(v_excl))
     group by 1 having sum(unidades) > 0) t;
+  -- si está cargado a mano para el año (wrapped_prov_config), gana ese
+  select coalesce((select clientes_grandbar from wrapped_prov_config where anio = v_anio), v_total) into v_total;
 
   with
   cli as (
