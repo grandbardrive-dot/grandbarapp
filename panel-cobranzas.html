@@ -65,11 +65,9 @@
     { id:'analisis',      ico:'📈', n:'Análisis', roles:['tesoreria','administracion','admin','desarrollo','diseno'], arriba:true, abrir: () => cobMarco('/cobranzas-analisis.html?embed=1', 'Análisis de cobranzas') },
     // Cuentas corrientes (24/11/2026): el tablero de créditos y cobranzas de Luciana (semáforo para facturar, compromisos,
     // autorizaciones, Inicio, Pago efectivo, Seguimiento de Cobranzas). Lo usa Agostina.
-    // 07/12/2026 (decisión del usuario): abre el ORIGINAL de claude.ai, que Luciana actualiza y donde Agostina y los vendedores
-    // cargan las gestiones. La copia vieja del Portal (cuentas-corrientes-mendoza.html, datos del 20/11) se borró el 07/12.
-    // El día del cambio abre /cuentas-corrientes.html (el archivo que sube Luciana, con login).
-    // claude.ai no deja mostrarlo adentro del panel (frame-ancestors), así que abre en otra pestaña.
-    { id:'ctasctes',      ico:'📒', n:'Cuentas corrientes', roles:['reclamos','administracion','desarrollo','diseno'], arriba:true, abrir: () => ctasCtes() },
+    // 07/12/2026: pasó de claude.ai (público) al Portal. Luciana sube el archivo en su panel y se abre acá adentro, con login;
+    // las gestiones (autorizaciones, compromisos, seguimiento) están en cc_mendoza_gestion. Ver cuentas-corrientes.html.
+    { id:'ctasctes',      ico:'📒', n:'Cuentas corrientes', roles:['reclamos','administracion','desarrollo','diseno'], arriba:true, abrir: () => cobMarco('/cuentas-corrientes.html?embed=1', 'Cuentas Corrientes') },
     { id:'agenda-equipo', ico:'📅', n:'Agenda del equipo', roles:['administracion','admin','desarrollo','diseno'], abrir: () => eqAgenda() },
     { id:'mi-agenda',     ico:'🗓️', n:'Mi agenda',         roles:['administracion','admin','desarrollo','diseno'], abrir: () => cobMarco('/mi-agenda.html?embed=1', 'Mi agenda') },
     // Stock del depósito (26/10/2026): los conteos de Lucas Porro y Lucas Buenanueva, la agenda de los lunes y el stock de Córdoba. Desde el 29/10 también Romina (zona San Luis): el depósito de San Luis, los conteos de Cristian.
@@ -78,15 +76,6 @@
     // Mi asistente (10/10/2026): Brenda lo va educando mientras trabaja. Ver asistente.html.
     { id:'asistente',     ico:'📝', n:'Mi asistente', roles:['administracion'], abrir: () => cobMarco('/asistente.html?embed=1', 'Mi asistente') },
   ];
-  const CC_URL = 'https://claude.ai/artifact/LNiiKBXVhGHCUEdctuhLET';
-  function ctasCtes() {
-    cq('cob').innerHTML = `<div style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;max-width:640px">
-      <div style="font-size:18px;font-weight:800;margin-bottom:6px">Cuentas Corrientes · Mendoza y San Luis</div>
-      <p style="font-size:13.5px;color:var(--muted);line-height:1.5;margin:0 0 16px">El tablero de Luciana: Inicio, Cliente, Cartera, Cobranza, Autorizaciones, Compromisos, Equipos, Pago efectivo y Seguimiento de Cobranzas. Se abre en otra pestaña.</p>
-      <a class="cb-b on" href="${CC_URL}" target="_blank" rel="noopener">Abrir Cuentas Corrientes</a>
-    </div>`;
-    window.open(CC_URL, '_blank', 'noopener');
-  }
   // Mónica arranca en la Revisión de cobranzas, que es su trabajo de todos los días.
   window.COB_INICIO = { tesoreria: 'revision' };
   document.getElementById('cob-salir').addEventListener('click', async ev => {
