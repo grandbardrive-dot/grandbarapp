@@ -45,6 +45,7 @@ const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de
 const { filtroVigentes } = require('./_cuentas-vigentes');
 const { regionDe } = require('./_equipo');
 const { armarMoraEquipos } = require('./_mora-equipos');
+const { armarPagoEfectivo, chequesRecibidos } = require('./_pago-efectivo');
 // Cuentas de gestión, no son vendedores: en el cuadro por supervisor van aparte (07/12/2026).
 const GESTION_COB = { '021': 'Gestión judicial', '022': 'Incobrables', '023': 'Gestión administrativa' };
 
@@ -580,6 +581,27 @@ exports.handler = async (event) => {
       const vendedorDe = {};
       cuentas.forEach(c => { vendedorDe[String(c.codigo || '').trim()] = String(c.vendedor || '').trim(); });
       return json(200, { hoy: det.hoy, ...armarMoraEquipos(det.clientes, vendedorDe) });
+    }
+
+    // "Pago efectivo": los tres indicadores del Inicio del tablero de Cuentas Corrientes de Luciana
+    // (gestión vendedor, pago efectivo y costo de la deuda vencida), con los recibos de CUBO y el
+    // listado de cheques recibidos que ella sube a Drive. Solo Dirección (07/12/2026).
+    if (que === 'pago-efectivo') {
+      if (!SOLO_MIRA.includes(rol)) return json(403, { error: 'Este cuadro es del panel de Dirección.' });
+      // El mes en curso y los dos anteriores; recibos con facturas hay desde el 28/10/2026.
+      const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+      const d0 = new Date(hoy.slice(0, 7) + '-01T12:00:00Z'); d0.setUTCMonth(d0.getUTCMonth() - 2);
+      const desde = d0.toISOString().slice(0, 10) < '2026-11-01' ? '2026-11-01' : d0.toISOString().slice(0, 10);
+      const [rBase, cuentas, cheques] = await Promise.all([
+        cob('rpc/cc_pago_efectivo_base', { method: 'POST', body: JSON.stringify({ p_desde: desde }) }),
+        leerTodo('cuentas_cubo?select=codigo,vendedor&order=codigo'),
+        chequesRecibidos().catch(() => null),
+      ]);
+      const base = rBase.ok ? await rBase.json() : null;
+      if (!base || !Array.isArray(base.recibos) || !cuentas.length) return json(502, { error: 'No se pudieron leer los recibos.' });
+      const vendedorDe = {};
+      cuentas.forEach(c => { vendedorDe[String(c.codigo || '').trim()] = String(c.vendedor || '').trim(); });
+      return json(200, { hoy: base.hoy, ...armarPagoEfectivo(base, cheques, vendedorDe) });
     }
 
     if (que === 'clientes') {

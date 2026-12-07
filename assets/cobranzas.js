@@ -176,6 +176,7 @@ const cobClientesModos = () => cobSoloLectura() ? `
   <div class="cb-paginado ps-modos">
     <button class="cb-b ${_cModo === 'sup' ? 'on' : ''}" onclick="_cModo='sup';cobClientes()">Por supervisor</button>
     <button class="cb-b ${_cModo === 'mora' ? 'on' : ''}" onclick="_cModo='mora';cobClientes()">Mora por equipo</button>
+    <button class="cb-b ${_cModo === 'pago' ? 'on' : ''}" onclick="_cModo='pago';cobClientes()">Pago efectivo</button>
     <button class="cb-b ${_cModo === 'buscar' ? 'on' : ''}" onclick="_cModo='buscar';cobClientes(0)">Buscar un cliente</button>
   </div>` : '';
 
@@ -280,11 +281,95 @@ async function cobMoraEquipos() {
   } catch (e) { cq('me-cont').innerHTML = cerror(e.message); }
 }
 
+// ── Pago efectivo (Dirección, 07/12/2026) ─────────────────────
+// Los tres indicadores del Inicio del tablero de Cuentas Corrientes de Luciana, con los
+// recibos de CUBO y el listado de cheques recibidos. Textos y orden: los de su tablero.
+const PE_MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const peMes = m => PE_MES[Number(m.slice(5, 7)) - 1] || m;
+const peFecha = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
+const PE_CAJAS = [['Equipo Mollar', 'Mollar'], ['Equipo Sebastianelli', 'Sebastianelli'], ['Equipo San Luis', 'San Luis'],
+  ['Distribución Mayorista', 'Mayorista Mza'], ['Cuentas Corrientes Administración', 'Administración']];
+async function cobPagoEfectivo() {
+  cq('cob').innerHTML = cobCabecera('Clientes', 'Cuánto tardan en entrar los cobros y cuánto cuesta la deuda vencida.') +
+    cobClientesModos() + `<div id="pe-cont"><div class="pv-vacio">Cargando…</div></div>`;
+  try {
+    const d = await cobApi('?que=pago-efectivo');
+    const meses = d.meses || [];
+    if (!meses.length) { cq('pe-cont').innerHTML = '<div class="pv-vacio">Todavía no hay recibos cargados para calcular los indicadores.</div>'; return; }
+    const mesHoy = String(d.hoy || '').slice(0, 7);
+    const cerrados = meses.filter(m => m < mesHoy);
+    const m1 = cerrados.length ? cerrados[cerrados.length - 1] : meses[meses.length - 1];
+    const m0 = meses[meses.indexOf(m1) - 1] || null;
+    const infl = d.inflacion || 0.35;
+    const sinCheq = !d.cheques;
+    const E = d.empresa || { meses: {} }, e1 = E.meses[m1] || {}, e0 = m0 ? E.meses[m0] : null;
+    const costo = it => it.costoDia * infl / 365;
+    const eq = {}; (d.equipos || []).forEach(x => { eq[x.nombre] = x; });
+    const cmp = (a, b) => {
+      if (a == null || b == null) return '';
+      const x = b - a;
+      return `<span class="${x > 0 ? 'pe-sube' : x < 0 ? 'pe-baja' : 'pe-igual'}">${x > 0 ? '▲' : x < 0 ? '▼' : '='} ${Math.abs(x)} d vs. ${peMes(m0)}</span> · `;
+    };
+    const filaEq = fn => `<div class="pe-eq">${PE_CAJAS.map(([k, r]) => `<span>${r} <b>${fn(eq[k])}</b></span>`).join('')}</div>`;
+    const diasDe = (it, campo) => it && it.meses[m1] && it.meses[m1].cob ? it.meses[m1][campo] + ' d' : '—';
+    const caja = (cls, t, s, v, x, eqs) => `<div class="pe-caja ${cls}"><div class="pe-t">${t}</div><div class="pe-s">${s}</div><div class="pe-v">${v}</div><div class="pe-x">${x}</div>${eqs}</div>`;
+
+    const cajas = `<div class="pe-cajas">
+      ${caja('pe-c1', '1 · Gestión vendedor', 'Días vencimiento vs. días de recibo', `${e1.diasRec || 0} días`,
+        cmp(e0 && e0.diasRec, e1.diasRec) + `${cnum(e1.tardeRec)} de ${cnum(e1.cob)} cobrados después del vencimiento`, filaEq(x => diasDe(x, 'diasRec')))}
+      ${caja('pe-c2', '2 · Pago efectivo', 'Días vencimiento vs. dinero acreditado', sinCheq ? '—' : `${e1.diasEff || 0} días`,
+        sinCheq ? 'No se pudo leer el listado de cheques recibidos.' : cmp(e0 && e0.diasEff, e1.diasEff) + `cheques ${cnum(e1.chq)} que se acreditan a ${e1.diasChq || 0} d`,
+        sinCheq ? '' : filaEq(x => diasDe(x, 'diasEff')))}
+      ${caja('pe-c3', '3 · Costo de la deuda vencida', `Lo que pierde la empresa por tener ${cnum(E.venc)} vencidos hace ${E.diasVenc || 0} días en promedio`, cnum(costo(E)),
+        `pérdida por inflación al ${Math.round(infl * 100)}% anual sobre los días que cada factura lleva vencida · cada mes que sigue vencido cuesta <b>${cnum(E.venc * infl / 12)}</b>`,
+        filaEq(x => x && x.venc ? cnum(costo(x)) : '—'))}
+    </div>`;
+
+    const mCab = meses.map(m => `<th class="num">${peMes(m).slice(0, 3)}${m === mesHoy ? '<span class="ps-sub">en curso</span>' : ''}</th>`).join('');
+    const cab = primera => `<thead>
+      <tr><th rowspan="2">${primera}</th><th class="num" rowspan="2">Cobrado ${peMes(m1)}</th>
+        <th class="pe-grupo" colspan="${meses.length}">1 · Gestión vendedor<span class="ps-sub">días vencimiento vs. recibo</span></th>
+        <th class="pe-grupo" colspan="${meses.length}">2 · Pago efectivo<span class="ps-sub">días vencimiento vs. dinero acreditado</span></th>
+        <th class="num" rowspan="2">Vencido hoy</th><th class="num" rowspan="2">Días vencido prom.</th>
+        <th class="num" rowspan="2">3 · Costo deuda vencida<span class="ps-sub">pérdida por inflación ${Math.round(infl * 100)}%</span></th></tr>
+      <tr>${mCab}${mCab}</tr></thead>`;
+    const celdas = it => {
+      const c1 = it.meses[m1] && it.meses[m1].cob;
+      const dia = (m, k, cls) => { const x = it.meses[m]; return `<td class="num">${x && x.cob ? (m === m1 ? `<b class="${cls}">${x[k]}</b>` : x[k]) : '—'}</td>`; };
+      return `<td class="num">${c1 ? cnum(c1) : '—'}</td>` +
+        meses.map(m => dia(m, 'diasRec', 'pe-azul')).join('') +
+        meses.map(m => sinCheq ? '<td class="num">—</td>' : dia(m, 'diasEff', 'pe-oro')).join('') +
+        `<td class="num">${it.venc ? cnum(it.venc) : '—'}</td><td class="num">${it.venc ? it.diasVenc : '—'}</td>` +
+        `<td class="num">${it.venc ? `<b class="pe-rojo">${cnum(costo(it))}</b>` : '—'}</td>`;
+    };
+    const tEq = `<div class="me-scroll"><table class="cb-tabla me-tabla pe-tabla">${cab('Equipo')}<tbody>
+      ${(d.equipos || []).map(x => `<tr><td><b>${cesc(x.nombre)}</b></td>${celdas(x)}</tr>`).join('')}
+      <tr class="pe-total"><td>Empresa</td>${celdas(E)}</tr></tbody></table></div>`;
+    const ncol = 6 + meses.length * 2;
+    const tVen = `<div class="me-scroll"><table class="cb-tabla me-tabla pe-tabla">${cab('Vendedor')}<tbody>
+      ${(d.equipos || []).map(x => {
+        const vs = (d.vendedores || []).filter(v => v.equipo === x.nombre)
+          .sort((a, b) => ((b.meses[m1] || {}).cob || 0) - ((a.meses[m1] || {}).cob || 0));
+        return `<tr class="me-eq"><td colspan="${ncol}">${cesc(x.nombre)}</td></tr>` +
+          vs.map(v => `<tr><td><b>${cesc(v.nombre)}</b>${v.cod ? `<span class="ps-sub">código ${cesc(v.cod)}</span>` : ''}</td>${celdas(v)}</tr>`).join('');
+      }).join('')}</tbody></table></div>`;
+
+    cq('pe-cont').innerHTML = `
+      <h2 class="ps-h2">Pago efectivo · cobranzas de toda la empresa</h2>
+      <p class="pe-baj">Cobrado en ${peMes(m1)} (recibos de CUBO) · deuda vencida al ${peFecha(d.hoy)} · Mendoza y San Luis${d.cheques && d.cheques.al ? ' · cheques recibidos al ' + peFecha(d.cheques.al) : ''}</p>
+      ${cajas}
+      <h2 class="ps-h2">Por equipo</h2>${tEq}
+      <h2 class="ps-h2">Por vendedor</h2>${tVen}
+      <p class="me-nota"><b>1 · Gestión del vendedor:</b> días entre el vencimiento de cada factura y la fecha del recibo que la cancela, promediados por importe sobre todo lo cobrado (lo cobrado en fecha cuenta 0). Mide cuánto tarda el vendedor en conseguir el pago. <b>2 · Pago efectivo:</b> lo mismo, pero si el pago fue con cheque se toma la fecha en que el cheque se acredita; la diferencia con el indicador 1 es el exceso que se toma el cliente. <b>3 · Costo de la deuda vencida:</b> sobre cada factura vencida al ${peFecha(d.hoy)}, saldo × días de atraso × tasa ÷ 365. Inflación ${Math.round(infl * 100)}% anual: lo que ese dinero ya perdió de valor por no haber ingresado en fecha. Fuente: recibos, facturas y saldos de CUBO y el listado de cheques recibidos.</p>`;
+  } catch (e) { cq('pe-cont').innerHTML = cerror(e.message); }
+}
+
 // ── 1 · Clientes ───────────────────────────────────────────
 let _cPag = 0, _cQ = '', _cDeuda = false;
 async function cobClientes(pag) {
   if (cobSoloLectura() && _cModo === 'sup') return cobPorSupervisor();
   if (cobSoloLectura() && _cModo === 'mora') return cobMoraEquipos();
+  if (cobSoloLectura() && _cModo === 'pago') return cobPagoEfectivo();
   if (pag != null) _cPag = pag;
   cq('cob').innerHTML = cobCabecera('Clientes', 'Cuenta corriente de cada cliente.') + cobClientesModos() +
     `<div class="buscador"><span class="lupa">🔎</span>

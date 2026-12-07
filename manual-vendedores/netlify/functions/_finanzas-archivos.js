@@ -14,6 +14,11 @@ module.exports = {
   cheques:  '1qeTybv-a_8mLWdL9JyYoTx09nWpQPGb0',  // Disponibilidad / Cheques.xlsx
   pagos:    '120rJc8l7ohOOb-S7_lbBbSJ2sXXkttY-',  // Proceso_Pago_Proveedores.xlsx
   ordenes:  '1IK14iuaOZ7htMo1pH-hBfksTbuWn9G-c',  // Ordenes Compra activa.xlsx
+  // Listado de Cheques Recibidos 01-01 a hoy.xlsx: lo exporta Luciana de CUBO (Fondos › Listados ›
+  // Cheques › Recibidos) y lo sube a su Drive (07/12/2026). Lo usa el Pago efectivo de Dirección
+  // (_pago-efectivo.js). Para actualizarlo: clic derecho › Administrar versiones › Subir nueva versión,
+  // así no cambia el link. Si sube un archivo nuevo, hay que cambiar el ID acá.
+  chequesRecibidos: '1hKgqe2s62LRLJ0vBgC_OV61VBSOgVZzu',
   // SHARE / Comparativa Anual.xlsx (~31 MB). Fernando la baja desde Reportes › Archivos
   // (dir-archivos). Administración la actualiza, probablemente los lunes (17/11/2026).
   comparativa: '1i8mM7AzIx3Eeg2SNLwr6rMDen85uVNRp',

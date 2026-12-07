@@ -132,6 +132,11 @@ exports.handler = async (event) => {
   if (secret && (q.key || '') !== secret) { console.warn('sync-comprobantes: key inválida, no se ejecuta.'); return { statusCode: 401, body: 'key' }; }
   if (!process.env.COBRANZAS_SERVICE_ROLE) { console.error('sync-comprobantes: falta COBRANZAS_SERVICE_ROLE'); return { statusCode: 500, body: 'config' }; }
   const t0 = Date.now();
+  // 07/12/2026: guarda el vencimiento de cada factura abierta (facturas_vencimiento) para el
+  // "Pago efectivo" de Dirección: cuando la factura se paga sale de la tabla facturas.
+  // No frena la corrida si falla.
+  const vencimientos = await cob('rpc/cc_guardar_vencimientos', { method: 'POST', body: '{}' })
+    .then(r => (r.ok ? r.json() : null)).catch(() => null);
   try {
     const ctxs = await Promise.all(EMPRESAS.map(login));
     const sinToken = ctxs.filter(c => !c.token);
@@ -156,7 +161,7 @@ exports.handler = async (event) => {
       n++;
     }
     const faltan = dias.length - n;
-    console.log('sync-comprobantes OK', JSON.stringify({ dias: n, comprobantes, repetidas, faltan, ms: Date.now() - t0 }));
+    console.log('sync-comprobantes OK', JSON.stringify({ dias: n, comprobantes, repetidas, faltan, vencimientos, ms: Date.now() - t0 }));
     return { statusCode: 200, body: JSON.stringify({ ok: true, dias: n, comprobantes, repetidas, faltan }) };
   } catch (e) {
     console.error('sync-comprobantes ERROR:', (e && e.message) || String(e));
