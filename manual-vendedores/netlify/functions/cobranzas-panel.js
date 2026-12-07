@@ -44,6 +44,7 @@ const compVend = require('./_comp-vendedor');
 const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 const { filtroVigentes } = require('./_cuentas-vigentes');
 const { regionDe } = require('./_equipo');
+const { armarMoraEquipos } = require('./_mora-equipos');
 // Cuentas de gestión, no son vendedores: en el cuadro por supervisor van aparte (07/12/2026).
 const GESTION_COB = { '021': 'Gestión judicial', '022': 'Incobrables', '023': 'Gestión administrativa' };
 
@@ -564,6 +565,21 @@ exports.handler = async (event) => {
       bloques.push(bloque({ id: 'gestion', titulo: 'Gestión judicial, administrativa e incobrables', equipo: null },
         Object.keys(GESTION_COB), c => GESTION_COB[c]));
       return json(200, { bloques });
+    }
+
+    // "Mora por equipo": el detalle por vendedor del tablero de Cuentas Corrientes de Luciana
+    // (el que usa Agostina), con los datos de CUBO al día. Solo Dirección (07/12/2026).
+    if (que === 'mora-equipos') {
+      if (!SOLO_MIRA.includes(rol)) return json(403, { error: 'Este cuadro es del panel de Dirección.' });
+      const [rDet, cuentas] = await Promise.all([
+        cob('rpc/cc_detalle_clientes', { method: 'POST', body: '{}' }),
+        leerTodo('cuentas_cubo?select=codigo,vendedor&order=codigo'),
+      ]);
+      const det = rDet.ok ? await rDet.json() : null;
+      if (!det || !Array.isArray(det.clientes) || !cuentas.length) return json(502, { error: 'No se pudo leer la cartera.' });
+      const vendedorDe = {};
+      cuentas.forEach(c => { vendedorDe[String(c.codigo || '').trim()] = String(c.vendedor || '').trim(); });
+      return json(200, { hoy: det.hoy, ...armarMoraEquipos(det.clientes, vendedorDe) });
     }
 
     if (que === 'clientes') {

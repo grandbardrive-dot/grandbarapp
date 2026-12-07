@@ -175,6 +175,7 @@ const _psAbiertos = new Set();
 const cobClientesModos = () => cobSoloLectura() ? `
   <div class="cb-paginado ps-modos">
     <button class="cb-b ${_cModo === 'sup' ? 'on' : ''}" onclick="_cModo='sup';cobClientes()">Por supervisor</button>
+    <button class="cb-b ${_cModo === 'mora' ? 'on' : ''}" onclick="_cModo='mora';cobClientes()">Mora por equipo</button>
     <button class="cb-b ${_cModo === 'buscar' ? 'on' : ''}" onclick="_cModo='buscar';cobClientes(0)">Buscar un cliente</button>
   </div>` : '';
 
@@ -232,10 +233,58 @@ function cobPsIr(id) {
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+// ── Mora por equipo (solo Dirección, 07/12/2026) ──────────────
+// Las mismas cuentas que el tablero de Cuentas Corrientes de Agostina (equipos, semáforo y días
+// de exposición de Luciana), con los datos de CUBO al día. El cálculo está en _mora-equipos.js.
+const meDias = v => v == null ? '+180' : String(v);
+const meDiasCls = v => v == null || v > 90 ? 'me-mal' : v > 60 ? 'me-ojo' : 'me-ok';
+const mePct = t => t.saldo > 0 ? (Math.round(t.vencido / t.saldo * 1000) / 10).toLocaleString('es-AR') + '%' : '—';
+async function cobMoraEquipos() {
+  cq('cob').innerHTML = cobCabecera('Clientes', 'La mora de cada equipo y de cada vendedor, con los datos de CUBO al día.') +
+    cobClientesModos() + `<div id="me-cont"><div class="pv-vacio">Cargando…</div></div>`;
+  try {
+    const d = await cobApi('?que=mora-equipos');
+    const eqs = d.equipos || [];
+    if (!eqs.length) { cq('me-cont').innerHTML = '<div class="pv-vacio">Todavía no hay clientes con movimiento este año.</div>'; return; }
+    const n = x => Number(x || 0).toLocaleString('es-AR');
+    cq('me-cont').innerHTML = `
+      <h2 class="ps-h2">Mora por equipo</h2>
+      <div class="me-grid">${eqs.map(e => `
+        <div class="me-card">
+          <div class="me-n">${cesc(e.nombre)}</div>
+          <div class="me-s">${e.supervisa ? 'Supervisa ' + cesc(e.supervisa) + ' · ' : ''}${n(e.t.clientes)} clientes</div>
+          <div class="me-v">${cnum(e.t.vencido)}</div>
+          <div class="me-s">vencido · ${mePct(e.t)} del saldo de ${cnum(e.t.saldo)}</div>
+          <div class="me-s">+60 días ${cnum(e.t.v60)} · ${n(e.t.cheque)} con cheque rechazado · ${n(e.t.rojo)} en rojo · ${n(e.t.amarillo)} en amarillo</div>
+          <div class="me-x"><b class="${meDiasCls(e.t.dias)}">${meDias(e.t.dias)} días</b> de exposición · facturó ${cnum(e.t.f30)} en los últimos 30 días</div>
+        </div>`).join('')}
+      </div>
+      <h2 class="ps-h2">Detalle por vendedor</h2>
+      <div class="me-scroll"><table class="cb-tabla me-tabla">
+        <thead><tr><th>Vendedor</th><th class="num">Clientes</th><th class="num">Saldo</th><th class="num">Vencido</th><th class="num">% mora</th><th class="num">+60 días</th><th class="num">Cheque</th><th class="num">Rojo</th><th class="num">Amarillo</th><th class="num">Facturado 30 d</th><th class="num">Días de exposición</th></tr></thead>
+        <tbody>${eqs.map(e => `<tr class="me-eq"><td colspan="11">${cesc(e.nombre)}</td></tr>` + e.vendedores.map(v => `<tr>
+          <td><b>${cesc(v.nombre)}</b>${v.supervisor ? ' <span class="me-chip">Supervisor</span>' : ''}<span class="ps-sub">código ${cesc(v.cod)}</span></td>
+          <td class="num">${n(v.t.clientes)}</td>
+          <td class="num">${cnum(v.t.saldo)}</td>
+          <td class="num"><b>${cnum(v.t.vencido)}</b></td>
+          <td class="num">${mePct(v.t)}</td>
+          <td class="num">${cnum(v.t.v60)}</td>
+          <td class="num me-chq">${n(v.t.cheque)}</td>
+          <td class="num me-mal">${n(v.t.rojo)}</td>
+          <td class="num me-ojo">${n(v.t.amarillo)}</td>
+          <td class="num">${cnum(v.t.f30)}</td>
+          <td class="num"><b class="${meDiasCls(v.t.dias)}">${meDias(v.t.dias)}</b></td>
+        </tr>`).join('')).join('')}</tbody>
+      </table>
+      </div><p class="me-nota"><b>Días de exposición:</b> cuántos días de facturación hacen falta para cubrir el saldo, contando hacia atrás desde hoy en tramos de 30 días. Facturación = facturas menos notas de crédito, con IVA, igual que el saldo. Verde hasta 60 días, amarillo de 61 a 90, rojo más de 90 o sin facturación reciente que cubra el saldo (+180).</p>`;
+  } catch (e) { cq('me-cont').innerHTML = cerror(e.message); }
+}
+
 // ── 1 · Clientes ───────────────────────────────────────────
 let _cPag = 0, _cQ = '', _cDeuda = false;
 async function cobClientes(pag) {
   if (cobSoloLectura() && _cModo === 'sup') return cobPorSupervisor();
+  if (cobSoloLectura() && _cModo === 'mora') return cobMoraEquipos();
   if (pag != null) _cPag = pag;
   cq('cob').innerHTML = cobCabecera('Clientes', 'Cuenta corriente de cada cliente.') + cobClientesModos() +
     `<div class="buscador"><span class="lupa">🔎</span>
