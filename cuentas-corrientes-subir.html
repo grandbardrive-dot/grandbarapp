@@ -92,7 +92,7 @@
   var sb = GBAuth.client;
 
   var fecha = function (iso) { var d = new Date(iso); return d.toLocaleDateString('es-AR') + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
-  var mb = function (n) { return (Number(n || 0) / 1048576).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' MB'; };
+  var mb = function (n) { n = Number(n || 0); return n < 1048576 ? Math.max(1, Math.round(n / 1024)).toLocaleString('es-AR') + ' KB' : (n / 1048576).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' MB'; };
   async function mostrarActual() {
     var r = await sb.storage.from(B).list('', { search: 'tablero.html' });
     var f = (r.data || []).filter(function (x) { return x.name === 'tablero.html'; })[0];
@@ -107,8 +107,13 @@
   $('subir').onclick = async function () {
     var f = $('archivo').files[0]; if (!f) return;
     var txt = await f.text();
-    if (txt.length < 100000 || !/<html/i.test(txt) || txt.indexOf('Cuentas Corrientes') < 0) { msg('msgSubir', 'bad', 'Ese archivo no parece el tablero de Cuentas Corrientes. Tiene que ser el .html que arma el script.'); return; }
-    if (txt.indexOf("claude.use") < 0) { msg('msgSubir', 'bad', 'Ese archivo no guarda gestiones (no es la versión que usa Agostina). Revisá que sea el último que armaste.'); return; }
+    // Cada aviso dice qué le falta, con el nombre y el peso, para saber qué archivo se eligió.
+    var cual = '"' + f.name + '" (' + mb(f.size) + ')';
+    var tit = (txt.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1];
+    if (!/<html/i.test(txt)) { msg('msgSubir', 'bad', cual + ' no es una página .html. Tiene que ser el tablero que arma el script.'); return; }
+    if (!/cuentas\s+corrientes/i.test(txt)) { msg('msgSubir', 'bad', cual + ' no es el tablero de Cuentas Corrientes' + (tit ? ' (su título es "' + tit.trim() + '")' : '') + '.'); return; }
+    if (f.size < 1048576) { msg('msgSubir', 'bad', cual + ' es muy liviano: el tablero completo pesa más de 4 MB porque lleva adentro los datos de todos los clientes. Puede ser otra versión o una sin datos.'); return; }
+    if (txt.indexOf('claude.use') < 0) { msg('msgSubir', 'bad', cual + ' no guarda gestiones (no es la versión donde se cargan autorizaciones y compromisos). Revisá que sea el último que armaste.'); return; }
     this.disabled = true; msg('msgSubir', 'info', 'Subiendo ' + mb(f.size) + '…');
     var blob = new Blob([txt], { type: 'text/html' });
     var sello = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
