@@ -392,18 +392,12 @@
         return `<div class="cli"><div class="cn">${esc(c.nombre)}<small>#${esc(c.codigo)}${full?'':' · faltan '+c.faltan.length}</small></div>
           ${full?'<span class="cfull">✓ Completo</span>':`<div class="chips">${chips}</div>`}</div>`;
       }).join('');
-      const sv = v.sinVenta || [];
-      const svHTML = sv.length ? `<details style="margin-top:10px;border-top:1px dashed rgba(0,0,0,.12);padding-top:9px">
-          <summary style="cursor:pointer;font-weight:800;font-size:13px;color:#C8102E;list-style:none">🎯 Clientes SIN ningún producto Campari: ${sv.length} · tocá para verlos (a visitar)</summary>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin-top:9px">
-            ${sv.map(c=>`<div style="font-size:12.5px;display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(0,0,0,.06);padding:3px 0"><span>${esc(c.nombre)}</span><small style="color:var(--muted,#888)">#${esc(c.codigo)}</small></div>`).join('')}
-          </div></details>` : '';
       return `<div class="vrow"><div class="vhead" onclick="this.parentNode.classList.toggle('open')">
           <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 6l6 6-6 6"/></svg>
-          <div class="vn">${esc(v.nombre)}<div class="vmeta"><span>Objetivo: <b>${v.objetivo}</b></span><span>Clientes compradores: <b>${v.clientes}</b></span><span>Sin Campari: <b>${sv.length||Math.max(0,(v.objetivo||0)-(v.clientes||0))}</b></span>${v.noComprVencida?`<span class="vven">⚠ Con deuda vencida: <b>${v.noComprVencida}</b></span>`:''}<span>Con 4+ marcas: <b>${v.completos}</b></span></div></div>
+          <div class="vn">${esc(v.nombre)}<div class="vmeta"><span>Objetivo: <b>${v.objetivo}</b></span><span>Clientes compradores: <b>${v.clientes}</b></span><span>No compradores: <b>${Math.max(0,(v.objetivo||0)-(v.clientes||0))}</b></span>${v.noComprVencida?`<span class="vven">⚠ Con deuda vencida: <b>${v.noComprVencida}</b></span>`:''}<span>Con 4+ marcas: <b>${v.completos}</b></span></div></div>
           <div class="vmini"><div class="track"><div class="fill ${cls}" style="width:${v.pct}%"></div></div></div>
           <div class="vpct">${v.pct}%</div></div>
-        <div class="vbody">${clientes}${svHTML}</div></div>`;
+        <div class="vbody">${clientes}</div></div>`;
     }).join('');
     return `<div class="hero">${ring(per.pct)}<div class="heroR">
           <div class="stat"><span class="n">${per.completos}</span><span class="l">de ${per.universo} que compran Campari tienen 4+ de 5</span></div>
@@ -683,12 +677,26 @@
     const heroStat = cObj
       ? `<div class="stat"><span class="n">${cAv}</span><span class="l">de ${cObj} · clientes que compran Campari (el Q)</span></div>`
       : `<div class="stat"><span class="n">${p.avanceTotal}</span><span class="l">de ${p.targetTotal} · avance total</span></div>`;
+    const sinV = p.sinVentaVend || [];
+    const vrowSin = (v, arr) => `<div class="vrow"><div class="vhead" onclick="this.parentNode.classList.toggle('open')">
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 6l6 6-6 6"/></svg>
+        <div class="vn">${esc(v.nombre)}<div class="vmeta"><span>Sin ningún producto Campari: <b>${arr.length}</b></span></div></div>
+        <div class="vpct" style="color:#C8102E">${arr.length}</div></div>
+      <div class="vbody">${ arr.length
+          ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px">${arr.map(c=>`<div style="font-size:12.5px;display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(255,255,255,.07);padding:3px 0"><span>${esc(c.nombre)}</span><small style="opacity:.55">#${esc(c.codigo)}</small></div>`).join('')}</div>`
+          : `<div class="empty">Todos sus clientes ya compran Campari 🎉</div>` }</div></div>`;
+    const sinVHTML = sinV.length ? `
+        <div class="secT">Por vendedor · clientes SIN Campari <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)">· tocá para ver a quiénes visitar</span></div>
+        <div class="segbtns"><button class="segb on" onclick="gbCobPer(this,'p3')">Últimos 3 meses</button><button class="segb" onclick="gbCobPer(this,'pm')">Este mes</button></div>
+        <div id="gbcob-p3">${sinV.map(v=>vrowSin(v, v.p3||[])).join('')}</div>
+        <div id="gbcob-pm" style="display:none">${sinV.map(v=>vrowSin(v, v.pm||[])).join('')}</div>` : '';
     return `<div class="plan"><div class="body">
         <div class="hero">${ring(p.pct)}<div class="heroR">
             ${heroStat}
             <div class="obj">🎯 <b>Objetivo global de la empresa.</b> Clientes con compra en el Q (Oct–Dic); abajo, la cobertura producto por producto.</div>
         </div></div>
         <div class="secT">Por producto</div>${bars}
+        ${sinVHTML}
       </div></div>`;
   }
 
@@ -920,18 +928,29 @@
     plan._seguimiento = (rep.seguimiento||[]).filter(v => todos || mapaC[v.equipo]===d.canal);
   }
 
-  // Engancha a la Convivencia Campari (plan 5T) la lista de clientes de cada vendedor
-  // a los que NO les vendió ningún producto Campari, desde campari-sinventa.js.
+  // Engancha a la tarjeta COBERTURA de Campari, por vendedor, la lista de clientes de su
+  // cartera a los que NO les vendió ningún producto Campari (desde campari-sinventa.js).
+  // Se scopea a los vendedores que ve este usuario (los que trae el plan 5T, ya scopeados).
   async function sumarCampariSinVenta(d){
     const prov=(d.proveedores||[]).find(p=>String(p.id)==='campari'); if(!prov) return;
-    const p5=(prov.planes||[]).find(p=>p && (p.id==='campari5t' || p.porMarca)); if(!p5) return;
+    const cob=(prov.planes||[]).find(p=>p && p.id==='cobertura'); if(!cob) return;
+    const p5=(prov.planes||[]).find(p=>p && (p.id==='campari5t' || p.porMarca));
+    let scope=[];
+    if(p5){ const per=p5.periodos||{'3m':p5}; const pv=(per['3m']&&per['3m'].porVendedor)||p5.porVendedor||[]; scope=pv.map(v=>({codigo:String(v.codigo),nombre:v.nombre})); }
     const r = await fetch('/.netlify/functions/campari-sinventa');
     const j = await r.json().catch(()=>null);
     if(!j || !j.ok || !j.porVendedor) return;
-    const per = p5.periodos || { '3m':p5, 'mes':p5 };
-    const attach=(obj,key)=>{ if(!obj || !Array.isArray(obj.porVendedor)) return; obj.porVendedor.forEach(v=>{ const s=j.porVendedor[String(v.codigo)]; v.sinVenta = s ? (s[key]||[]) : []; }); };
-    attach(per['3m'],'p3'); attach(per['mes'],'pm');
+    if(!scope.length) scope=Object.values(j.porVendedor).map(v=>({codigo:String(v.codigo),nombre:v.nombre}));
+    cob.sinVentaVend = scope.map(s=>{ const f=j.porVendedor[s.codigo]||{}; return { codigo:s.codigo, nombre:s.nombre||f.nombre||('Vendedor '+s.codigo), p3:f.p3||[], pm:f.pm||[] }; })
+      .sort((a,b)=> (b.p3.length)-(a.p3.length) || String(a.nombre).localeCompare(String(b.nombre)));
   }
+  window.gbCobPer = function(btn, which){
+    const box = btn.closest('.plan'); if(!box) return;
+    box.querySelectorAll('.segb').forEach(b=>b.classList.remove('on')); btn.classList.add('on');
+    const p3 = box.querySelector('#gbcob-p3'), pm = box.querySelector('#gbcob-pm');
+    if(p3) p3.style.display = which==='p3'?'':'none';
+    if(pm) pm.style.display = which==='pm'?'':'none';
+  };
 
   async function cargar(){
     try{
