@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<meta name="theme-color" content="#0d2230">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GrandBar — Notas de crédito</title>
+<style>
+  :root{--navy:#1F447F;--navy-d:#16305a;--navy-dd:#0f2340;--gold:#CBB86A;--gold-d:#B08D2E;
+    --bg:#F4F1EA;--surface:#FFFFFF;--surface2:#FBF9F5;--ink:#1F1B16;--ink2:#5f574c;--ink3:#9a9187;
+    --line:rgba(31,68,127,.12);--line-2:rgba(31,68,127,.16);--green:#2D6A4F;--green-bg:#E7F1EC;--red:#C0392B;--amber:#9a6a00;--amber-bg:#FBF0D8}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  .layout{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+  @media (max-width:860px){.layout{grid-template-columns:1fr}.sidebar{display:none}}
+  .sidebar{background:linear-gradient(185deg,var(--navy),var(--navy-d) 62%,var(--navy-dd));color:#fff;display:flex;flex-direction:column;padding:0 0 18px;position:sticky;top:0;height:100vh;overflow-y:auto}
+  .sb-logo{padding:20px 20px 18px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:12px}
+  .sb-logo img{display:block;width:150px;max-width:100%;height:auto}
+  .sb-nav{display:flex;flex-direction:column;gap:3px;padding:12px}
+  .sb-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:11px;color:rgba(255,255,255,.72);cursor:pointer;background:none;border:none;font-family:inherit;text-align:left;width:100%;text-decoration:none}
+  .sb-item:hover{background:rgba(255,255,255,.07);color:#fff}
+  .sb-item.active{background:rgba(255,255,255,.12);color:#fff}
+  .sb-item.active .sb-ico{color:var(--gold)}
+  .sb-ico{width:20px;height:20px;flex:none;color:rgba(255,255,255,.6)}
+  .sb-txt-main{font-size:14px;line-height:1.15}.sb-txt-sub{font-size:11px;color:rgba(255,255,255,.45);margin-top:1px}
+  .topbar{background:var(--navy);border-bottom:3px solid var(--gold);height:66px;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:0 26px;position:sticky;top:0;z-index:10}
+  .topbar .tt{color:#fff;font-weight:800;font-size:16px}
+  .topbar .tt small{display:block;font-weight:500;color:rgba(255,255,255,.6);font-size:12px}
+  .content{padding:22px 26px 60px;max-width:1240px}
+  .head h1{font-size:23px;font-weight:800}
+  .head p{color:var(--ink2);font-size:13.5px;margin-top:4px;max-width:80ch;line-height:1.5}
+  .kpis{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
+  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:12px 16px;min-width:150px}
+  .kpi .n{font-size:22px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
+  .kpi .l{font-size:12px;color:var(--ink2);margin-top:2px}
+  .filtros{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:13px 15px;margin-bottom:16px}
+  .f{display:flex;flex-direction:column;gap:5px}
+  .f label{font-size:11.5px;font-weight:700;color:var(--ink2)}
+  .f input,.f select{border:1.5px solid var(--line-2);border-radius:9px;padding:8px 11px;font:inherit;font-size:13.5px;background:#fff;color:var(--ink)}
+  .f.q input{min-width:220px}
+  .btn{border:1px solid var(--line-2);background:#fff;border-radius:9px;padding:9px 13px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;color:var(--ink)}
+  .btn.navy{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .seg{display:inline-flex;border:1.5px solid var(--line-2);border-radius:9px;overflow:hidden}
+  .seg button{border:0;background:#fff;padding:8px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:var(--ink2)}
+  .seg button.on{background:var(--navy);color:#fff}
+  .tablewrap{background:var(--surface);border:1px solid var(--line);border-radius:13px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{position:sticky;top:0;background:var(--navy);color:#eaf0f4;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;padding:9px 11px;text-align:left;white-space:nowrap}
+  td{padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr.nc{cursor:pointer}
+  tr.nc:hover{background:var(--surface2)}
+  .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+  .tag{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:2px 8px;white-space:nowrap}
+  .tag.falt{background:var(--green-bg);color:var(--green)}
+  .tag.anul{background:var(--amber-bg);color:var(--amber)}
+  .chev{display:inline-block;transition:transform .15s;color:var(--ink3);font-size:11px}
+  tr.open .chev{transform:rotate(90deg)}
+  .det{background:var(--surface2)}
+  .det td{padding:0}
+  .detbox{padding:10px 14px 14px}
+  .ditem{display:grid;grid-template-columns:54px 1fr 120px;gap:10px;font-size:12.5px;padding:5px 0;border-bottom:1px dashed var(--line);align-items:baseline}
+  .ditem .q{font-weight:800;color:var(--navy);text-align:right}
+  .ditem .im{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2)}
+  .ditem.anu .d{color:var(--amber);font-weight:700}
+  .empty{padding:40px;text-align:center;color:var(--ink3)}
+  .muted{color:var(--ink3);font-size:12px}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sb-logo"><img src="logo-grandbar-claro.png" alt="GrandBar Distribuciones"></div>
+    <nav class="sb-nav"></nav>
+  </aside>
+  <div>
+    <header class="topbar">
+      <div class="tt">Notas de crédito<small id="sub">Cargando…</small></div>
+      <button class="btn" id="csv">⬇ Descargar CSV</button>
+    </header>
+    <div class="content">
+      <div class="head">
+        <h1>Notas de crédito · detalle</h1>
+        <p>Cada nota de crédito con el <b>detalle de lo que se acreditó</b>: qué producto y cuántas unidades (los faltantes de depósito que vuelven a Andrea) y las anulaciones de factura. Tocá una fila para ver el detalle.</p>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div class="filtros">
+        <div class="f"><label>Período</label>
+          <select id="f-per">
+            <option value="mes">Este mes</option>
+            <option value="30">Últimos 30 días</option>
+            <option value="90" selected>Últimos 90 días</option>
+            <option value="todo">Todo</option>
+          </select></div>
+        <div class="f"><label>Tipo</label>
+          <div class="seg" id="f-tipo">
+            <button data-t="" class="on">Todas</button>
+            <button data-t="faltante">Faltantes</button>
+            <button data-t="anulacion">Anulaciones</button>
+          </div></div>
+        <div class="f"><label>Vendedor</label><select id="f-vend"><option value="">Todos</option></select></div>
+        <div class="f q"><label>Buscar</label><input id="f-q" type="search" placeholder="Cliente, código, NC o factura…"></div>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr>
+            <th style="width:26px"></th><th>Fecha</th><th>Nota de crédito</th><th>Cliente</th><th>Vendedor</th><th>Factura</th><th>Tipo</th><th class="num">Unid.</th><th class="num">Total</th>
+          </tr></thead>
+          <tbody id="tb"><tr><td colspan="9" class="empty">Cargando…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="muted" id="pie" style="margin-top:10px"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/assets/auth-persist.js?v=2"></script>
+<script>
+const HUB={url:'https://xqhyemccbwmzxqzkrtwa.supabase.co',key:'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=n=>(Number(n)||0).toLocaleString('es-AR');
+const money=n=>'$ '+(Math.round(Number(n)||0)).toLocaleString('es-AR');
+const fFecha=f=>{ const p=String(f||'').slice(0,10).split('-'); return p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):(f||''); };
+let HUBCLI=null; function hub(){ return HUBCLI=HUBCLI||supabase.createClient(HUB.url,HUB.key); }
+async function token(){ try{ const {data}=await hub().auth.getSession(); return data&&data.session&&data.session.access_token||null; }catch(e){ return null; } }
+
+let NOTAS=[]; const F={ per:'90', tipo:'', vend:'', q:'' };
+
+function desdeDe(){
+  const d=new Date(); d.setHours(0,0,0,0);
+  if(F.per==='mes'){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01'; }
+  if(F.per==='30'){ d.setDate(d.getDate()-30); }
+  else if(F.per==='90'){ d.setDate(d.getDate()-90); }
+  else return '0000-01-01';
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function filtradas(){
+  const desde=desdeDe(); const q=F.q.trim().toLowerCase();
+  return NOTAS.filter(n=>{
+    if(String(n.fecha||'')<desde) return false;
+    if(F.tipo && n.tipo!==F.tipo) return false;
+    if(F.vend && String(n.vend_cod||'')!==F.vend) return false;
+    if(q){ const hay=(n.cliente+' '+n.codigo+' '+n.numero+' '+(n.factura||'')+' '+n.vend_nom).toLowerCase(); if(!hay.includes(q)) return false; }
+    return true;
+  });
+}
+function pintar(){
+  const fs=filtradas();
+  const tot=fs.reduce((a,n)=>a+(Number(n.total)||0),0);
+  const falt=fs.filter(n=>n.tipo==='faltante'), anul=fs.filter(n=>n.tipo==='anulacion');
+  $('kpis').innerHTML=
+    '<div class="kpi"><div class="n">'+nf(fs.length)+'</div><div class="l">notas de crédito</div></div>'+
+    '<div class="kpi"><div class="n">'+nf(falt.length)+'</div><div class="l">faltantes de producto</div></div>'+
+    '<div class="kpi"><div class="n">'+nf(anul.length)+'</div><div class="l">anulaciones de factura</div></div>'+
+    '<div class="kpi"><div class="n">'+money(tot)+'</div><div class="l">total acreditado</div></div>';
+  if(!fs.length){ $('tb').innerHTML='<tr><td colspan="9" class="empty">No hay notas de crédito con esos filtros.</td></tr>'; $('pie').textContent=''; return; }
+  $('tb').innerHTML=fs.map((n,i)=>{
+    const det=(n.detalle||[]).map(x=>{
+      const anu=/anulaci[oó]n/i.test(x.d);
+      return '<div class="ditem'+(anu?' anu':'')+'"><div class="q">'+(anu?'':nf(x.c))+'</div><div class="d">'+esc(x.d)+'</div><div class="im">'+money(x.t)+'</div></div>';
+    }).join('') || '<div class="muted">Sin detalle cargado.</div>';
+    return '<tr class="nc" data-i="'+i+'">'+
+      '<td><span class="chev">▶</span></td>'+
+      '<td>'+esc(fFecha(n.fecha))+'</td>'+
+      '<td><b>'+esc(n.numero)+'</b></td>'+
+      '<td>'+esc(n.cliente)+'<div class="muted">#'+esc(n.codigo)+'</div></td>'+
+      '<td>'+esc(n.vend_nom)+'</td>'+
+      '<td>'+(n.factura?esc(n.factura):'<span class="muted">—</span>')+'</td>'+
+      '<td><span class="tag '+(n.tipo==='anulacion'?'anul':'falt')+'">'+(n.tipo==='anulacion'?'Anulación':'Faltante')+'</span></td>'+
+      '<td class="num">'+(n.tipo==='anulacion'?'—':nf(n.unidades))+'</td>'+
+      '<td class="num">'+money(n.total)+'</td></tr>'+
+      '<tr class="det" data-det="'+i+'" style="display:none"><td></td><td colspan="8"><div class="detbox">'+det+'</div></td></tr>';
+  }).join('');
+  $('pie').textContent=fs.length+' notas · '+money(tot)+' acreditado (según los filtros).';
+}
+$('tb').addEventListener('click',e=>{
+  const tr=e.target.closest('tr.nc'); if(!tr) return;
+  const i=tr.dataset.i; const det=$('tb').querySelector('tr.det[data-det="'+i+'"]');
+  const open=tr.classList.toggle('open'); if(det) det.style.display=open?'':'none';
+});
+function llenarVend(){
+  const map={}; NOTAS.forEach(n=>{ if(n.vend_cod) map[n.vend_cod]=n.vend_nom; });
+  const ops=Object.keys(map).sort((a,b)=>String(map[a]).localeCompare(String(map[b])));
+  $('f-vend').innerHTML='<option value="">Todos</option>'+ops.map(c=>'<option value="'+esc(c)+'">'+esc(map[c])+' ('+esc(c)+')</option>').join('');
+}
+$('f-per').onchange=e=>{ F.per=e.target.value; pintar(); };
+$('f-vend').onchange=e=>{ F.vend=e.target.value; pintar(); };
+let tq; $('f-q').oninput=e=>{ clearTimeout(tq); tq=setTimeout(()=>{ F.q=e.target.value; pintar(); },220); };
+$('f-tipo').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; F.tipo=b.dataset.t; $('f-tipo').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); pintar(); });
+$('csv').onclick=()=>{
+  const fs=filtradas(); if(!fs.length){ alert('No hay notas con esos filtros.'); return; }
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const enc=['Fecha','Nota de credito','Codigo','Cliente','Vendedor','Factura','Tipo','Cantidad','Producto','Importe linea','Total NC'];
+  const lin=[];
+  fs.forEach(n=>{ const det=(n.detalle||[]); if(!det.length){ lin.push([fFecha(n.fecha),n.numero,n.codigo,n.cliente,n.vend_nom,n.factura||'',n.tipo,'','','',n.total]); }
+    det.forEach(x=>lin.push([fFecha(n.fecha),n.numero,n.codigo,n.cliente,n.vend_nom,n.factura||'',n.tipo,x.c,x.d,x.t,n.total])); });
+  const csv='﻿'+enc.map(q).join(';')+'\r\n'+lin.map(r=>r.map(q).join(';')).join('\r\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='notas-credito-'+new Date().toISOString().slice(0,10)+'.csv'; document.body.appendChild(a); a.click(); a.remove();
+};
+(async()=>{
+  const tok=await token(); if(!tok){ $('tb').innerHTML='<tr><td colspan="9" class="empty">Entrá con tu cuenta de GrandBar.</td></tr>'; $('sub').textContent=''; return; }
+  try{
+    const r=await fetch('/.netlify/functions/notas-credito',{headers:{Authorization:'Bearer '+tok}});
+    const j=await r.json(); if(!r.ok||j.error) throw new Error(j.error||('Error '+r.status));
+    NOTAS=j.notas||[];
+    $('sub').textContent=nf(NOTAS.length)+' notas · datos al '+new Date(j.generado).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+    llenarVend(); pintar();
+  }catch(e){ $('tb').innerHTML='<tr><td colspan="9" class="empty">'+esc(e.message||e)+'</td></tr>'; $('sub').textContent=''; }
+})();
+</script>
+<script src="_comercial-nav.js?v=13"></script>
+</body>
+</html>

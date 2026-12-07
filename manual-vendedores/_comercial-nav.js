@@ -107,6 +107,11 @@
       // Deck mensual que junta las ejecuciones de vendedores + KAF (26/11/2026).
       { h: 'admin-presentaciones.html', t: 'Presentaciones', s: 'Deck del mes · una página por ejecución', i: 'presentacion' },
     ]},
+    { titulo: 'Administración', items: [
+      // Reporte de notas de crédito para Luciana (07/12/2026): detalle de qué faltó
+      // en cada NC (producto + cantidad) + anulaciones de factura.
+      { h: 'notas-credito.html', t: 'Notas de crédito', s: 'Detalle de faltantes y anulaciones', i: 'reporte' },
+    ]},
     { titulo: 'Lo mío', items: [
       { h: 'admin-agenda.html', t: 'Mi agenda', i: 'agenda' },
       // Compartido con Josefina, Nahuel y Juan Pablo Sepúlveda (14/10/2026).
