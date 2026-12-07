@@ -4,7 +4,7 @@
   Luciana arma el tablero con sus scripts (build_ctasctes_mendoza.py + inicio.py + tardio.py) y sube
   acá el HTML que le genera, tal cual. Queda en el bucket privado "cuentas-corrientes" como tablero.html
   (lo abre cuentas-corrientes.html) y una copia en historial/ con la fecha.
-  Abajo, solo para Desarrollo y Diseño: pasar las gestiones que estaban en claude.ai a la base del
+  Abajo, para Luciana, Desarrollo y Diseño: pasar las gestiones que estaban en claude.ai a la base del
   Portal (cc_mendoza_gestion). Se usa una vez, el día del cambio.
   Se abre adentro del panel de Luciana (manual-vendedores/admin-cuentas-corrientes.html).
 -->
@@ -73,7 +73,7 @@
     <textarea id="codigo" readonly></textarea>
     <div class="fila" style="margin:8px 0 14px"><button class="btn sec" id="copiarCodigo">Copiar el código</button></div>
     <textarea id="json" placeholder="Pegá acá lo copiado (empieza con {&quot;gestion&quot;:…)"></textarea>
-    <div class="fila" style="margin-top:10px"><button class="btn" id="importar" disabled>Pasar las gestiones</button></div>
+    <div class="fila" style="margin-top:10px"><button class="btn" id="importar" disabled>Pasar las gestiones</button><button class="btn" id="importarSi" style="display:none">Confirmar y pasar</button></div>
     <div class="msg" id="msgImportar"></div>
   </div>
 </div>
@@ -126,38 +126,49 @@
     $('archivo').value = ''; mostrarActual();
   };
 
-  // ── Pasar gestiones (Desarrollo y Diseño) ──
-  if (rol !== 'desarrollo' && rol !== 'diseno') return;
+  // ── Pasar gestiones (Luciana, Desarrollo y Diseño) ──
+  if (SUBEN.indexOf(rol) < 0) return;
   $('cardImportar').style.display = 'block';
   $('codigo').value = "(async()=>{const db=await window.claude.use('db');const una=(q)=>new Promise((ok,ko)=>{let u;u=q.onSnapshot(sn=>{ok(sn);try{u&&u()}catch(e){}},ko);});const out={};for(const c of ['gestion','compromisos','autorizaciones','gestiones','seguimiento','plan']){const sn=await una(db.collection(c));out[c]={};sn.docs.forEach(d=>{out[c][d.id]=d.data();});}const g=await una(db.doc('config/general'));out.config=g.exists?{general:g.data()}:{};copy(JSON.stringify(out));console.log('Copiado',Object.fromEntries(Object.entries(out).map(([k,v])=>[k,Object.keys(v).length])));})();";
   $('copiarCodigo').onclick = function () { $('codigo').select(); try { navigator.clipboard.writeText($('codigo').value); } catch (e) { document.execCommand('copy'); } this.textContent = 'Código copiado'; };
-  $('json').oninput = function () { $('importar').disabled = !this.value.trim(); };
+  var FILAS = null;   // lo leído, a la espera de "Confirmar y pasar"
+  var listo = function () { FILAS = null; $('importarSi').style.display = 'none'; $('importar').style.display = ''; };
+  $('json').oninput = function () { $('importar').disabled = !this.value.trim(); listo(); };
   // El archivo exportado trae { exportadoEn, datos: { coleccion: { id: datos } } }; lo pegado desde la consola, solo "datos".
   $('jsonArchivo').onchange = async function () {
     var f = this.files[0]; if (!f) return;
-    $('json').value = await f.text(); $('importar').disabled = false;
+    $('json').value = await f.text(); $('importar').disabled = false; listo();
     msg('msgImportar', 'info', 'Archivo "' + f.name + '" listo. Tocá Pasar las gestiones.');
   };
+  // Primer paso: lee y muestra cuántas hay; el segundo botón las pasa (sin ventanitas del navegador).
   $('importar').onclick = async function () {
     var datos; try { datos = JSON.parse($('json').value); } catch (e) { msg('msgImportar', 'bad', 'Lo pegado no se puede leer. Copialo de nuevo desde la consola.'); return; }
     if (datos && datos.datos && typeof datos.datos === 'object' && datos.exportadoEn) datos = datos.datos;
     var filas = [];
     Object.keys(datos || {}).forEach(function (col) {
       var m = datos[col] || {};
-      Object.keys(m).forEach(function (id) { filas.push({ coleccion: col, id: String(id), datos: m[id], por: s.user.id }); });
+      // Sin autor: vienen de claude.ai, no las cargó quien las pasa.
+      Object.keys(m).forEach(function (id) { filas.push({ coleccion: col, id: String(id), datos: m[id] == null ? {} : m[id], por: null }); });
     });
     if (!filas.length) { msg('msgImportar', 'bad', 'No hay gestiones en lo pegado.'); return; }
     var cuenta = {}; filas.forEach(function (f) { cuenta[f.coleccion] = (cuenta[f.coleccion] || 0) + 1; });
     var resumen = Object.keys(cuenta).map(function (k) { return k + ': ' + cuenta[k]; }).join(' · ');
-    if (!confirm('Se van a pasar ' + filas.length + ' gestiones (' + resumen + '). Las que ya existan con el mismo id se reemplazan. ¿Seguimos?')) return;
-    this.disabled = true;
+    FILAS = { filas: filas, resumen: resumen };
+    msg('msgImportar', 'info', 'Se van a pasar ' + filas.length + ' gestiones (' + resumen + '). Las que ya existan con el mismo id se reemplazan. Tocá Confirmar y pasar.');
+    $('importar').style.display = 'none'; $('importarSi').style.display = '';
+  };
+  $('importarSi').onclick = async function () {
+    if (!FILAS) return;
+    var filas = FILAS.filas, resumen = FILAS.resumen, btn = this;
+    btn.disabled = true;
     for (var i = 0; i < filas.length; i += 500) {
       msg('msgImportar', 'info', 'Pasando ' + Math.min(i + 500, filas.length) + ' de ' + filas.length + '…');
       var r = await sb.from(T).upsert(filas.slice(i, i + 500), { onConflict: 'coleccion,id' });
-      if (r.error) { msg('msgImportar', 'bad', 'Se cortó en la fila ' + i + ': ' + r.error.message); this.disabled = false; return; }
+      if (r.error) { msg('msgImportar', 'bad', 'Se cortó en la fila ' + i + ': ' + r.error.message); btn.disabled = false; return; }
     }
     var c = await sb.from(T).select('coleccion', { count: 'exact', head: true });
     msg('msgImportar', 'ok', 'Listo: ' + filas.length + ' gestiones pasadas (' + resumen + '). En la base hay ' + (c.count == null ? '?' : c.count) + ' en total.');
+    btn.disabled = false; listo(); $('importar').disabled = true; $('json').value = ''; $('jsonArchivo').value = '';
   };
 })();
 </script>
