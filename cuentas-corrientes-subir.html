@@ -62,7 +62,9 @@
 
   <div class="card" id="cardImportar" style="display:none">
     <h2>Pasar las gestiones desde claude.ai (una sola vez)</h2>
-    <p>Para el día del cambio. Copiá todo lo que guardó el tablero de claude.ai y pegalo acá.</p>
+    <p>Para el día del cambio. Si ya tenés el archivo exportado (<b>cc-gestiones-claude-….json</b>), elegilo acá y tocá <b>Pasar las gestiones</b>:</p>
+    <div class="fila" style="margin-bottom:14px"><input type="file" id="jsonArchivo" accept=".json,application/json"></div>
+    <p>Si no, copiá todo lo que guardó el tablero de claude.ai y pegalo en el cuadro grande:</p>
     <ol>
       <li>Abrí el tablero en claude.ai, en Chrome, y apretá F12 (herramientas de desarrollo).</li>
       <li>En la pestaña Console, en el selector de contexto (arriba, donde dice "top"), elegí el que termina en <b>frame.claudeusercontent.com</b>.</li>
@@ -130,8 +132,15 @@
   $('codigo').value = "(async()=>{const db=await window.claude.use('db');const una=(q)=>new Promise((ok,ko)=>{let u;u=q.onSnapshot(sn=>{ok(sn);try{u&&u()}catch(e){}},ko);});const out={};for(const c of ['gestion','compromisos','autorizaciones','gestiones','seguimiento','plan']){const sn=await una(db.collection(c));out[c]={};sn.docs.forEach(d=>{out[c][d.id]=d.data();});}const g=await una(db.doc('config/general'));out.config=g.exists?{general:g.data()}:{};copy(JSON.stringify(out));console.log('Copiado',Object.fromEntries(Object.entries(out).map(([k,v])=>[k,Object.keys(v).length])));})();";
   $('copiarCodigo').onclick = function () { $('codigo').select(); try { navigator.clipboard.writeText($('codigo').value); } catch (e) { document.execCommand('copy'); } this.textContent = 'Código copiado'; };
   $('json').oninput = function () { $('importar').disabled = !this.value.trim(); };
+  // El archivo exportado trae { exportadoEn, datos: { coleccion: { id: datos } } }; lo pegado desde la consola, solo "datos".
+  $('jsonArchivo').onchange = async function () {
+    var f = this.files[0]; if (!f) return;
+    $('json').value = await f.text(); $('importar').disabled = false;
+    msg('msgImportar', 'info', 'Archivo "' + f.name + '" listo. Tocá Pasar las gestiones.');
+  };
   $('importar').onclick = async function () {
     var datos; try { datos = JSON.parse($('json').value); } catch (e) { msg('msgImportar', 'bad', 'Lo pegado no se puede leer. Copialo de nuevo desde la consola.'); return; }
+    if (datos && datos.datos && typeof datos.datos === 'object' && datos.exportadoEn) datos = datos.datos;
     var filas = [];
     Object.keys(datos || {}).forEach(function (col) {
       var m = datos[col] || {};
