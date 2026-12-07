@@ -1,0 +1,175 @@
+<!doctype html>
+<!--
+  Cuentas Corrientes (07/12/2026): el tablero de créditos y cobranzas de Luciana, ahora en el Portal
+  con login (antes estaba en claude.ai y era público).
+  - El archivo lo arma Luciana con sus scripts (build_ctasctes_mendoza.py, inicio.py, tardio.py) y lo
+    sube ella en cuentas-corrientes-subir.html. Se guarda TAL CUAL en el bucket privado
+    "cuentas-corrientes" (tablero.html): no hay que tocarle nada cuando cambia.
+  - El tablero guarda sus gestiones con window.claude.use('db') (la base de claude.ai). Acá se le da
+    una base con la misma forma (collection/doc: set, update, delete, get, onSnapshot) que escribe en
+    la tabla cc_mendoza_gestion del Portal. Ver cuentas-corrientes-setup.sql.
+  - Lo abren Cobranzas (Agostina, Administración), los vendedores (piden autorizaciones) y Luciana.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GrandBar — Cuentas Corrientes</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<style>
+  html,body{margin:0;height:100%;background:#F1EDE8;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#1B2230}
+  #cc{position:fixed;inset:0;width:100%;height:100%;border:0;display:block;background:#fff}
+  .aviso{max-width:520px;margin:12vh auto 0;padding:26px 28px;background:#fff;border:1px solid #E2DBD0;border-radius:14px;font-size:15px;line-height:1.5;text-align:center}
+  .aviso b{display:block;font-size:17px;margin-bottom:6px}
+</style>
+</head>
+<body>
+<div class="aviso" id="aviso">Cargando las cuentas corrientes…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/auth-persist.js?v=2"></script>
+<script src="assets/supabase-config.js"></script>
+<script src="assets/auth.js"></script>
+<script>
+(async function () {
+  var PUEDEN = ['reclamos', 'administracion', 'tesoreria', 'admin', 'desarrollo', 'diseno', 'direccion', 'compras', 'ventas', 'mayorista'];
+  var caja = document.getElementById('aviso');
+  var aviso = function (t, d) { caja.innerHTML = (t ? '<b>' + t + '</b>' : '') + (d || ''); caja.style.display = 'block'; };
+  var s = await GBAuth.requireAuth(); if (!s) return;
+  if (s.bloqueado) { aviso('Tu usuario está desactivado.'); return; }
+  if (PUEDEN.indexOf(String(s.role || '').toLowerCase()) < 0) { aviso('Cuentas Corrientes', 'Tu usuario no tiene habilitada esta pantalla.'); return; }
+
+  var dl = await GBAuth.client.storage.from('cuentas-corrientes').download('tablero.html');
+  if (dl.error || !dl.data) {
+    aviso('Todavía no está cargado el tablero', 'Luciana lo sube desde su panel (Cuentas Corrientes › Subir tablero).');
+    return;
+  }
+  var html = await dl.data.text();
+
+  // La "base" que el tablero pide con window.claude.use('db'). Cualquier otra cosa que pida, no existe acá.
+  window.CC_CLAUDE = { use: function (n) { return Promise.resolve(n === 'db' ? ccDb(GBAuth.client, s.user.id) : null); } };
+  var puente = '<script>window.claude = parent.CC_CLAUDE;<\/script>';
+  html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + puente; }) : puente + html;
+
+  var f = document.createElement('iframe');
+  f.id = 'cc'; f.title = 'Cuentas Corrientes';
+  f.onload = function () { caja.style.display = 'none'; };
+  f.src = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  document.body.appendChild(f);
+})().catch(function (e) {
+  var c = document.getElementById('aviso');
+  c.innerHTML = '<b>No se pudo abrir el tablero</b>' + String((e && e.message) || e);
+});
+
+// Base con la forma de la de claude.ai, sobre la tabla cc_mendoza_gestion (una fila por coleccion + id,
+// los datos en JSON). Las colecciones las abre el tablero: gestion, compromisos, autorizaciones,
+// gestiones, seguimiento, plan y config/general.
+// Al abrir trae todo; después, cada 15 s trae solo lo que cambió (la base pone 'actualizado' sola) y
+// cada 5 min vuelve a traer todo (así se enteran de lo borrado). Solo avisa al tablero si algo cambió.
+function ccDb(sb, uid) {
+  var T = 'cc_mendoza_gestion', DELTA = 15000, TODO = 300000;
+  var err = function (e) { return { code: (e && (e.code || e.message)) || 'error', message: (e && e.message) || '' }; };
+  var cols = {};   // col -> { m: {id: datos}, ult: ISO, subs: [] }
+  var nuevoId = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); };
+  var copia = function (o) { return o == null ? o : JSON.parse(JSON.stringify(o)); };
+
+  async function traer(col, desde) {
+    var out = [], pag = 0, TAM = 1000;
+    for (;;) {
+      var q = sb.from(T).select('id,datos,actualizado').eq('coleccion', col);
+      if (desde) q = q.gte('actualizado', desde);
+      var r = await q.order('id').range(pag, pag + TAM - 1);
+      if (r.error) throw err(r.error);
+      out = out.concat(r.data || []);
+      if (!r.data || r.data.length < TAM) break;
+      pag += TAM;
+    }
+    return out;
+  }
+  function estado(col) { return cols[col] || (cols[col] = { m: null, ult: null, subs: [], corriendo: false }); }
+  function snapCol(c) {
+    var ids = Object.keys(c.m || {});
+    var docs = ids.map(function (id) { var d = c.m[id]; return { id: id, exists: true, data: function () { return copia(d); } }; });
+    return { docs: docs, size: docs.length, empty: !docs.length, forEach: function (fn) { docs.forEach(fn); }, metadata: { hasPendingWrites: false, fromCache: false } };
+  }
+  function avisar(col) { var c = estado(col); var sn = snapCol(c); c.subs.slice().forEach(function (s) { try { s.cb(sn); } catch (e) { console.error(e); } }); }
+  async function refrescar(col, completo) {
+    var c = estado(col); if (c.corriendo) return; c.corriendo = true;
+    try {
+      var hubo = false;
+      if (completo || !c.m) {
+        var filas = await traer(col, null), m = {};
+        filas.forEach(function (x) { m[x.id] = x.datos; if (!c.ult || x.actualizado > c.ult) c.ult = x.actualizado; });
+        hubo = !c.m || JSON.stringify(m) !== JSON.stringify(c.m);
+        c.m = m;
+      } else {
+        var desde = c.ult ? new Date(new Date(c.ult).getTime() - 30000).toISOString() : null;
+        var nuevas = await traer(col, desde);
+        nuevas.forEach(function (x) {
+          if (JSON.stringify(c.m[x.id]) !== JSON.stringify(x.datos)) { c.m[x.id] = x.datos; hubo = true; }
+          if (!c.ult || x.actualizado > c.ult) c.ult = x.actualizado;
+        });
+      }
+      if (hubo) avisar(col);
+    } catch (e) {
+      c.subs.forEach(function (s) { if (s.onErr) try { s.onErr(e); } catch (x) {} });
+    } finally { c.corriendo = false; }
+  }
+  function suscribir(col, cb, onErr) {
+    var c = estado(col), sub = { cb: cb, onErr: onErr };
+    c.subs.push(sub);
+    if (c.m) setTimeout(function () { cb(snapCol(c)); }, 0); else refrescar(col, true);
+    if (!c.timers) {
+      c.timers = [setInterval(function () { refrescar(col, false); }, DELTA), setInterval(function () { refrescar(col, true); }, TODO)];
+    }
+    return function () { c.subs = c.subs.filter(function (x) { return x !== sub; }); };
+  }
+  // Lo que guarda o borra el propio usuario se ve al instante (como en claude.ai); si la base lo
+  // rechaza, se vuelve a traer todo para no mostrar algo que no quedó guardado.
+  function avisarYa(col) { setTimeout(function () { avisar(col); }, 0); }
+  async function guardar(col, id, datos) {
+    var c = estado(col); if (c.m) { c.m[id] = copia(datos); avisarYa(col); }
+    var r = await sb.from(T).upsert({ coleccion: col, id: String(id), datos: datos, por: uid }, { onConflict: 'coleccion,id' });
+    if (r.error) { refrescar(col, true); throw err(r.error); }
+  }
+  async function leer(col, id) {
+    var c = estado(col); if (c.m) return c.m[id] === undefined ? null : copia(c.m[id]);
+    var r = await sb.from(T).select('datos').eq('coleccion', col).eq('id', String(id)).maybeSingle();
+    if (r.error) throw err(r.error);
+    return r.data ? r.data.datos : null;
+  }
+  function doc(col, id) {
+    id = String(id);
+    var api = {
+      id: id,
+      set: function (datos, opt) {
+        if (opt && opt.merge) return leer(col, id).then(function (prev) { return guardar(col, id, Object.assign({}, prev || {}, datos)); });
+        return guardar(col, id, datos);
+      },
+      update: function (datos) { return api.set(datos, { merge: true }); },
+      delete: function () {
+        var c = estado(col); if (c.m) { delete c.m[id]; avisarYa(col); }
+        return sb.from(T).delete().eq('coleccion', col).eq('id', id).then(function (r) { if (r.error) { refrescar(col, true); throw err(r.error); } });
+      },
+      get: function () { return leer(col, id).then(function (d) { return { id: id, exists: d != null, data: function () { return d == null ? undefined : copia(d); } }; }); },
+      onSnapshot: function (cb, onErr) {
+        return suscribir(col, function () {
+          var c = estado(col), d = c.m ? c.m[id] : undefined;
+          cb({ id: id, exists: d !== undefined, data: function () { return d === undefined ? undefined : copia(d); }, metadata: { hasPendingWrites: false } });
+        }, onErr);
+      },
+    };
+    return api;
+  }
+  function collection(col) {
+    return {
+      doc: function (id) { return doc(col, id == null ? nuevoId() : id); },
+      add: function (datos) { var id = nuevoId(); return guardar(col, id, datos).then(function () { return doc(col, id); }); },
+      get: function () { var c = estado(col); return (c.m ? Promise.resolve() : refrescar(col, true)).then(function () { return snapCol(estado(col)); }); },
+      onSnapshot: function (cb, onErr) { return suscribir(col, cb, onErr); },
+    };
+  }
+  return { collection: collection, doc: function (p) { var a = String(p).split('/'); return doc(a[0], a.slice(1).join('/')); } };
+}
+</script>
+</body>
+</html>
