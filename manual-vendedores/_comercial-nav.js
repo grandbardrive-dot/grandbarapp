@@ -111,6 +111,9 @@
       // Reporte de notas de crédito para Luciana (07/12/2026): detalle de qué faltó
       // en cada NC (producto + cantidad) + anulaciones de factura.
       { h: 'notas-credito.html', t: 'Notas de crédito', s: 'Detalle de faltantes y anulaciones', i: 'reporte' },
+      // Cuentas Corrientes (07/12/2026): Luciana sube el tablero que arma con sus scripts; lo abren
+      // Agostina y los vendedores en /cuentas-corrientes.html (antes estaba público en claude.ai).
+      { h: 'admin-cuentas-corrientes.html', t: 'Cuentas corrientes', s: 'Subir el tablero', i: 'movimientos' },
     ]},
     { titulo: 'Lo mío', items: [
       { h: 'admin-agenda.html', t: 'Mi agenda', i: 'agenda' },

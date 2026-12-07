@@ -1,0 +1,151 @@
+<!doctype html>
+<!--
+  Cuentas Corrientes · subir el tablero (07/12/2026).
+  Luciana arma el tablero con sus scripts (build_ctasctes_mendoza.py + inicio.py + tardio.py) y sube
+  acá el HTML que le genera, tal cual. Queda en el bucket privado "cuentas-corrientes" como tablero.html
+  (lo abre cuentas-corrientes.html) y una copia en historial/ con la fecha.
+  Abajo, solo para Desarrollo y Diseño: pasar las gestiones que estaban en claude.ai a la base del
+  Portal (cc_mendoza_gestion). Se usa una vez, el día del cambio.
+  Se abre adentro del panel de Luciana (manual-vendedores/admin-cuentas-corrientes.html).
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrandBar — Cuentas Corrientes · Subir tablero</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<style>
+  :root{--navy:#1F447F;--bg:#F4F1EA;--card:#fff;--ink:#1F1B16;--muted:#6b6358;--line:rgba(31,68,127,.14);--ok:#2D6A4F;--ok-bg:#E7F1EC;--bad:#C0392B;--bad-bg:#FBEAE7}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+  .wrap{max-width:860px;margin:0 auto;padding:26px 22px 60px}
+  h1{font-size:24px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:16px}
+  .card h2{font-size:16px;margin:0 0 6px}
+  .card p{font-size:14px;line-height:1.5;color:var(--muted);margin:0 0 12px}
+  .dato{font-size:14px;margin:4px 0}
+  .dato b{font-weight:700}
+  .btn{display:inline-flex;align-items:center;gap:8px;background:var(--navy);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;text-decoration:none}
+  .btn.sec{background:#fff;color:var(--navy);border:1.5px solid var(--line)}
+  .btn[disabled]{opacity:.5;cursor:default}
+  .fila{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  input[type=file]{font:inherit;font-size:14px}
+  textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.4 ui-monospace,Consolas,monospace}
+  .msg{margin-top:12px;font-size:14px;padding:10px 12px;border-radius:10px;display:none}
+  .msg.ok{display:block;background:var(--ok-bg);color:var(--ok)}
+  .msg.bad{display:block;background:var(--bad-bg);color:var(--bad)}
+  .msg.info{display:block;background:#EEF2F8;color:var(--navy)}
+  ol{margin:0 0 12px 18px;padding:0;font-size:14px;line-height:1.6;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cuentas Corrientes</h1>
+  <p class="sub">El tablero de créditos y cobranzas. Lo usan Agostina, Administración y los vendedores que piden autorizaciones.</p>
+
+  <div class="card">
+    <h2>Tablero cargado</h2>
+    <div id="actual"><p>Revisando…</p></div>
+    <div class="fila"><a class="btn sec" href="/cuentas-corrientes.html" id="abrir">Abrir el tablero</a></div>
+  </div>
+
+  <div class="card">
+    <h2>Subir tablero nuevo</h2>
+    <p>Subí el archivo <b>cuentas-corrientes-mendoza.html</b> que te arma el script, tal cual sale. Reemplaza al anterior para todos; las gestiones (autorizaciones, compromisos, seguimiento) no se tocan.</p>
+    <div class="fila">
+      <input type="file" id="archivo" accept=".html,text/html">
+      <button class="btn" id="subir" disabled>Subir</button>
+    </div>
+    <div class="msg" id="msgSubir"></div>
+  </div>
+
+  <div class="card" id="cardImportar" style="display:none">
+    <h2>Pasar las gestiones desde claude.ai (una sola vez)</h2>
+    <p>Para el día del cambio. Copiá todo lo que guardó el tablero de claude.ai y pegalo acá.</p>
+    <ol>
+      <li>Abrí el tablero en claude.ai, en Chrome, y apretá F12 (herramientas de desarrollo).</li>
+      <li>En la pestaña Console, en el selector de contexto (arriba, donde dice "top"), elegí el que termina en <b>frame.claudeusercontent.com</b>.</li>
+      <li>Pegá el código de abajo y apretá Enter. Cuando diga "Copiado", volvé acá y pegá con Ctrl+V en el cuadro grande.</li>
+    </ol>
+    <textarea id="codigo" readonly></textarea>
+    <div class="fila" style="margin:8px 0 14px"><button class="btn sec" id="copiarCodigo">Copiar el código</button></div>
+    <textarea id="json" placeholder="Pegá acá lo copiado (empieza con {&quot;gestion&quot;:…)"></textarea>
+    <div class="fila" style="margin-top:10px"><button class="btn" id="importar" disabled>Pasar las gestiones</button></div>
+    <div class="msg" id="msgImportar"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/auth-persist.js?v=2"></script>
+<script src="assets/supabase-config.js"></script>
+<script src="assets/auth.js"></script>
+<script>
+(async function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var B = 'cuentas-corrientes', T = 'cc_mendoza_gestion';
+  var SUBEN = ['compras', 'desarrollo', 'diseno'];
+  var msg = function (id, cls, t) { var m = $(id); m.className = 'msg ' + cls; m.textContent = t; };
+  var s = await GBAuth.requireAuth(); if (!s) return;
+  var rol = String(s.role || '').toLowerCase();
+  if (SUBEN.indexOf(rol) < 0) { document.querySelector('.wrap').innerHTML = '<div class="card"><h2>Cuentas Corrientes</h2><p>Esta pantalla es de Luciana (subir el tablero).</p></div>'; return; }
+  var sb = GBAuth.client;
+
+  var fecha = function (iso) { var d = new Date(iso); return d.toLocaleDateString('es-AR') + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
+  var mb = function (n) { return (Number(n || 0) / 1048576).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' MB'; };
+  async function mostrarActual() {
+    var r = await sb.storage.from(B).list('', { search: 'tablero.html' });
+    var f = (r.data || []).filter(function (x) { return x.name === 'tablero.html'; })[0];
+    $('actual').innerHTML = f
+      ? '<p class="dato">Subido el <b>' + fecha(f.updated_at || f.created_at) + '</b> · ' + mb(f.metadata && f.metadata.size) + '</p>'
+      : '<p>Todavía no se subió ningún tablero.</p>';
+  }
+  mostrarActual();
+
+  // ── Subir ──
+  $('archivo').onchange = function () { $('subir').disabled = !this.files.length; $('msgSubir').className = 'msg'; };
+  $('subir').onclick = async function () {
+    var f = $('archivo').files[0]; if (!f) return;
+    var txt = await f.text();
+    if (txt.length < 100000 || !/<html/i.test(txt) || txt.indexOf('Cuentas Corrientes') < 0) { msg('msgSubir', 'bad', 'Ese archivo no parece el tablero de Cuentas Corrientes. Tiene que ser el .html que arma el script.'); return; }
+    if (txt.indexOf("claude.use") < 0) { msg('msgSubir', 'bad', 'Ese archivo no guarda gestiones (no es la versión que usa Agostina). Revisá que sea el último que armaste.'); return; }
+    this.disabled = true; msg('msgSubir', 'info', 'Subiendo ' + mb(f.size) + '…');
+    var blob = new Blob([txt], { type: 'text/html' });
+    var sello = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    var r = await sb.storage.from(B).upload('tablero.html', blob, { upsert: true, contentType: 'text/html', cacheControl: '60' });
+    if (r.error) { msg('msgSubir', 'bad', 'No se pudo subir: ' + r.error.message); this.disabled = false; return; }
+    await sb.storage.from(B).upload('historial/' + sello + '.html', blob, { upsert: true, contentType: 'text/html' });
+    msg('msgSubir', 'ok', 'Listo: el tablero nuevo ya lo ven todos.');
+    $('archivo').value = ''; mostrarActual();
+  };
+
+  // ── Pasar gestiones (Desarrollo y Diseño) ──
+  if (rol !== 'desarrollo' && rol !== 'diseno') return;
+  $('cardImportar').style.display = 'block';
+  $('codigo').value = "(async()=>{const db=await window.claude.use('db');const una=(q)=>new Promise((ok,ko)=>{let u;u=q.onSnapshot(sn=>{ok(sn);try{u&&u()}catch(e){}},ko);});const out={};for(const c of ['gestion','compromisos','autorizaciones','gestiones','seguimiento','plan']){const sn=await una(db.collection(c));out[c]={};sn.docs.forEach(d=>{out[c][d.id]=d.data();});}const g=await una(db.doc('config/general'));out.config=g.exists?{general:g.data()}:{};copy(JSON.stringify(out));console.log('Copiado',Object.fromEntries(Object.entries(out).map(([k,v])=>[k,Object.keys(v).length])));})();";
+  $('copiarCodigo').onclick = function () { $('codigo').select(); try { navigator.clipboard.writeText($('codigo').value); } catch (e) { document.execCommand('copy'); } this.textContent = 'Código copiado'; };
+  $('json').oninput = function () { $('importar').disabled = !this.value.trim(); };
+  $('importar').onclick = async function () {
+    var datos; try { datos = JSON.parse($('json').value); } catch (e) { msg('msgImportar', 'bad', 'Lo pegado no se puede leer. Copialo de nuevo desde la consola.'); return; }
+    var filas = [];
+    Object.keys(datos || {}).forEach(function (col) {
+      var m = datos[col] || {};
+      Object.keys(m).forEach(function (id) { filas.push({ coleccion: col, id: String(id), datos: m[id], por: s.user.id }); });
+    });
+    if (!filas.length) { msg('msgImportar', 'bad', 'No hay gestiones en lo pegado.'); return; }
+    var cuenta = {}; filas.forEach(function (f) { cuenta[f.coleccion] = (cuenta[f.coleccion] || 0) + 1; });
+    var resumen = Object.keys(cuenta).map(function (k) { return k + ': ' + cuenta[k]; }).join(' · ');
+    if (!confirm('Se van a pasar ' + filas.length + ' gestiones (' + resumen + '). Las que ya existan con el mismo id se reemplazan. ¿Seguimos?')) return;
+    this.disabled = true;
+    for (var i = 0; i < filas.length; i += 500) {
+      msg('msgImportar', 'info', 'Pasando ' + Math.min(i + 500, filas.length) + ' de ' + filas.length + '…');
+      var r = await sb.from(T).upsert(filas.slice(i, i + 500), { onConflict: 'coleccion,id' });
+      if (r.error) { msg('msgImportar', 'bad', 'Se cortó en la fila ' + i + ': ' + r.error.message); this.disabled = false; return; }
+    }
+    var c = await sb.from(T).select('coleccion', { count: 'exact', head: true });
+    msg('msgImportar', 'ok', 'Listo: ' + filas.length + ' gestiones pasadas (' + resumen + '). En la base hay ' + (c.count == null ? '?' : c.count) + ' en total.');
+  };
+})();
+</script>
+</body>
+</html>
