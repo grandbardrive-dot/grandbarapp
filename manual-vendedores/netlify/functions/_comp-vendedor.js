@@ -12,13 +12,13 @@
 const BASE = () => process.env.URL || 'https://portalgrandbar.com';
 
 // Comprobantes de un vendedor que todavía no tienen fila, de los días alrededor de `fecha`
-// (o de los últimos 6 días si no hay fecha).
+// (o de los últimos 10 días si no hay fecha).
 async function sinAsignar(cob, vendedor, fecha) {
   let rango;
   if (fecha) {
     const d0 = new Date(fecha + 'T12:00:00Z').getTime();
     rango = '&recibido_at=gte.' + new Date(d0 - 4 * 864e5).toISOString() + '&recibido_at=lt.' + new Date(d0 + 4 * 864e5).toISOString();
-  } else rango = '&recibido_at=gte.' + new Date(Date.now() - 6 * 864e5).toISOString();
+  } else rango = '&recibido_at=gte.' + new Date(Date.now() - 10 * 864e5).toISOString();
   const r = await cob('comprobantes_vendedor?select=id,origen,url,mime,nombre,recibido_at,estado,monto,pagador,pagador_cuit,fecha_pago,banco,nota'
     + '&vendedor=eq.' + encodeURIComponent(vendedor) + '&estado=in.(nuevo,leyendo,leido,sin_asignar,error)' + rango + '&order=recibido_at.asc');
   const j = r.ok ? await r.json() : [];

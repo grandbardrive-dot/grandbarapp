@@ -142,8 +142,9 @@ function elegirFila(c, filas, clientes) {
     else if (monto && montos.some(x => Math.abs(x - monto) <= x * 0.01)) p += 1;
     return { f, p };
   }).sort((a, b) => b.p - a.p);
-  // Importe exacto, con centavos o no redondo, y que solo lo tiene una fila: también alcanza.
-  if (monto && !redondo(monto) && puntaje[0].p === 3) {
+  // Importe exacto que solo tiene una fila: también alcanza si no es redondo, o si el
+  //   comprobante no dice quién pagó (nada lo contradice). 07/12: $1.800.000 de Drink Up quedaba suelto.
+  if (monto && (!redondo(monto) || !c.pagador) && puntaje[0].p === 3) {
     const conEse = filas.filter(f => montosDe(f).some(x => Math.abs(x - monto) <= 1));
     if (conEse.length === 1 && conEse[0] === puntaje[0].f) puntaje[0].p = 5;
   }
@@ -221,8 +222,8 @@ exports.handler = async (event) => {
       }));
     }
 
-    // 2) Enganchar los leídos y los que esperaban su fila (últimos 6 días).
-    const desde = new Date(Date.now() - 6 * 864e5).toISOString();
+    // 2) Enganchar los leídos y los que esperaban su fila (últimos 10 días).
+    const desde = new Date(Date.now() - 10 * 864e5).toISOString();   // el vendedor a veces carga el cobro días después
     const pend = await leer('comprobantes_vendedor?estado=in.(leido,sin_asignar)&recibido_at=gte.' + desde + '&order=recibido_at.asc&limit=300');
     const porVend = {};
     pend.forEach(c => { (porVend[c.vendedor] = porVend[c.vendedor] || []).push(c); });
@@ -230,14 +231,14 @@ exports.handler = async (event) => {
     for (const [vend, comps] of Object.entries(porVend)) {
       const dias = comps.map(c => diaAR(c.recibido_at)).sort();
       const filas = await leer('planilla_cobranzas?select=id,codigo,razon_social,fecha_rendicion,importe,' + MEDIOS.join(',') + ',transferencia_detalle,echeq_detalle,cheques_detalle,comprobantes'
-        + '&vendedor=eq.' + encodeURIComponent(vend) + '&fecha_rendicion=gte.' + sumaDias(dias[0], -3) + '&fecha_rendicion=lte.' + sumaDias(dias[dias.length - 1], 4));
+        + '&vendedor=eq.' + encodeURIComponent(vend) + '&fecha_rendicion=gte.' + sumaDias(dias[0], -3) + '&fecha_rendicion=lte.' + sumaDias(dias[dias.length - 1], 7));
       const cods = [...new Set(filas.map(f => padCod(f.codigo)).filter(Boolean))];
       const clientes = {};
       if (cods.length) (await leer('cuentas_cubo?select=codigo,nombre,razon_social,cuit&codigo=in.(' + cods.map(x => '"' + x + '"').join(',') + ')')).forEach(x => { clientes[x.codigo] = x; });
-      const enviadas = await fechasEnviadas(vend, sumaDias(dias[0], -3), sumaDias(dias[dias.length - 1], 4));
+      const enviadas = await fechasEnviadas(vend, sumaDias(dias[0], -3), sumaDias(dias[dias.length - 1], 7));
       for (const c of comps) {
         const dia = diaAR(c.recibido_at);
-        const cand = sinDuplicados(filas.filter(f => f.fecha_rendicion >= sumaDias(dia, -3) && f.fecha_rendicion <= sumaDias(dia, 4)), enviadas);
+        const cand = sinDuplicados(filas.filter(f => f.fecha_rendicion >= sumaDias(dia, -3) && f.fecha_rendicion <= sumaDias(dia, 7)), enviadas);
         const fila = elegirFila(c, cand, clientes);
         if (fila && await adjuntar(c, fila, 'automático')) {
           asignados++;
@@ -249,7 +250,7 @@ exports.handler = async (event) => {
         if (!c.respondido) await responder(c, '📥 Recibí el comprobante de ' + pesos(c.monto) + (c.pagador ? ' de ' + c.pagador : '') + '. Todavía no lo encuentro en tu planilla: cuando cargues ese cobro se engancha solo (o elegís la fila en "Comprobantes sin asignar" de tu planilla).');
       }
     }
-    // Los que pasaron 6 días sin fila quedan sin asignar para siempre (los ve Moni a mano).
+    // Los que pasaron 10 días sin fila quedan sin asignar para siempre (los ve Moni a mano).
 
     // 3) Reubicar (17/11/2026): un comprobante enganchado solo a una planilla que el vendedor
     //    NO envió se pasa a la misma cliente en la planilla que sí envió después (pasó con

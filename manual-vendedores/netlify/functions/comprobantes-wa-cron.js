@@ -10,7 +10,7 @@ exports.handler = async () => {
   const base = process.env.URL || 'https://portalgrandbar.com';
   try {
     const service = process.env.COBRANZAS_SERVICE_ROLE;
-    const desde = new Date(Date.now() - 6 * 864e5).toISOString();
+    const desde = new Date(Date.now() - 10 * 864e5).toISOString();
     // Hay algo por leer o por enganchar, o algún enganchado reciente que quizá haya que pasar
     // a la planilla que el vendedor envió (ver "Reubicar" en la background).
     const r = await fetch(COB_URL + '/rest/v1/comprobantes_vendedor?select=id&or=(estado.in.(nuevo,leido),and(estado.in.(sin_asignar,asignado),recibido_at.gte.' + desde + '))&limit=1',
