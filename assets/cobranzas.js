@@ -190,7 +190,7 @@ async function cobPorSupervisor() {
     cq('ps-cont').innerHTML = `
       <h2 class="ps-h2">Total por equipo</h2>
       <table class="cb-tabla ps-resumen">
-        <thead><tr><th>Equipo</th><th class="num ps-c">Clientes con deuda</th><th class="num">Saldo</th><th class="num">Vencida</th></tr></thead>
+        <thead><tr><th>Equipo</th><th class="num ps-c">Clientes con deuda</th><th class="num">Saldo total</th><th class="num">Vencida</th></tr></thead>
         <tbody>${bloques.map(b => `<tr onclick="cobPsIr('${cesc(b.id)}')">
           <td><b>${cesc(b.titulo)}</b>${b.equipo ? `<span class="ps-sub">${cesc(sub(b))}</span>` : ''}</td>
           <td class="num ps-c">${b.total.clientes.toLocaleString('es-AR')}</td>
@@ -202,11 +202,11 @@ async function cobPorSupervisor() {
         <details class="ps-bloque" id="ps-${cesc(b.id)}" data-id="${cesc(b.id)}" ${_psAbiertos.has(b.id) ? 'open' : ''}>
           <summary>
             <div class="ps-tit"><b>${cesc(b.titulo)}</b><span>${cesc([sub(b), cant(b.total.clientes)].filter(Boolean).join(' · '))}</span></div>
-            <div class="ps-tot"><span class="ps-k">Saldo</span><b>${cnum(b.total.saldo)}</b></div>
+            <div class="ps-tot"><span class="ps-k">Saldo total</span><b>${cnum(b.total.saldo)}</b></div>
             <div class="ps-tot"><span class="ps-k">Vencida</span><b class="${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}</b></div>
           </summary>
           <table class="cb-tabla ps-tabla">
-            <thead><tr><th class="num ps-n">#</th><th>Cliente</th><th class="ps-v">Vendedor</th><th class="num">Saldo</th><th class="num">Vencida</th></tr></thead>
+            <thead><tr><th class="num ps-n">#</th><th>Cliente</th><th class="ps-v">Vendedor</th><th class="num">Saldo total</th><th class="num">Vencida</th></tr></thead>
             <tbody>${b.clientes.map((c, i) => `<tr onclick="cobFicha('${cesc(c.codigo)}')">
               <td class="num ps-n">${i + 1}</td>
               <td><b>${cesc(c.nombre || '—')}</b> <span class="ps-cod">${cesc(c.codigo || '')}</span><span class="ps-sub ps-vm">${cesc(c.vendedor || '')}</span></td>
