@@ -35,6 +35,10 @@ async function todo(fn, path) {
 }
 
 const MARCAS = ['aperol', 'campari', 'cynar', 'skyy', 'others'];
+// OFF Mendoza a Campari SOLO le vende a VINOTECAS (mismo criterio que el objetivo de
+// Convivencia en incentivos.js). Para esos vendedores la lista "sin Campari" se limita
+// a vinotecas; el resto (ON Mza / San Luis) ve toda su cartera activa.
+const OFF_MZA = new Set(['015', '027', '024', '047', '011']);
 
 async function calcular() {
   const d = new Date(Date.now() - 3 * 3600 * 1000);
@@ -43,7 +47,7 @@ async function calcular() {
   // 1) Cartera vigente: cliente -> vendedor (código) + nombre, solo clientes ACTIVOS.
   const [vends, clientes, est, usuarios] = await Promise.all([
     todo(man, 'vendedores?select=id,codigo'),
-    todo(man, 'clientes?select=codigo_cliente,nombre,vendedor_id,activo&order=codigo_cliente.asc'),
+    todo(man, 'clientes?select=codigo_cliente,nombre,vendedor_id,activo,tipo&order=codigo_cliente.asc'),
     todo(man, 'clientes_estado?select=codigo,activo'),
     (await hub('usuarios?rol=eq.ventas&select=codigo_vendedor,nombre')).json(),
   ]);
@@ -57,6 +61,8 @@ async function calcular() {
     const k = String(c.codigo_cliente);
     const activo = (k in estMap) ? estMap[k] : (c.activo !== false);
     if (!activo || cliVend.has(k)) return;
+    // OFF Mza: solo vinotecas (es a quien le puede vender Campari).
+    if (OFF_MZA.has(vc) && String(c.tipo || '').toLowerCase() !== 'vinoteca') return;
     cliVend.set(k, vc); cliNombre.set(k, c.nombre || ('Cliente ' + k));
   });
 
