@@ -218,6 +218,19 @@
 
       <div id="modo" style="display:none;background:var(--gold-soft);border:1px solid #e5d3a3;border-radius:10px;padding:10px 14px;font-size:13px;color:#7a5a12;margin-bottom:14px"></div>
 
+      <!-- Notas de crédito del mes (faltantes de depósito / anulaciones de tus clientes) -->
+      <div id="nc-card" style="display:none;background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden">
+        <button id="nc-head" style="width:100%;display:flex;align-items:center;gap:12px;padding:14px 18px;background:none;border:0;font:inherit;cursor:pointer;text-align:left">
+          <span style="font-size:20px">💳</span>
+          <span style="flex:1">
+            <span style="display:block;font-weight:700;font-size:15px;color:var(--ink)">Notas de crédito del mes</span>
+            <span id="nc-sub" style="display:block;font-size:12.5px;color:#7b8794;margin-top:2px">Faltantes y anulaciones de tus clientes</span>
+          </span>
+          <span id="nc-chev" style="color:#9aa6b2;font-size:13px;transition:transform .15s">▶</span>
+        </button>
+        <div id="nc-body" style="display:none;border-top:1px solid var(--line);padding:6px 10px 10px"></div>
+      </div>
+
       <div class="toolbar">
         <div class="seg">
           <button class="seg-b on" id="segAct" onclick="setVerOcultos(false)">Clientes <span id="cntAct"></span></button>
@@ -282,6 +295,41 @@
     if(!MODO_CUBO){ if(st) st.textContent = nAct; return; }
     if(st) st.textContent = nAct + nOcu;
     if(sub) sub.textContent = nOcu ? (nOcu + (nOcu === 1 ? ' quitado' : ' quitados') + ' de tu lista') : 'Todos en tu lista';
+  }
+
+  // ── Notas de crédito del mes (solo los clientes de este vendedor) ──────────
+  async function cargarNC(codigo){
+    if(!codigo) return;
+    const card=document.getElementById('nc-card'), body=document.getElementById('nc-body');
+    const chev=document.getElementById('nc-chev'), sub=document.getElementById('nc-sub');
+    if(!card) return;
+    const e=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const money=n=>'$ '+(Math.round(Number(n)||0)).toLocaleString('es-AR');
+    const nf=n=>(Number(n)||0).toLocaleString('es-AR');
+    const fF=f=>{ const p=String(f||'').slice(0,10).split('-'); return p.length===3?(p[2]+'/'+p[1]):''; };
+    let abierto=false;
+    document.getElementById('nc-head').onclick=()=>{ abierto=!abierto; body.style.display=abierto?'':'none'; chev.style.transform=abierto?'rotate(90deg)':''; };
+    try{
+      const r=await fetch('/.netlify/functions/notas-credito?vendedor='+encodeURIComponent(codigo));
+      const j=await r.json(); const ns=(j&&j.notas)||[];
+      if(!ns.length) return;   // sin NC este mes → no se muestra
+      const tot=ns.reduce((a,n)=>a+(Number(n.total)||0),0);
+      sub.textContent=ns.length+' nota'+(ns.length>1?'s':'')+' · '+money(tot)+' este mes';
+      body.innerHTML=ns.map(n=>{
+        const det=(n.detalle||[]).map(x=>{
+          const anu=/anulaci[oó]n/i.test(x.d);
+          return '<div style="display:grid;grid-template-columns:44px 1fr auto;gap:10px;font-size:12.5px;padding:4px 0;align-items:baseline"><span style="font-weight:700;color:var(--navy);text-align:right">'+(anu?'':nf(x.c))+'</span><span'+(anu?' style="color:#9a6a00;font-weight:600"':'')+'>'+e(x.d)+'</span><span style="color:#5f6b76;white-space:nowrap">'+money(x.t)+'</span></div>';
+        }).join('')||'<div style="font-size:12px;color:#9aa6b2">Sin detalle.</div>';
+        const tag=n.tipo==='anulacion'?'<span style="font-size:10px;font-weight:700;border-radius:6px;padding:2px 8px;background:#FBF0D8;color:#9a6a00">Anulación</span>':'<span style="font-size:10px;font-weight:700;border-radius:6px;padding:2px 8px;background:#E7F1EC;color:#2D6A4F">Faltante</span>';
+        return '<div style="border:1px solid var(--line);border-radius:11px;margin:7px 4px;overflow:hidden">'+
+          '<div class="nc-row" style="display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer">'+
+            '<span style="flex:1"><b style="font-size:13px">'+e(n.cliente)+'</b><div style="font-size:11.5px;color:#9aa6b2">'+e(fF(n.fecha))+' · NC '+e(n.numero)+(n.factura?' · Fac '+e(n.factura):'')+'</div></span>'+
+            tag+'<span style="font-weight:700;color:var(--navy);white-space:nowrap">'+money(n.total)+'</span></div>'+
+          '<div class="nc-det" style="display:none;padding:8px 13px 11px;background:var(--cream)">'+det+'</div></div>';
+      }).join('');
+      body.querySelectorAll('.nc-row').forEach(row=>{ row.onclick=()=>{ const d=row.nextElementSibling; if(d) d.style.display=d.style.display==='none'?'':'none'; }; });
+      card.style.display='';
+    }catch(err){}
   }
 
   function setVerOcultos(oc){
@@ -849,6 +897,7 @@
       { const a = CLIENTES.filter(c=>c.activo!==false).length; pintarConteo(a, CLIENTES.length - a); }
       aplicarEstado();   // aplica los estados guardados por código (override)
       cargarStats([vend.id], [perfil.codigo_vendedor], false);
+      cargarNC(perfil.codigo_vendedor);
 
       // Última visita por cliente (si la tabla lo permite). De la más nueva a la
       // más vieja: si hay más de mil visitas, las que quedan afuera son las viejas.
