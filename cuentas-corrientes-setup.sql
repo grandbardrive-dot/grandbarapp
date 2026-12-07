@@ -10,6 +10,24 @@
 --  autorizaciones (en claude.ai las cargaban ellos) y Luciana, que lo arma.
 -- ============================================================
 
+-- mi_rol() ya existe (usuarios-panel-setup.sql). Se re-crea por las dudas.
+create or replace function public.mi_rol()
+returns text language sql security definer stable set search_path = public
+as $$ select rol from public.usuarios where id = auth.uid() $$;
+revoke all on function public.mi_rol() from public;
+grant execute on function public.mi_rol() to authenticated;
+
+-- Las gestiones: una fila por (coleccion, id), los datos en JSON, igual que las guarda el tablero.
+-- (La tabla es del 24/11/2026; venía de ctasctes-mendoza-setup.sql, que se borró con la copia vieja.)
+create table if not exists public.cc_mendoza_gestion (
+  coleccion   text not null,   -- gestion | compromisos | autorizaciones | gestiones | seguimiento | plan | config
+  id          text not null,   -- código de cliente, id del documento o 'general'
+  datos       jsonb not null default '{}'::jsonb,
+  actualizado timestamptz not null default now(),
+  por         uuid references auth.users (id),
+  primary key (coleccion, id)
+);
+
 -- Leen el tablero y las gestiones.
 create or replace function public.es_cobranzas_mza()
 returns boolean language sql security definer stable set search_path = public
@@ -27,6 +45,19 @@ as $$
     ('reclamos', 'administracion', 'tesoreria', 'desarrollo', 'diseno',
      'compras', 'ventas', 'mayorista'), false)
 $$;
+revoke all on function public.es_cobranzas_mza() from public;
+grant execute on function public.es_cobranzas_mza() to authenticated;
+revoke all on function public.opera_cobranzas_mza() from public;
+grant execute on function public.opera_cobranzas_mza() to authenticated;
+
+alter table public.cc_mendoza_gestion enable row level security;
+drop policy if exists "cobranzas mza lee"     on public.cc_mendoza_gestion;
+drop policy if exists "cobranzas mza escribe" on public.cc_mendoza_gestion;
+create policy "cobranzas mza lee" on public.cc_mendoza_gestion
+  for select to authenticated using ( public.es_cobranzas_mza() );
+create policy "cobranzas mza escribe" on public.cc_mendoza_gestion
+  for all to authenticated
+  using ( public.opera_cobranzas_mza() ) with check ( public.opera_cobranzas_mza() );
 
 -- Suben el archivo del tablero: Luciana (compras) y quienes mantienen el sistema.
 create or replace function public.sube_tablero_cc()
