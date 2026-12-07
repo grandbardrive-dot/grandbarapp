@@ -94,14 +94,20 @@ exports.handler = async (event) => {
     const hoy = new Date();
     const mesDesde = hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0') + '-01';
 
-    const [ncs, cuentas, vendedores] = await Promise.all([
+    const manR = (p) => fetch(MAN_URL + '/rest/v1/' + p, { headers: { apikey: MAN_KEY(), Authorization: 'Bearer ' + MAN_KEY() } });
+    const [ncs, cuentas, vendedores, vendManual] = await Promise.all([
       todo(cob, 'notas_credito?select=numero,codigo,fecha,total,tipo,factura_ref,detalle&order=fecha.desc'),
       todo(cob, 'cuentas_cubo?select=codigo,nombre,vendedor'),
       (await hubS('usuarios?rol=eq.ventas&select=codigo_vendedor,nombre')).json(),
+      (await manR('vendedores?select=codigo,nombre')).json(),
     ]);
 
     const cuDe = {}; (Array.isArray(cuentas) ? cuentas : []).forEach(c => { cuDe[String(c.codigo)] = { nombre: (c.nombre || '').trim(), vend: c.vendedor != null ? String(c.vendedor) : null }; });
-    const vendNom = {}; (Array.isArray(vendedores) ? vendedores : []).forEach(v => { if (v.codigo_vendedor) vendNom[String(v.codigo_vendedor)] = v.nombre; });
+    // Nombre del vendedor: la tabla `vendedores` del Manual es la lista completa (todos los códigos);
+    // los usuarios del Portal (rol ventas) solo complementan si faltara alguno.
+    const vendNom = {};
+    (Array.isArray(vendManual) ? vendManual : []).forEach(v => { const c = padV(v.codigo); if (c && v.nombre) vendNom[c] = String(v.nombre).trim(); });
+    (Array.isArray(vendedores) ? vendedores : []).forEach(v => { const c = padV(v.codigo_vendedor); if (c && v.nombre && !vendNom[c]) vendNom[c] = String(v.nombre).trim(); });
     const esAnul = d => /anulaci[oó]n/i.test(String(d || ''));
 
     const filas = (Array.isArray(ncs) ? ncs : []).map(n => {
