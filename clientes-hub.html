@@ -404,7 +404,8 @@
     rows.sort((A,B)=>{
       const a=A.c, b=B.c;
       if (orden==='za') return (b.nombre||"").localeCompare(a.nombre||"");
-      if (orden==='deuda'){ const va=Number((lookupSaldo(a)||{}).vencida)||0, vb=Number((lookupSaldo(b)||{}).vencida)||0; return vb-va; }
+      // Más deuda vencida primero; a igual vencida, más saldo primero (09/12/2026).
+      if (orden==='deuda'){ const sa=lookupSaldo(a)||{}, sb=lookupSaldo(b)||{}; return ((Number(sb.vencida)||0)-(Number(sa.vencida)||0)) || ((Number(sb.saldo)||0)-(Number(sa.saldo)||0)); }
       if (orden==='visita'){ return String(ultimaVisita[b.id]||"").localeCompare(String(ultimaVisita[a.id]||"")); }
       return (a.nombre||"").localeCompare(b.nombre||"");
     });
@@ -849,6 +850,8 @@
         const fj = await fr.json();
         if(!fr.ok){ reason="no pude cargar los clientes del equipo ("+(fj.error||fr.status)+")"; return; }
         const team = fj.clientes || [];
+        // Los clientes del equipo arrancan de mayor a menor deuda (09/12/2026, pedido del usuario).
+        orden = 'deuda'; _pill('sortBtn', 'Ordenar: Más deuda vencida');
         CLIENTES = team.map(c=>({ id:String(c.codigo), nombre:c.nombre, tipo:"", direccion:c.direccion||c.localidad||"", localidad:(c.direccion&&c.localidad)?c.localidad:"", codigo_cliente:String(c.codigo), whatsapp:c.telefono||"", vendedor_nombre:c.vendedor_nombre||"" }));
         team.forEach(c=>{ const raw=String(c.codigo); const sd={saldo:c.saldo,vencida:c.vencida,telefono:c.telefono}; saldoMap[raw]=sd; saldoMap[raw.replace(/^0+/,"")]=sd; });
         document.getElementById("stCount").textContent = CLIENTES.length;

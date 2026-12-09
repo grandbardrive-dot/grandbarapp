@@ -49,6 +49,7 @@ const { armarMoraEquipos } = require('./_mora-equipos');
 const { armarPagoEfectivo, chequesRecibidos } = require('./_pago-efectivo');
 // Deuda por supervisor: la misma cuenta que ve cada supervisor en su panel (07/12/2026).
 const { armarPorSupervisor } = require('./_deuda-supervisores');
+const { fichaCliente } = require('./_ficha-cliente');   // la misma ficha que ve cada supervisor (09/12/2026)
 
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
 const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
@@ -584,27 +585,8 @@ exports.handler = async (event) => {
     if (que === 'cliente') {
       if (!p.codigo) return json(400, { error: 'Falta el código.' });
       if (Z && !Z.codOk(p.codigo)) return fuera();
-      const cod = encodeURIComponent(p.codigo);
-      const [cuenta, facturas, ficha, cobros] = await Promise.all([
-        leer('cuentas_cubo?select=*&codigo=eq.' + cod),
-        leer('facturas?select=*&codigo=eq.' + cod + '&order=vencimiento.asc&limit=300'),
-        leer('clientes?select=*&codigo_cubo=eq.' + cod).catch(() => []),
-        leer('cobros_efectivo?select=*&codigo=eq.' + cod + '&order=created_at.desc&limit=20').catch(() => []),
-      ]);
-      const cli = (ficha && ficha[0]) || null;
-
-      // Lo que subió y lo que reclamó este cliente cuelga de su ficha del portal,
-      // no del código del cubo: sin ficha no hay nada que traer.
-      let comprobantes = [], reclamos = [];
-      if (cli && cli.id) {
-        const id = encodeURIComponent(cli.id);
-        [comprobantes, reclamos] = await Promise.all([
-          leer('comprobantes?select=id,concepto,archivo_url,archivos,monto,fecha_pago,estado,tipo,factura,created_at,procesado_por,revisado_por'
-             + '&cliente_id=eq.' + id + '&order=created_at.desc&limit=20'),
-          leer('reclamos?select=id,asunto,factura,estado,updated_at&cliente_id=eq.' + id + '&order=updated_at.desc&limit=20'),
-        ]);
-      }
-      return json(200, { cuenta: cuenta[0] || null, facturas, ficha: cli, comprobantes, reclamos, cobros });
+      // La lectura está en _ficha-cliente.js: la usa también el panel del supervisor.
+      return json(200, await fichaCliente(leer, p.codigo));
     }
 
     if (que === 'bloquear') {

@@ -6,6 +6,8 @@
 //     - totales del equipo
 //     - ?clientes=1        → lista completa de clientes del equipo
 //     - ?vendedor=CODIGO   → clientes de ese vendedor (drill-in)
+//     - ?cliente=CODIGO    → ficha de la cuenta de un cliente del equipo, la misma que ve
+//                            Dirección en Cobranzas › Clientes › Ver (09/12/2026)
 //   Fuente de clientes/saldo: cuentas_cubo (Cobranzas, service role).
 //   Env: COBRANZAS_SERVICE_ROLE, HUB_SERVICE_ROLE
 // ============================================================
@@ -22,6 +24,7 @@ const { corteVigentes, filtroVigentes } = require('./_cuentas-vigentes');
 // Deuda del equipo: la misma cuenta que Dirección (Cobranzas › Clientes › Por supervisor), 07/12/2026.
 const { armarPorSupervisor } = require('./_deuda-supervisores');
 const { excluidos, esExcluido } = require('./_vendedores-excluidos');
+const { fichaCliente } = require('./_ficha-cliente');
 
 function json(s, b) { return { statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) }; }
 const qvals = arr => arr.map(x => '"' + String(x).replace(/"/g, '') + '"').join(',');
@@ -88,11 +91,30 @@ exports.handler = async (event) => {
     const EX = await excluidos();
     const eqRes = await hub('usuarios?rol=eq.ventas&select=nombre,codigo_vendedor,canal,region');
     const pc = String(perfil.canal || '').toLowerCase(), preg = regionDe(perfil);
-    const equipo = (await eqRes.json() || []).filter(u => !esExcluido(EX, u.codigo_vendedor)).filter(u => {
+    const enEquipo = u => {
       if (preg && regionDe(u) !== preg) return false;
       const uc = String(u.canal || '').toLowerCase();
       return !pc || pc === 'ambos' || uc === 'ambos' || pc === uc;
-    }).filter(u => u.codigo_vendedor);
+    };
+    const vendedoresHub = (await eqRes.json()) || [];
+    const equipo = vendedoresHub.filter(u => !esExcluido(EX, u.codigo_vendedor)).filter(enEquipo).filter(u => u.codigo_vendedor);
+
+    // Ficha de un cliente (09/12/2026, pedido del usuario: "que los supervisores puedan tocar en sus
+    // clientes con deuda y les salga el detalle, tal cual le sale a Fernando"). Misma lectura que
+    // Dirección (_ficha-cliente.js). Solo clientes de su equipo: el vendedor de la cuenta tiene que
+    // ser de su región y canal. Cuentan también los excluidos, porque la deuda del equipo los incluye
+    // (en Cobranzas nadie está excluido). Es para mirar: no se bloquea ni se escribe desde acá.
+    const qc = (event.queryStringParameters || {}).cliente;
+    if (qc) {
+      const leerCob = async p => { const r = await cob(p); return r.ok ? await r.json() : []; };
+      const deEquipo = new Set(vendedoresHub.filter(enEquipo).map(u => normCod(u.codigo_vendedor)).filter(c => c !== '0'));
+      const cta = await leerCob('cuentas_cubo?select=vendedor&codigo=eq.' + encodeURIComponent(qc));
+      if (!cta.length) return json(404, { error: 'No encontré la cuenta ' + qc + '.' });
+      if (!deEquipo.has(normCod(cta[0].vendedor))) return json(403, { error: 'Ese cliente no es de tu equipo.' });
+      const d = await fichaCliente(leerCob, qc);
+      const f = d.ficha;
+      return json(200, { ...d, ficha: f ? { estado: f.estado, comercio: f.comercio, nombre: f.nombre, whatsapp: f.whatsapp } : null });
+    }
     const codigos = equipo.map(v => String(v.codigo_vendedor));
     const nombreDeCod = {}; equipo.forEach(v => { nombreDeCod[String(v.codigo_vendedor)] = v.nombre; });
 
