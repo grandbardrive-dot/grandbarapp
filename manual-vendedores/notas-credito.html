@@ -64,6 +64,12 @@
   .ditem .q{font-weight:800;color:var(--navy);text-align:right}
   .ditem .im{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2)}
   .ditem.anu .d{color:var(--amber);font-weight:700}
+  .ditem.bon .im{color:var(--ink3);font-style:italic}
+  .dhead{display:grid;grid-template-columns:54px 1fr 120px;gap:10px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink3);padding:0 0 4px;border-bottom:1px solid var(--line)}
+  .dhead span:first-child,.dhead span:last-child{text-align:right}
+  .dsum{display:grid;grid-template-columns:1fr 140px;gap:4px 10px;font-size:12.5px;padding-top:8px;margin-left:64px;color:var(--ink2)}
+  .dsum .v{text-align:right;font-variant-numeric:tabular-nums}
+  .dsum .tot{font-weight:800;color:var(--ink)}
   .empty{padding:40px;text-align:center;color:var(--ink3)}
   .muted{color:var(--ink3);font-size:12px}
 </style>
@@ -148,6 +154,23 @@ function filtradas(){
     return true;
   });
 }
+// Detalle de una NC. Los importes de cada línea son NETOS (sin IVA, impuestos internos ni percepciones);
+// el total de la nota los incluye, por eso abajo va la cuenta. Bonificaciones: sin cargo ($0, como en CUBO).
+function detalleHtml(n){
+  const lineas=(n.detalle||[]);
+  if(!lineas.length) return '<div class="muted">Sin detalle cargado.</div>';
+  let neto=0;
+  const filas=lineas.map(x=>{
+    const anu=/anulaci[oó]n/i.test(x.d), bon=!!x.b;
+    neto+=Number(x.t)||0;
+    return '<div class="ditem'+(anu?' anu':'')+(bon?' bon':'')+'"><div class="q">'+(anu?'':nf(x.c))+'</div><div class="d">'+esc(x.d)+'</div><div class="im">'+(bon?'sin cargo':money(x.t))+'</div></div>';
+  }).join('');
+  const imp=(Number(n.total)||0)-neto;
+  return '<div class="dhead"><span>Cant.</span><span>Producto</span><span>Neto s/ impuestos</span></div>'+filas+
+    '<div class="dsum"><span>Neto sin impuestos</span><span class="v">'+money(neto)+'</span>'+
+    '<span>IVA, impuestos internos y percepciones</span><span class="v">'+money(imp)+'</span>'+
+    '<span class="tot">Total de la nota de crédito</span><span class="v tot">'+money(n.total)+'</span></div>';
+}
 function pintar(){
   const fs=filtradas();
   const tot=fs.reduce((a,n)=>a+(Number(n.total)||0),0);
@@ -159,10 +182,7 @@ function pintar(){
     '<div class="kpi"><div class="n">'+money(tot)+'</div><div class="l">total acreditado</div></div>';
   if(!fs.length){ $('tb').innerHTML='<tr><td colspan="9" class="empty">No hay notas de crédito con esos filtros.</td></tr>'; $('pie').textContent=''; return; }
   $('tb').innerHTML=fs.map((n,i)=>{
-    const det=(n.detalle||[]).map(x=>{
-      const anu=/anulaci[oó]n/i.test(x.d);
-      return '<div class="ditem'+(anu?' anu':'')+'"><div class="q">'+(anu?'':nf(x.c))+'</div><div class="d">'+esc(x.d)+'</div><div class="im">'+money(x.t)+'</div></div>';
-    }).join('') || '<div class="muted">Sin detalle cargado.</div>';
+    const det=detalleHtml(n);
     return '<tr class="nc" data-i="'+i+'">'+
       '<td><span class="chev">▶</span></td>'+
       '<td>'+esc(fFecha(n.fecha))+'</td>'+
@@ -194,10 +214,10 @@ $('f-tipo').addEventListener('click',e=>{ const b=e.target.closest('button'); if
 $('csv').onclick=()=>{
   const fs=filtradas(); if(!fs.length){ alert('No hay notas con esos filtros.'); return; }
   const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const enc=['Fecha','Nota de credito','Codigo','Cliente','Vendedor','Factura','Tipo','Cantidad','Producto','Importe linea','Total NC'];
+  const enc=['Fecha','Nota de credito','Codigo','Cliente','Vendedor','Factura','Tipo','Cantidad','Producto','Neto linea sin impuestos','Total NC con impuestos'];
   const lin=[];
   fs.forEach(n=>{ const det=(n.detalle||[]); if(!det.length){ lin.push([fFecha(n.fecha),n.numero,n.codigo,n.cliente,n.vend_nom,n.factura||'',n.tipo,'','','',n.total]); }
-    det.forEach(x=>lin.push([fFecha(n.fecha),n.numero,n.codigo,n.cliente,n.vend_nom,n.factura||'',n.tipo,x.c,x.d,x.t,n.total])); });
+    det.forEach(x=>lin.push([fFecha(n.fecha),n.numero,n.codigo,n.cliente,n.vend_nom,n.factura||'',n.tipo,x.c,x.d+(x.b?' (bonificado)':''),x.t,n.total])); });
   const csv='﻿'+enc.map(q).join(';')+'\r\n'+lin.map(r=>r.map(q).join(';')).join('\r\n');
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.download='notas-credito-'+new Date().toISOString().slice(0,10)+'.csv'; document.body.appendChild(a); a.click(); a.remove();

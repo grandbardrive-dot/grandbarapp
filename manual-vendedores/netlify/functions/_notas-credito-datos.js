@@ -58,7 +58,11 @@ async function armarNotasCredito({ service, scope = null, soloMes = false }) {
   return (Array.isArray(ncs) ? ncs : []).map(n => {
     const cu = cuDe[String(n.codigo)] || {};
     const vcodRaw = cu.vend, vcod = padV(vcodRaw);
-    const det = Array.isArray(n.detalle) ? n.detalle.map(x => ({ c: Number(x.c) || 0, d: String(x.d || ''), t: Math.round((Number(x.t) || 0) * 100) / 100 })) : [];
+    // t = neto de la línea (sin impuestos). Bonificación (b, o una línea en negativo): $0, como en CUBO.
+    const det = Array.isArray(n.detalle) ? n.detalle.map(x => {
+      const t = Math.round((Number(x.t) || 0) * 100) / 100, bon = !!x.b || t < 0;
+      return bon ? { c: Number(x.c) || 0, d: String(x.d || ''), t: 0, b: 1 } : { c: Number(x.c) || 0, d: String(x.d || ''), t };
+    }) : [];
     const anul = det.length ? det.every(x => esAnul(x.d)) : false;
     const unidades = det.reduce((a, x) => a + (esAnul(x.d) ? 0 : (Number(x.c) || 0)), 0);
     return {

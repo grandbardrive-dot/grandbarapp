@@ -76,7 +76,15 @@ async function procesarDia(ctx, fechaStr) {
     for (const d of det) {
       if (d && d.ReferenciaNumero) { factura_ref = `${d.ReferenciaSucursal}-${d.ReferenciaNumero}/${d.ReferenciaTipo || ''}`.replace(/\/$/, ''); break; }
     }
-    const detalle = det.map((d) => ({ d: String(d.Descripcion || '').slice(0, 80), c: num(d.Cantidad), t: num(d.TotalNeto || d.ImporteUni || d.Total) })).filter((x) => x.d);
+    // t = importe NETO de la línea (sin IVA, impuestos internos ni percepciones; el total de la NC sí los tiene).
+    // Una línea en negativo es una bonificación de la factura original (unidades sin cargo): CUBO la cuenta
+    // en $0 neto (comprobado el 09/12/2026 contra las ventas por cliente). Va en 0 y marcada con b: 1.
+    const detalle = det.map((d) => {
+      const t = num(d.TotalNeto || d.ImporteUni || d.Total);
+      const x = { d: String(d.Descripcion || '').slice(0, 80), c: num(d.Cantidad), t: t < 0 ? 0 : t };
+      if (t < 0) x.b = 1;
+      return x;
+    }).filter((x) => x.d);
     const numero = `${comp.Sucursal}-${comp.NumeroFiscal || comp.Numero}/${comp.Tipo || c.Tipo || ''}`.replace(/\/$/, '');
     rows.push({
       empresa: ctx.empresa,
