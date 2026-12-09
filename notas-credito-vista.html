@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<meta name="theme-color" content="#1F447F">
+<title>GrandBar — Notas de crédito (solo vista)</title>
+<!-- Notas de crédito · link de SOLO VISTA (09/12/2026).
+     La misma lista que ve Luciana en su panel (manual-vendedores/notas-credito.html), congelada:
+     la función vista-fija devuelve siempre la foto guardada en vistas_fijas. Sin usuario: la clave
+     va después del # (no viaja en los pedidos ni queda en registros). Sin descarga ni cambios. -->
+<style>
+  :root{--navy:#1F447F;--navy-d:#16305a;--gold:#CBB86A;
+    --bg:#F4F1EA;--surface:#FFFFFF;--surface2:#FBF9F5;--ink:#1F1B16;--ink2:#5f574c;--ink3:#8a8177;
+    --line:rgba(31,68,127,.12);--line-2:rgba(31,68,127,.16);--green:#2D6A4F;--green-bg:#E7F1EC;--amber:#8a5f00;--amber-bg:#FBF0D8}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+  .topbar{background:var(--navy);border-bottom:3px solid var(--gold);min-height:66px;display:flex;align-items:center;gap:18px;padding:10px 26px;position:sticky;top:0;z-index:10}
+  .topbar img{display:block;width:96px;height:auto}
+  .topbar .tt{color:#fff;font-weight:800;font-size:16px;border-left:1px solid rgba(255,255,255,.2);padding-left:18px}
+  .topbar .tt small{display:block;font-weight:500;color:rgba(255,255,255,.68);font-size:12px;margin-top:1px}
+  .content{padding:22px 26px 60px;max-width:1240px;margin:0 auto}
+  .aviso{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line-2);border-left:4px solid var(--navy);border-radius:10px;padding:11px 14px;font-size:13px;color:var(--ink2);line-height:1.5;margin-bottom:18px}
+  .aviso svg{flex:none;width:18px;height:18px;color:var(--navy);margin-top:1px}
+  .aviso b{color:var(--ink)}
+  .head h1{font-size:23px;font-weight:800}
+  .head p{color:var(--ink2);font-size:13.5px;margin-top:4px;max-width:80ch;line-height:1.5}
+  .kpis{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
+  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:12px 16px;min-width:150px}
+  .kpi .n{font-size:22px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
+  .kpi .l{font-size:12px;color:var(--ink2);margin-top:2px}
+  .filtros{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:13px 15px;margin-bottom:16px}
+  .f{display:flex;flex-direction:column;gap:5px}
+  .f label,.f .lab{font-size:11.5px;font-weight:700;color:var(--ink2)}
+  .f input,.f select{border:1.5px solid var(--line-2);border-radius:9px;padding:8px 11px;font:inherit;font-size:13.5px;background:#fff;color:var(--ink)}
+  .f.q input{min-width:220px}
+  .seg{display:inline-flex;border:1.5px solid var(--line-2);border-radius:9px;overflow:hidden}
+  .seg button{border:0;background:#fff;padding:8px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:var(--ink2)}
+  .seg button.on{background:var(--navy);color:#fff}
+  .tablewrap{background:var(--surface);border:1px solid var(--line);border-radius:13px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{position:sticky;top:0;background:var(--navy);color:#eaf0f4;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;padding:9px 11px;text-align:left;white-space:nowrap}
+  td{padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr.nc{cursor:pointer}
+  tr.nc:hover{background:var(--surface2)}
+  tr.nc:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
+  .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+  .tag{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:2px 8px;white-space:nowrap}
+  .tag.falt{background:var(--green-bg);color:var(--green)}
+  .tag.anul{background:var(--amber-bg);color:var(--amber)}
+  .chev{display:inline-block;width:12px;height:12px;color:var(--ink3);transition:transform .15s}
+  tr.open .chev{transform:rotate(90deg)}
+  .det{background:var(--surface2)}
+  .det td{padding:0}
+  .detbox{padding:10px 14px 14px}
+  .ditem{display:grid;grid-template-columns:54px 1fr 120px;gap:10px;font-size:12.5px;padding:5px 0;border-bottom:1px dashed var(--line);align-items:baseline}
+  .ditem .q{font-weight:800;color:var(--navy);text-align:right}
+  .ditem .im{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2)}
+  .ditem.anu .d{color:var(--amber);font-weight:700}
+  .empty{padding:40px;text-align:center;color:var(--ink3)}
+  .muted{color:var(--ink3);font-size:12px}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .cerrado{max-width:460px;margin:12vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:30px 26px;text-align:center}
+  .cerrado h1{font-size:19px;font-weight:800;margin-bottom:8px}
+  .cerrado p{color:var(--ink2);font-size:14px;line-height:1.5}
+  @media (max-width:640px){
+    .topbar{padding:10px 16px;gap:12px}.topbar img{width:80px}.topbar .tt{padding-left:12px;font-size:15px}
+    .content{padding:16px 14px 48px}
+    .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}.kpi{min-width:0;padding:11px 13px}.kpi .n{font-size:16px;white-space:nowrap}
+    .f,.f.q{flex:1 1 100%}.f.q input,.f select{min-width:0;width:100%}
+    .ditem{grid-template-columns:38px 1fr 92px}
+  }
+  @media (prefers-reduced-motion:reduce){.chev{transition:none}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <img src="/assets/logo-grandbar-claro.png" alt="GrandBar Distribuciones" width="96" height="49">
+  <div class="tt">Notas de crédito<small id="sub">Cargando…</small></div>
+</header>
+<main class="content" id="main">
+  <div class="aviso" id="aviso" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>
+    <div id="avisoTxt"></div>
+  </div>
+  <div class="head">
+    <h1>Notas de crédito · detalle</h1>
+    <p>Cada nota de crédito con el <b>detalle de lo que se acreditó</b>: qué producto y cuántas unidades (los faltantes de depósito) y las anulaciones de factura. Tocá una fila para ver el detalle.</p>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="filtros">
+    <div class="f"><label for="f-mes">Mes</label><select id="f-mes"><option value="">Todos</option></select></div>
+    <div class="f"><span class="lab" id="lab-tipo">Tipo</span>
+      <div class="seg" id="f-tipo" role="group" aria-labelledby="lab-tipo">
+        <button type="button" data-t="" class="on" aria-pressed="true">Todas</button>
+        <button type="button" data-t="faltante" aria-pressed="false">Faltantes</button>
+        <button type="button" data-t="anulacion" aria-pressed="false">Anulaciones</button>
+      </div></div>
+    <div class="f"><label for="f-vend">Vendedor</label><select id="f-vend"><option value="">Todos</option></select></div>
+    <div class="f q"><label for="f-q">Buscar</label><input id="f-q" type="search" placeholder="Cliente, código, NC o factura…" autocomplete="off"></div>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr>
+        <th style="width:26px"><span class="sr">Detalle</span></th><th>Fecha</th><th>Nota de crédito</th><th>Cliente</th><th>Vendedor</th><th>Factura</th><th>Tipo</th><th class="num">Unid.</th><th class="num">Total</th>
+      </tr></thead>
+      <tbody id="tb"><tr><td colspan="9" class="empty">Cargando…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="muted" id="pie" style="margin-top:10px"></div>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=n=>(Number(n)||0).toLocaleString('es-AR');
+const money=n=>'$ '+(Math.round(Number(n)||0)).toLocaleString('es-AR');
+const fFecha=f=>{ const p=String(f||'').slice(0,10).split('-'); return p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):(f||''); };
+const fHora=iso=>{ const d=new Date(iso); return isNaN(d)?'':d.toLocaleString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Argentina/Buenos_Aires'}).replace(',',' a las'); };
+const fDia=iso=>{ const d=new Date(iso); return isNaN(d)?'':d.toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'America/Argentina/Buenos_Aires'}); };
+const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const CHEV='<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>';
+
+let NOTAS=[]; const F={ mes:'', tipo:'', vend:'', q:'' };
+
+function filtradas(){
+  const q=F.q.trim().toLowerCase();
+  return NOTAS.filter(n=>{
+    if(F.mes && String(n.fecha||'').slice(0,7)!==F.mes) return false;
+    if(F.tipo && n.tipo!==F.tipo) return false;
+    if(F.vend && String(n.vend_cod||'')!==F.vend) return false;
+    if(q){ const hay=(n.cliente+' '+n.codigo+' '+n.numero+' '+(n.factura||'')+' '+n.vend_nom).toLowerCase(); if(!hay.includes(q)) return false; }
+    return true;
+  });
+}
+function pintar(){
+  const fs=filtradas();
+  const tot=fs.reduce((a,n)=>a+(Number(n.total)||0),0);
+  const falt=fs.filter(n=>n.tipo==='faltante').length, anul=fs.filter(n=>n.tipo==='anulacion').length;
+  $('kpis').innerHTML=
+    '<div class="kpi"><div class="n">'+nf(fs.length)+'</div><div class="l">notas de crédito</div></div>'+
+    '<div class="kpi"><div class="n">'+nf(falt)+'</div><div class="l">faltantes de producto</div></div>'+
+    '<div class="kpi"><div class="n">'+nf(anul)+'</div><div class="l">anulaciones de factura</div></div>'+
+    '<div class="kpi"><div class="n">'+money(tot)+'</div><div class="l">total acreditado</div></div>';
+  if(!fs.length){ $('tb').innerHTML='<tr><td colspan="9" class="empty">No hay notas de crédito con esos filtros.</td></tr>'; $('pie').textContent=''; return; }
+  $('tb').innerHTML=fs.map((n,i)=>{
+    const det=(n.detalle||[]).map(x=>{
+      const anu=/anulaci[oó]n/i.test(x.d);
+      return '<div class="ditem'+(anu?' anu':'')+'"><div class="q">'+(anu?'':nf(x.c))+'</div><div class="d">'+esc(x.d)+'</div><div class="im">'+money(x.t)+'</div></div>';
+    }).join('') || '<div class="muted">Sin detalle cargado.</div>';
+    return '<tr class="nc" data-i="'+i+'" tabindex="0" aria-expanded="false">'+
+      '<td>'+CHEV+'</td>'+
+      '<td>'+esc(fFecha(n.fecha))+'</td>'+
+      '<td><b>'+esc(n.numero)+'</b></td>'+
+      '<td>'+esc(n.cliente)+'<div class="muted">#'+esc(n.codigo)+'</div></td>'+
+      '<td>'+esc(n.vend_nom)+'</td>'+
+      '<td>'+(n.factura?esc(n.factura):'<span class="muted">—</span>')+'</td>'+
+      '<td><span class="tag '+(n.tipo==='anulacion'?'anul':'falt')+'">'+(n.tipo==='anulacion'?'Anulación':'Faltante')+'</span></td>'+
+      '<td class="num">'+(n.tipo==='anulacion'?'—':nf(n.unidades))+'</td>'+
+      '<td class="num">'+money(n.total)+'</td></tr>'+
+      '<tr class="det" data-det="'+i+'" hidden><td></td><td colspan="8"><div class="detbox">'+det+'</div></td></tr>';
+  }).join('');
+  $('pie').textContent=nf(fs.length)+' notas · '+money(tot)+' acreditado (según los filtros).';
+}
+function abrir(tr){
+  const det=$('tb').querySelector('tr.det[data-det="'+tr.dataset.i+'"]');
+  const open=tr.classList.toggle('open'); tr.setAttribute('aria-expanded',open?'true':'false'); if(det) det.hidden=!open;
+}
+$('tb').addEventListener('click',e=>{ const tr=e.target.closest('tr.nc'); if(tr) abrir(tr); });
+$('tb').addEventListener('keydown',e=>{ if(e.key!=='Enter'&&e.key!==' ') return; const tr=e.target.closest('tr.nc'); if(tr){ e.preventDefault(); abrir(tr); } });
+function llenarFiltros(){
+  const map={}; NOTAS.forEach(n=>{ if(n.vend_cod) map[n.vend_cod]=n.vend_nom; });
+  const ops=Object.keys(map).sort((a,b)=>String(map[a]).localeCompare(String(map[b])));
+  $('f-vend').innerHTML='<option value="">Todos</option>'+ops.map(c=>'<option value="'+esc(c)+'">'+esc(map[c])+' ('+esc(c)+')</option>').join('');
+  const meses=[...new Set(NOTAS.map(n=>String(n.fecha||'').slice(0,7)).filter(m=>/^\d{4}-\d{2}$/.test(m)))].sort().reverse();
+  $('f-mes').innerHTML='<option value="">Todos</option>'+meses.map(m=>'<option value="'+m+'">'+MESES[+m.slice(5)-1]+' '+m.slice(0,4)+'</option>').join('');
+}
+$('f-mes').onchange=e=>{ F.mes=e.target.value; pintar(); };
+$('f-vend').onchange=e=>{ F.vend=e.target.value; pintar(); };
+let tq; $('f-q').oninput=e=>{ clearTimeout(tq); tq=setTimeout(()=>{ F.q=e.target.value; pintar(); },220); };
+$('f-tipo').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; F.tipo=b.dataset.t; $('f-tipo').querySelectorAll('button').forEach(x=>{ const on=x===b; x.classList.toggle('on',on); x.setAttribute('aria-pressed',on?'true':'false'); }); pintar(); });
+
+function cerrado(msg){
+  $('sub').textContent='Solo vista';
+  $('main').innerHTML='<div class="cerrado"><h1>'+esc(msg||'Este link ya no está disponible.')+'</h1><p>Si necesitás ver las notas de crédito, pedile un link nuevo a quien te lo compartió.</p></div>';
+}
+(async()=>{
+  const m=(location.hash||'').match(/[#&]t=([a-fA-F0-9]+)/) || (location.search||'').match(/[?&]t=([a-fA-F0-9]+)/);
+  if(!m){ cerrado('Este link está incompleto.'); return; }
+  try{
+    const r=await fetch('/.netlify/functions/vista-fija?t='+encodeURIComponent(m[1]),{cache:'no-store'});
+    const j=await r.json().catch(()=>({}));
+    if(r.status===404){ cerrado(j.error); return; }
+    if(!r.ok||j.error||j.tipo!=='notas_credito') throw new Error(j.error||('Error '+r.status));
+    NOTAS=Array.isArray(j.notas)?j.notas:[];
+    $('sub').textContent='Solo vista · '+nf(NOTAS.length)+' notas';
+    $('avisoTxt').innerHTML='<b>Foto del '+esc(fHora(j.congelado))+'.</b> Es una vista de solo lectura: los datos no se actualizan y no se puede cambiar nada. El link funciona hasta el '+esc(fDia(j.vence))+'.';
+    $('aviso').hidden=false;
+    llenarFiltros(); pintar();
+  }catch(e){ $('tb').innerHTML='<tr><td colspan="9" class="empty">No se pudo cargar: '+esc(e.message||e)+'</td></tr>'; $('sub').textContent='Solo vista'; }
+})();
+</script>
+</body>
+</html>
