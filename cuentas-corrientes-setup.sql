@@ -34,7 +34,7 @@ returns boolean language sql security definer stable set search_path = public
 as $$
   select coalesce(public.mi_rol() in
     ('reclamos', 'administracion', 'tesoreria', 'admin', 'desarrollo', 'diseno', 'direccion',
-     'compras', 'ventas', 'mayorista'), false)
+     'compras'), false)   -- sin ventas ni mayorista desde el 09/12/2026: el tablero es de Agostina
 $$;
 
 -- Cargan gestiones (Dirección y admin solo miran).
@@ -43,7 +43,7 @@ returns boolean language sql security definer stable set search_path = public
 as $$
   select coalesce(public.mi_rol() in
     ('reclamos', 'administracion', 'tesoreria', 'desarrollo', 'diseno',
-     'compras', 'ventas', 'mayorista'), false)
+     'compras'), false)
 $$;
 revoke all on function public.es_cobranzas_mza() from public;
 grant execute on function public.es_cobranzas_mza() to authenticated;
