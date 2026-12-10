@@ -67,12 +67,13 @@ function periodos(p, qd, qh) {
     if (n > 366) return { error: 'Elegí un período de hasta un año.' };
     const dy = d.getUTCFullYear(), dm = d.getUTCMonth(), hy = h.getUTCFullYear(), hm = h.getUTCMonth();
     const mesesEnteros = d.getUTCDate() === 1 && h.getUTCDate() === finDeMes(hy, hm);
+    const k = (hy * 12 + hm) - (dy * 12 + dm) + 1;   // cuántos meses toca
     let anterior;
     if (n === 1) {
       const s = new Date(d - 7 * 864e5);
       anterior = { ...R(s, s), titulo: 'el mismo día de la semana anterior', corto: 'vs mismo día sem. anterior' };
     } else if (mesesEnteros) {
-      const k = (hy * 12 + hm) - (dy * 12 + dm) + 1, pi = mover(d, -k), pf = mover(dia(hy, hm, 1), -k);
+      const pi = mover(d, -k), pf = mover(dia(hy, hm, 1), -k);
       anterior = { ...R(pi, dia(pf.getUTCFullYear(), pf.getUTCMonth(), finDeMes(pf.getUTCFullYear(), pf.getUTCMonth()))),
         titulo: k === 1 ? 'el mes anterior completo' : `los ${k} meses anteriores`, corto: k === 1 ? 'vs mes anterior' : 'vs meses anteriores' };
     } else if (dy === hy && dm === hm) {
@@ -80,7 +81,8 @@ function periodos(p, qd, qh) {
     } else {
       anterior = { ...R(new Date(d - n * 864e5), new Date(d - 864e5)), titulo: `los ${n} días anteriores`, corto: 'vs período anterior' };
     }
-    const anio = { ...R(mover(d, 0, -1), mover(h, 0, -1)), titulo: n === 1 ? 'la misma fecha del año pasado' : 'las mismas fechas del año pasado' };
+    const anio = { ...R(mover(d, 0, -1), mover(h, 0, -1)),
+      titulo: n === 1 ? 'la misma fecha del año pasado' : mesesEnteros ? (k === 1 ? 'el mismo mes del año pasado' : 'los mismos meses del año pasado') : 'las mismas fechas del año pasado' };
     return { titulo: n === 1 ? 'Día elegido' : 'Período elegido', rango: true, actual: R(d, h),
       anterior: anterior.desde >= PRIMER_DIA ? anterior : null,
       anio: anio.desde >= PRIMER_DIA ? anio : null };
