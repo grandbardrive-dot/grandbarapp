@@ -7,6 +7,10 @@
 //     (sin "contra", los mismos meses del año anterior, como antes).
 //   · Va a la izquierda (base) el período que empieza antes; la variación es del otro contra ese.
 //   · En "contra" libre, el mes en curso va hasta hoy y los demás meses completos (se avisa).
+//  10/12/2026 (pedido del usuario): casilla "Comparar hasta el día N" (mismo_dia, tildada por defecto;
+//  mismo_dia=0 = destildada). Con el mes en curso de un lado, el último mes del otro lado (el que se
+//  compara con él) va hasta el mismo día; destildada, va completo. Vale con y sin "contra". Antes, sin
+//  "contra" siempre se cortaba y con "contra" nunca.
 //   · RPC comparativo_datos_rangos: cada período es una lista de rangos de fechas.
 //  01/12/2026 (pedido del usuario: "¿cómo comparo dos vendedores?"): vistas "Vendedores" y "Equipos",
 //  una fila por vendedor o por equipo. La RPC agrupa por vendedor (p_modo 'vendedor'); los equipos
@@ -125,10 +129,12 @@ function rangos(meses, corte) {
   return out.map(r => ({ desde: r.desde, hasta: r.hasta }));
 }
 
-// Los dos períodos. Sin "contra": los mismos meses del año anterior; si está el mes en curso, el del
-// año anterior va hasta el mismo día (como antes). Con "contra": a la izquierda el que empieza antes.
+// Los dos períodos. Sin "contra": los mismos meses del año anterior. Con "contra": a la izquierda el que
+// empieza antes. Si está el mes en curso, va hasta hoy y, con la casilla tildada, el mes que se compara
+// con él (el último del otro lado) va hasta el mismo día.
 function periodos(q, hoyAR) {
   const hoyMes = hoyAR.slice(0, 7), dia = Number(hoyAR.slice(8, 10));
+  const mismoDia = String(q.mismo_dia || '') !== '0';
   let elegidos = listaMeses(q.meses || q.mes, hoyMes);
   if (!elegidos.length) elegidos = [hoyMes];
   const contra = listaMeses(q.contra, hoyMes);
@@ -138,17 +144,20 @@ function periodos(q, hoyAR) {
   let modo, a, b;
   if (!contra.length) {
     modo = 'anio'; b = elegidos; a = elegidos.map(menosUnAnio);
-    if (elegidos.includes(hoyMes)) corte[menosUnAnio(hoyMes)] = dia;
   } else {
     modo = 'libre';
     [a, b] = contra[0] <= elegidos[0] ? [contra, elegidos] : [elegidos, contra];
   }
+  const otro = b.includes(hoyMes) ? a : a.includes(hoyMes) ? b : null;
+  const par = otro ? otro[otro.length - 1] : null;   // el mes que se compara con el mes en curso
+  let cortadoOtro = null;
+  if (mismoDia && par && par !== hoyMes && dia < finDeMes(par)) { corte[par] = dia; cortadoOtro = par; }
   const lado = ms => {
     const R = rangos(ms, corte);
     const cortado = ms.find(m => corte[m] && corte[m] < finDeMes(m));
     return { desde: R[0].desde, hasta: R[R.length - 1].hasta, meses: ms, rangos: R, parcial: cortado ? { mes: cortado, dia: corte[cortado] } : null };
   };
-  return { modo, elegidos, contra, hoyMes, dia, a: lado(a), b: lado(b) };
+  return { modo, elegidos, contra, hoyMes, dia, mismoDia, conMesEnCurso: !!par, par, cortadoOtro, a: lado(a), b: lado(b) };
 }
 
 // Lo que hay que avisar arriba de los números.
@@ -156,8 +165,16 @@ function avisosDe(P) {
   const out = [];
   const nombre = m => ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4);
   if (P.a.meses.some(m => m < MES_MIN)) out.push('Antes de enero de 2025 no hay ventas cargadas. Para ver meses de 2025, elegí en "Contra" los meses con los que querés compararlos.');
-  if (P.modo === 'libre' && (P.a.meses.includes(P.hoyMes) || P.b.meses.includes(P.hoyMes)))
-    out.push('El mes en curso (' + nombre(P.hoyMes) + ') tiene ventas hasta hoy, ' + P.dia + '/' + P.hoyMes.slice(5, 7) + '; los otros meses van completos.');
+  if (P.conMesEnCurso) {
+    const hasta = 'El mes en curso (' + nombre(P.hoyMes) + ') tiene ventas hasta hoy, ' + P.dia + '/' + P.hoyMes.slice(5, 7);
+    const varios = P.a.meses.length + P.b.meses.length > 2;
+    if (P.cortadoOtro) {
+      // Un mes contra el mismo mes del año anterior, cortado: lo dice el título, sin aviso (como antes).
+      if (P.modo === 'libre' || varios) out.push(hasta + ', y se compara con ' + nombre(P.cortadoOtro) + ' hasta el mismo día' + (varios ? '; los otros meses van completos.' : '.'));
+    } else if (P.par !== P.hoyMes) {
+      out.push(hasta + '; ' + (varios ? 'los otros meses van completos' : nombre(P.par) + ' va completo') + (P.mismoDia ? '.' : '. Para cortar' + (varios ? ' ' + nombre(P.par) : 'lo') + ' al mismo día, tildá "Comparar hasta el día ' + P.dia + '".'));
+    }
+  }
   if (P.a.meses.length !== P.b.meses.length)
     out.push('Los períodos tienen distinta cantidad de meses (' + P.a.meses.length + ' y ' + P.b.meses.length + '): los totales no se comparan directo; el precio promedio, el drop y la facturación promedio sí.');
   return out;
@@ -302,6 +319,7 @@ exports.handler = async (event) => {
       mes: P.b.meses[P.b.meses.length - 1], modo, hoy: hoyAR,
       // comp: 'anio' = contra los mismos meses del año anterior; 'libre' = contra los meses de "contra".
       comp: P.modo, meses: P.elegidos, contra: P.contra, a: P.a, b: P.b,
+      mismo_dia: P.mismoDia, con_mes_en_curso: P.conMesEnCurso, dia: P.dia,
       parcial: !!(P.a.parcial || P.b.parcial),
       resumen: d.resumen || {},
       filas,

@@ -85,6 +85,7 @@
   .multi .msub{font-weight:400;color:var(--muted);font-size:12px}
   .multi .mvacio{font-size:12.5px;color:var(--muted);padding:8px}
   .multi .mlista label[hidden]{display:none}
+  .filtros .chk[hidden]{display:none}
   /* Meses y "Contra" con varios meses de cada lado (27/11/2026): grilla de meses por año */
   .multi .mpanel.pmeses{min-width:252px;padding:8px}
   .multi .mpanel.pder{left:auto;right:0}
@@ -200,6 +201,7 @@
       <div class="multi"><span class="ml" id="fContraL">Contra</span>
         <button type="button" class="mbtn" id="fContraB" aria-haspopup="true" aria-expanded="false" aria-labelledby="fContraL fContraT"><span id="fContraT">Mismos meses del año anterior</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="mpanel pmeses pder" id="fContraP" hidden></div></div>
+      <label class="chk" id="fMismoDiaL" hidden title="Con el mes en curso: el mes con el que se compara va del 1 al mismo día de hoy. Sin tildar, va completo."><input type="checkbox" id="fMismoDia" checked> <span id="fMismoDiaT">Comparar hasta el mismo día</span></label>
       <div class="multi"><span class="ml" id="fVendL">Vendedor</span>
         <button type="button" class="mbtn" id="fVendB" aria-haspopup="true" aria-expanded="false" aria-labelledby="fVendL fVendT"><span id="fVendT">Todos</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="mpanel" id="fVendP" hidden></div></div>
@@ -242,7 +244,8 @@
   // equipo; tildando dos vendedores en el filtro quedan uno debajo del otro.
   const MODOS = [['clientes','Clientes'],['familia3','Familia 3 (líneas)'],['proveedor','Proveedores'],['articulo','Artículos'],['vendedor','Vendedores'],['equipo','Equipos']];
   // meses = los elegidos ('YYYY-MM,YYYY-MM'; '' = el mes en curso). contra = '' → los mismos meses del año anterior.
-  const ESTADO = { meses:'', contra:'', modo:'proveedor', vend:'', equipo:'', tipo:'', prov:'', f2:'', f1:'', penaflor:false, f3:'', f3n:'', q:'', orden:'mb', dir:-1, limite:100 };
+  // mismoDia (10/12/2026): casilla "Comparar hasta el día N", tildada al abrir (como era antes sin "Contra").
+  const ESTADO = { meses:'', contra:'', mismoDia:true, modo:'proveedor', vend:'', equipo:'', tipo:'', prov:'', f2:'', f1:'', penaflor:false, f3:'', f3n:'', q:'', orden:'mb', dir:-1, limite:100 };
 
   const n0 = v => Math.round(Number(v)||0).toLocaleString('es-AR');
   const pesos = v => '$ ' + n0(v);
@@ -300,7 +303,8 @@
     const unMes = D.comp === 'anio' && D.b.meses.length === 1;
     const mesB = D.b.meses[0];
     $('who').textContent = (unMes
-        ? 'Del 1 al ' + Number(D.b.hasta.slice(8,10)) + ' de ' + MESES[Number(mesB.slice(5,7))-1] + ' ' + mesB.slice(0,4) + ' contra el mismo período de ' + D.a.meses[0].slice(0,4)
+        ? 'Del 1 al ' + Number(D.b.hasta.slice(8,10)) + ' de ' + MESES[Number(mesB.slice(5,7))-1] + ' ' + mesB.slice(0,4) + ' contra '
+          + (D.b.parcial && !D.a.parcial ? MESES[Number(mesB.slice(5,7))-1] + ' ' + D.a.meses[0].slice(0,4) + ' completo' : 'el mismo período de ' + D.a.meses[0].slice(0,4))
         : etq(D.b) + ' contra ' + (D.comp === 'anio' ? 'los mismos meses del año anterior' : etq(D.a)))
       + ' · datos de CUBO, se actualizan cada 20 minutos';
     // Inflación: con un solo mes contra el año anterior, la de 12 meses (como antes). Si no, la de un
@@ -404,11 +408,16 @@
     p.set('modo', ESTADO.modo);
     ['meses','contra','vend','equipo','tipo','prov','f2','f1','f3'].forEach(k => { if (ESTADO[k]) p.set(k, ESTADO[k]); });
     if (ESTADO.penaflor) p.set('penaflor', '1');
+    if (!ESTADO.mismoDia) p.set('mismo_dia', '0');
     try{
       const r = await fetch('/.netlify/functions/comparativo?' + p.toString(), { headers:{ Authorization:'Bearer ' + TOKEN } });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || ('Error ' + r.status));
       D = d; ESTADO.meses = (d.meses || []).join(','); ESTADO.contra = (d.contra || []).join(','); ESTADO.modo = d.modo;
+      // La casilla aparece solo si está el mes en curso (es el único que no va completo).
+      $('fMismoDiaL').hidden = !d.con_mes_en_curso;
+      $('fMismoDia').checked = ESTADO.mismoDia;
+      if (d.dia) $('fMismoDiaT').textContent = 'Comparar hasta el día ' + d.dia;
       opciones(d.filtros);
       render();
     }catch(e){
@@ -581,6 +590,7 @@
     const m = { fF2:'f2' };
     Object.keys(m).forEach(id => $(id).onchange = () => { ESTADO[m[id]] = $(id).value; if (id === 'fF2') { ESTADO.f3 = ''; ESTADO.f3n = ''; } ESTADO.limite = 100; cargar(); });
     $('fPenaflor').onchange = () => { ESTADO.penaflor = $('fPenaflor').checked; ESTADO.limite = 100; cargar(); };
+    $('fMismoDia').onchange = () => { ESTADO.mismoDia = $('fMismoDia').checked; ESTADO.limite = 100; cargar(); };
     $('limpiar').onclick = () => { Object.assign(ESTADO, { vend:'', equipo:'', tipo:'', prov:'', f2:'', f1:'', penaflor:false, f3:'', f3n:'', q:'', limite:100 }); cargar(); };
   }
 
