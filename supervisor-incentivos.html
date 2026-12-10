@@ -378,6 +378,8 @@
       </div></div>`;
   }
 
+  // Trimestre en curso (Q) para Campari: ej. en diciembre "Q4 · oct a dic".
+  function trimLbl(){ const M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic']; const m=new Date().getMonth(), q=Math.floor(m/3); return 'Q'+(q+1)+' · '+M[q*3]+' a '+M[q*3+2]; }
   // Plan 5T (Campari): cobertura de marcas por cliente; por vendedor desplegable.
   function cuerpo5T(per, marcasList){
     if(!per || !per.universo){
@@ -411,7 +413,7 @@
     const marcasList = p.marcas||[];
     const per = p.periodos || { '3m': p, 'mes': p };
     return `<div class="plan"><div class="body">
-        <div class="segbtns"><button class="segb on" onclick="gb5tPer(this,'p3')">Últimos 3 meses</button><button class="segb" onclick="gb5tPer(this,'pm')">Este mes</button></div>
+        <div class="segbtns"><button class="segb on" onclick="gb5tPer(this,'p3')">${trimLbl()}</button><button class="segb" onclick="gb5tPer(this,'pm')">Este mes</button></div>
         <div id="gb5t-p3">${cuerpo5T(per['3m'], marcasList)}</div>
         <div id="gb5t-pm" style="display:none">${cuerpo5T(per['mes'], marcasList)}</div>
       </div></div>`;
@@ -687,7 +689,7 @@
           : `<div class="empty">Todos sus clientes ya compran Campari 🎉</div>` }</div></div>`;
     const sinVHTML = sinV.length ? `
         <div class="secT">Por vendedor · clientes SIN Campari <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)">· los que hay que visitar (OFF Mza = solo vinotecas)</span></div>
-        <div class="segbtns"><button class="segb on" onclick="gbCobPer(this,'p3')">Últimos 3 meses</button><button class="segb" onclick="gbCobPer(this,'pm')">Este mes</button></div>
+        <div class="segbtns"><button class="segb on" onclick="gbCobPer(this,'p3')">${trimLbl()}</button><button class="segb" onclick="gbCobPer(this,'pm')">Este mes</button></div>
         <div id="gbcob-p3">${sinV.map(v=>vrowSin(v, v.p3||[])).join('')}</div>
         <div id="gbcob-pm" style="display:none">${sinV.map(v=>vrowSin(v, v.pm||[])).join('')}</div>` : '';
     return `<div class="plan"><div class="body">

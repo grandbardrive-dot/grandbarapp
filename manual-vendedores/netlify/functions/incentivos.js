@@ -69,7 +69,7 @@ async function clientesDelEquipo(codigos) {
 }
 
 // Plan 5T: cobertura de las 5 marcas Campari por cliente, DIRECTO de las ventas
-// (RPC cobertura_5t del Manual = última compra de cada marca en los últimos 3 meses).
+// (RPC cobertura_5t del Manual = última compra de cada marca en el trimestre en curso (desde 10/12/2026; antes 3 meses corridos)).
 // Devuelve dos períodos para filtrar en la UI: '3m' (últimos 3 meses) y 'mes' (mes actual).
 async function plan5T(codigos, nombreDeCod, alcance) {
   if (!codigos.length) return null;
@@ -138,12 +138,12 @@ async function plan5T(codigos, nombreDeCod, alcance) {
   }
   const p3 = armar(() => true);
   const pMes = armar(f => f >= mesDesde);
-  // Clientes objetivo = los que compran Campari en los últimos 3 meses (universo), no la suma de
+  // Clientes objetivo = los que compran Campari en el trimestre en curso (universo), no la suma de
   // objetivos por vendedor (que daba 1294). Pedido 10/12/2026. El objetivo por vendedor sigue igual.
   p3.objetivoTotal = p3.universo; pMes.objetivoTotal = p3.universo;
   return Object.assign({
     id: 'campari5t', nombre: 'Convivencia',
-    detalle: 'Convivencia Campari: el objetivo es que cada cliente tenga al menos 4 de las 5 marcas (Aperol, Campari, Cynar, Skyy Inf, Others). Filtrá por últimos 3 meses o mes actual.',
+    detalle: 'Convivencia Campari: el objetivo es que cada cliente tenga al menos 4 de las 5 marcas (Aperol, Campari, Cynar, Skyy Inf, Others). Filtrá por trimestre en curso (Q) o mes actual.',
     marcas: MARCAS_5T.map(([k, n]) => ({ k, n })),
     periodos: { '3m': p3, 'mes': pMes },
     avanceTotal: p3.completos, targetTotal: p3.objetivoTotal,

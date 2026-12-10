@@ -4,7 +4,7 @@
 //  de su cartera a los que NO les vendió NINGUNA de las 5 marcas Campari
 //  (Aperol/Campari/Cynar/Skyy/Others) en el período. Es la lista para salir a cubrir.
 //
-//  Dos períodos: p3 = últimos 3 meses (lo que trae el RPC cobertura_5t),
+//  Dos períodos: p3 = trimestre en curso (lo que trae el RPC cobertura_5t),
 //  pm = este mes. Devuelve TODOS los vendedores; la pantalla de Incentivos filtra
 //  a los que ve cada usuario (se engancha por código de vendedor).
 //  GET (abierto). Env: HUB_SERVICE_ROLE, MANUAL_ANON_KEY.
@@ -66,7 +66,7 @@ async function calcular() {
     cliVend.set(k, vc); cliNombre.set(k, c.nombre || ('Cliente ' + k));
   });
 
-  // 2) Compradores de Campari (cualquiera de las 5 marcas), del RPC cobertura_5t (últimos 3 meses).
+  // 2) Compradores de Campari (cualquiera de las 5 marcas), del RPC cobertura_5t (trimestre en curso).
   let rows = [];
   try { rows = await (await man('rpc/cobertura_5t', { method: 'POST', body: '{}' })).json(); } catch (e) {}
   if (!Array.isArray(rows)) rows = [];
