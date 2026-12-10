@@ -68,8 +68,18 @@ async function clientes() {
 
 // IPC nacional nivel general de INDEC, mes por mes desde 2024 (27/11/2026: para la inflación entre
 // dos períodos cualesquiera). "interanual" = últimos 12 meses del último mes publicado, como antes.
+// 10/12/2026: datos.gob.ar dejó de contestar (ni un error: se queda colgado) y la función esperaba
+// hasta que Netlify la cortaba (Error 504 a los ~25 s). Ahora: tope de 2,5 s y, si falla, no se
+// vuelve a intentar por 15 minutos. Sin IPC el Comparativo sale igual, solo sin la tarjeta de inflación.
+let ipcFallo = 0;
+async function inflacionSegura() {
+  if (Date.now() - ipcFallo < 15 * 60e3) return null;
+  try { return await guardado('ipc-serie', 12 * 3600e3, inflacion); }
+  catch (e) { ipcFallo = Date.now(); return null; }
+}
 async function inflacion() {
-  const r = await fetch('https://apis.datos.gob.ar/series/api/series/?ids=148.3_INIVELNAL_DICI_M_26&start_date=2024-01-01&format=json');
+  const r = await fetch('https://apis.datos.gob.ar/series/api/series/?ids=148.3_INIVELNAL_DICI_M_26&start_date=2024-01-01&format=json',
+    { signal: AbortSignal.timeout(2500) });
   if (!r.ok) throw new Error('datos.gob.ar ' + r.status);
   const d = ((await r.json()) || {}).data || [];
   const serie = {};
@@ -203,7 +213,7 @@ exports.handler = async (event) => {
     cliP.catch(() => {});   // si falla la fuente antes, que no quede un rechazo suelto
     const [src, ipc] = await Promise.all([
       guardado('fuente', 30 * 60e3, fuente),
-      guardado('ipc-serie', 12 * 3600e3, inflacion).catch(() => null),
+      inflacionSegura(),
     ]);
     const [vend, cli] = await Promise.all([
       guardado('vendedores', 30 * 60e3, () => vendedores(src)),
