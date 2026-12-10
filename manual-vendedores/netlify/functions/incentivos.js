@@ -138,6 +138,9 @@ async function plan5T(codigos, nombreDeCod, alcance) {
   }
   const p3 = armar(() => true);
   const pMes = armar(f => f >= mesDesde);
+  // Clientes objetivo = los que compran Campari en los últimos 3 meses (universo), no la suma de
+  // objetivos por vendedor (que daba 1294). Pedido 10/12/2026. El objetivo por vendedor sigue igual.
+  p3.objetivoTotal = p3.universo; pMes.objetivoTotal = p3.universo;
   return Object.assign({
     id: 'campari5t', nombre: 'Convivencia',
     detalle: 'Convivencia Campari: el objetivo es que cada cliente tenga al menos 4 de las 5 marcas (Aperol, Campari, Cynar, Skyy Inf, Others). Filtrá por últimos 3 meses o mes actual.',
