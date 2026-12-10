@@ -365,10 +365,10 @@
     }).join('');
     const vends=(p.vendedores||[]).map(v=>{
       const det=(v.por_objetivo||[]).filter(x=>x.logrados).map(x=>`${esc(idMap[x.id]||x.id)} ${x.logrados}`).join(' · ');
-      return `<div class="vr ${v.logrado_total?'':'cero'}"><div class="vn"><b>${esc(v.vendedor)}</b><small>${det||'sin clientes todavía'}</small></div><div class="vtot">${v.logrado_total||0}</div></div>`;
+      return `<div class="vr ${v.logrado_total?'':'cero'}"><div class="vn"><b>${esc(v.vendedor)}</b><small>${det||(p.final?'sin clientes':'sin clientes todavía')}</small></div><div class="vtot">${v.logrado_total||0}</div></div>`;
     }).join('');
     return `<div class="plan"><div class="body">
-        ${p.corte?`<div class="corte">📅 Actualizado al ${esc(fFechaCorte(p.corte))}</div>`:''}
+        ${p.final?`<div class="corte fin"><b>Terminado</b> · resultado final del ${esc(fFechaCorte(p.desde||'2026-10-01'))} al ${esc(fFechaCorte(p.corte))}</div>`:(p.corte?`<div class="corte">📅 Actualizado al ${esc(fFechaCorte(p.corte))}</div>`:'')}
         <div class="hero">${ring(p.pct)}<div class="heroR">
             <div class="stat"><span class="n">${p.avanceTotal}</span><span class="l">clientes logrados de ${p.targetTotal} (objetivo global)</span></div>
             <div class="obj">🎯 <b>Objetivo global de la empresa.</b> Clientes con compra por marca y canal.</div>
@@ -602,7 +602,7 @@
   function planOntradeHTML(p){
     const cliLista=arr=> (arr&&arr.length)
       ? arr.map(c=>`<div class="sepc si"><div class="sepcrow"><span class="sepdot"></span><span class="sepn">${esc(c.nombre)}</span><small>#${esc(c.codigo)}</small></div></div>`).join('')
-      : '<div class="sepc"><div class="sepcrow"><span class="sepn" style="color:var(--muted)">— todavía ninguno —</span></div></div>';
+      : `<div class="sepc"><div class="sepcrow"><span class="sepn" style="color:var(--muted)">— ${p.final?'ninguno':'todavía ninguno'} —</span></div></div>`;
     const row=f=>{
       const nM=(f.malibu.clientes||[]).length, nB=(f.beef.clientes||[]).length;
       const det = (nM||nB);
@@ -619,9 +619,10 @@
     };
     const rows=(p.filas||[]).map(row).join('');
     return `<div class="plan"><div class="body">
+        ${p.final?`<div class="corte fin"><b>Terminado</b> · resultado final del ${esc(fFechaCorte(p.desde))} al ${esc(fFechaCorte(p.hasta))}</div>`:''}
         <div class="hero">${ring(p.pct)}<div class="heroR">
             <div class="stat"><span class="n">${p.avanceTotal}</span><span class="l">de ${p.targetTotal} · clientes con compra${p.nivel?' · '+esc(p.nivel):''}</span></div>
-            <div class="obj">🎯 <b>Objetivo general vs avance.</b> Malibu <b>${p.malibu.av}/${p.malibu.obj}</b> · Beefeater Familia <b>${p.beef.av}/${p.beef.obj}</b>. Avance automático (clientes con compra por cartera), Oct–Dic. Tocá un vendedor para ver sus clientes.</div>
+            <div class="obj">🎯 <b>Objetivo general vs avance.</b> Malibu <b>${p.malibu.av}/${p.malibu.obj}</b> · Beefeater Familia <b>${p.beef.av}/${p.beef.obj}</b>. ${p.final?'Resultado final al 31/12':'Avance automático (clientes con compra por cartera), Oct–Dic'}. Tocá un vendedor para ver sus clientes.</div>
         </div></div>
         <div class="secT">Por vendedor</div>
         <div class="othead"><div>Vendedor</div><div>Malibu</div><div>Beefeater Fam.</div><div>Cumpl.</div></div>
@@ -740,7 +741,7 @@
       <div class="th">${provLogo(prov)}
         <div><div class="nm">${esc(p.nombre)}</div><div class="sub">${esc(prov.nombre)}</div></div></div>
       <div style="font-size:12.5px;color:var(--muted);line-height:1.4">${esc(p.detalle)}</div>
-      <div class="foot">${miniRing(p.pct||0)}<div><div class="pctbig countup" style="color:${pcol(p.pct||0)}" data-count="${p.pct||0}" data-suffix="%">${p.pct||0}%</div><div class="pl">${esc(sub)}</div></div><span class="go">Ver ›</span></div>
+      <div class="foot">${miniRing(p.pct||0)}<div><div class="pctbig countup" style="color:${pcol(p.pct||0)}" data-count="${p.pct||0}" data-suffix="%">${p.pct||0}%</div><div class="pl">${esc(p.final&&!/^Terminado/.test(sub)?'Terminado · '+sub:sub)}</div></div><span class="go">Ver ›</span></div>
     </button>`;
   }
 

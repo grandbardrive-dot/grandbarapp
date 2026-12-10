@@ -274,7 +274,7 @@ async function septima(hub, perfil) {
 // vs avance AUTOMÁTICO (clientes con compra de cada producto, por cartera vigente del vendedor).
 const ONT_EQ  = { '029':'ON','039':'ON','025':'ON','007':'ON','031':'MAY','017':'SL','041':'SL','032':'MAY' };
 const ONT_SUP = { '005':'ON','011':'OFF','010':'SL' };
-async function ontrade(hub, perfil) {
+async function ontrade(hub, perfil, fin) {
   const man = (p, o) => fetch(MAN_URL + '/rest/v1/' + p, Object.assign({}, o, { headers: Object.assign({ apikey: MAN_ANON, Authorization: 'Bearer ' + MAN_ANON, 'Content-Type': 'application/json' }, (o && o.headers) || {}) }));
   let objRows, cfgRows;
   try {
@@ -287,7 +287,9 @@ async function ontrade(hub, perfil) {
   const C = {}; (Array.isArray(cfgRows) ? cfgRows : []).forEach(r => { C[r.k] = r.v; });
   const desde = C.desde || '2026-10-01', hasta = C.hasta || '2026-12-31';
   let av = [];
-  try { av = await (await man('rpc/ontrade_avance', { method: 'POST', body: JSON.stringify({ desde, hasta }) })).json(); } catch (e) {}
+  // Terminado: el avance congelado al cierre (no se recalcula con la cartera de hoy).
+  if (fin && Array.isArray(fin.avance)) av = fin.avance;
+  else { try { av = await (await man('rpc/ontrade_avance', { method: 'POST', body: JSON.stringify({ desde, hasta }) })).json(); } catch (e) {} }
   const avMap = {}; (Array.isArray(av) ? av : []).forEach(r => { (avMap[r.cod] = avMap[r.cod] || {})[r.producto] = num(r.clientes); });
   const vmap = {};
   objRows.forEach(r => { const v = vmap[r.vendedor_codigo] || (vmap[r.vendedor_codigo] = { codigo: r.vendedor_codigo, nombre: r.vendedor_nombre || r.vendedor_codigo, obj: {} }); v.obj[r.producto] = num(r.objetivo); });
@@ -313,7 +315,8 @@ async function ontrade(hub, perfil) {
   const malObj = sum('malibu'), malAv = suma('malibu'), beeObj = sum('beef'), beeAv = suma('beef');
   const plan = {
     id: 'ontrade', tipo: 'ontrade', nombre: C.nombre || 'Malibu + Beefeater · ON Trade',
-    detalle: 'Clientes con compra de Malibu y Beefeater Familia por vendedor (su cartera) vs objetivo. Avance automático, período Oct–Dic.',
+    detalle: fin ? 'Terminó el 31/12: resultado final de clientes con compra de Malibu y Beefeater Familia por vendedor vs objetivo.' : 'Clientes con compra de Malibu y Beefeater Familia por vendedor (su cartera) vs objetivo. Avance automático, período Oct–Dic.',
+    final: !!fin,
     desde, hasta, nivel, filas,
     malibu: { obj: malObj, av: malAv, pct: pct(malAv, malObj) },
     beef: { obj: beeObj, av: beeAv, pct: pct(beeAv, beeObj) },
@@ -413,14 +416,15 @@ exports.handler = async (event) => {
         const logradoTotal = objetivos.reduce((a, o) => a + o.logrado, 0);
         const vendedores = (d.vendedores || []).slice().sort((a, b) => num(b.logrado_total) - num(a.logrado_total));
         const pernodPlanes = [{
-          id: 'pr_q4', nombre: d.nombre || 'Q4 2026', detalle: d.detalle || '',
+          id: 'pr_q4', nombre: d.nombre || 'Q4 2026', detalle: d.final ? 'Terminó el 31/12: resultado final. ' + (d.detalle || '') : (d.detalle || ''),
+          final: !!d.final, desde: (d.periodo && d.periodo.desde) || '2026-10-01',
           corte: d.corte || snap.corte,
           objetivos, vendedores,
           targetTotal: metaTotal, avanceTotal: logradoTotal, pct: pct(logradoTotal, metaTotal),
         }];
         // Plan 2 de Pernod: Malibu + Beefeater Familia ON Trade (objetivo POR VENDEDOR vs avance automático)
-        try { const ot = await ontrade(hub, perfil); if (ot && ot.planes) pernodPlanes.push(...ot.planes); } catch (e) {}
-        proveedores.push({ id: 'pernod', nombre: 'Pernod Ricard', color: '#1F447F', planes: pernodPlanes });
+        try { const ot = await ontrade(hub, perfil, d.final ? d.ontrade_final : null); if (ot && ot.planes) pernodPlanes.push(...ot.planes); } catch (e) {}
+        proveedores.push({ id: 'pernod', nombre: 'Pernod Ricard', color: '#1F447F', final: !!d.final, planes: pernodPlanes });
       }
     } catch (e) {}
 

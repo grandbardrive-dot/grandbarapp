@@ -72,9 +72,28 @@ async function calcular() {
   };
 }
 
+// Para congelar el resultado final (lo usa incentivo-pernod-background el 1/1).
+async function config() {
+  const cfgRows = await hub('ontrade_config?select=k,v').then(r => r.json()).catch(() => []);
+  const C = {}; (Array.isArray(cfgRows) ? cfgRows : []).forEach(r => { C[r.k] = r.v; });
+  return { desde: C.desde || '2026-10-01', hasta: C.hasta || '2026-12-31' };
+}
+async function avance(desde, hasta) {
+  const r = await fetch(MAN_URL + '/rest/v1/rpc/ontrade_avance', { method: 'POST', headers: manKey(), body: JSON.stringify({ desde, hasta }) });
+  const j = await r.json();
+  if (!Array.isArray(j)) throw new Error('ontrade_avance: ' + JSON.stringify(j).slice(0, 160));
+  return j;
+}
+
 exports.handler = async () => {
   const headers = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
   try {
+    // Incentivo TERMINADO: lista congelada al cierre (guardada en el snapshot PR_Q4_2026).
+    try {
+      const snap = (await (await hub('incentivos_snapshots?incentivo=eq.PR_Q4_2026&select=data')).json())[0];
+      const fin = snap && snap.data && snap.data.final && snap.data.ontrade_final;
+      if (fin && fin.clientes) return { statusCode: 200, headers, body: JSON.stringify(Object.assign({}, fin.clientes, { final: true })) };
+    } catch (e) {}
     const data = await calcular();
     return { statusCode: 200, headers, body: JSON.stringify(data) };
   } catch (e) {
@@ -82,4 +101,5 @@ exports.handler = async () => {
   }
 };
 
+module.exports.calcular = calcular; module.exports.config = config; module.exports.avance = avance;
 try { module.exports.handler = require('./_errores').conErrores('incentivo-ontrade', module.exports.handler); } catch (e) {}

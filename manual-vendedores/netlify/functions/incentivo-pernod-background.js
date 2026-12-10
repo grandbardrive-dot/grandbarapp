@@ -23,6 +23,10 @@
 const HUB_URL = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
 
 const DESDE = '01/10/2026';
+// Fecha límite del incentivo (pedido 10/12/2026): se cuenta hasta el 31/12. El 1/1 la corrida de la
+// mañana calcula el cierre y lo guarda como RESULTADO FINAL (final=true); después no se recalcula más.
+const LIMITE = '31/12/2026', LIMITE_ISO = '2026-12-31';
+const hoyAR = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
 const hoyDDMM = () => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear(); };
 const hoyISO = () => new Date().toISOString().slice(0, 10);
 
@@ -102,6 +106,12 @@ exports.handler = async (event) => {
     if (!srole) return { statusCode: 500, body: 'Falta HUB_SERVICE_ROLE' };
     const hub = (path, opts = {}) => fetch(HUB_URL + '/rest/v1/' + path, { ...opts, headers: { apikey: srole, Authorization: 'Bearer ' + srole, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
 
+    // Si el resultado final ya está guardado, no se toca (para rehacerlo: ?rehacer=1).
+    if (!q.incentivo && !q.rehacer) {
+      const prev = (await (await hub('incentivos_snapshots?incentivo=eq.PR_Q4_2026&select=data')).json())[0];
+      if (prev && prev.data && prev.data.final) return { statusCode: 200, body: JSON.stringify({ ok: true, final: true, corte: prev.data.corte }) };
+    }
+
     const { cuenta, url, token } = await login();
     const B = { cuenta, token };
     const post = (m, body, ms) => aikon(url + 'IS3/' + m, { ...B, ...body }, ms);
@@ -127,7 +137,7 @@ exports.handler = async (event) => {
 
     // 3) Movimientos por SKU (01/10 → hoy, o hasta ?hasta=dd/mm/yyyy para validar un corte)
     log.paso = 'movimientos';
-    const HASTA = (q.hasta && /^\d{2}\/\d{2}\/\d{4}$/.test(q.hasta)) ? q.hasta : hoyDDMM();
+    const HASTA = (q.hasta && /^\d{2}\/\d{2}\/\d{4}$/.test(q.hasta)) ? q.hasta : (hoyAR() >= LIMITE_ISO ? LIMITE : hoyDDMM());
     const movs = [];
     for (const cod of Object.keys(AR)) {
       const j = await post('ListarMovimientosArticulos', { FechaDesde: DESDE, FechaHasta: HASTA, OrigenMov: 'Ventas', ArCodigo: cod }, 90000);
@@ -235,6 +245,19 @@ exports.handler = async (event) => {
     const incentivoId = q.incentivo || 'PR_Q4_2026';
     const corte = HASTA.split('/').reverse().join('-');
     const data = { corte, periodo: { desde: '2026-10-01', hasta: corte }, nombre: 'Q4 2026 · Clientes con compra', detalle: 'Clientes con compra (CCC) en 5 marcas y 3 canales. Premio trimestral de Pernod Ricard.', objetivos, vendedores };
+    // Pasada la fecha límite: RESULTADO FINAL. Se congela también el plan ON Trade
+    // (Malibu + Beefeater Familia): avance por vendedor y lista de clientes al cierre.
+    if (incentivoId === 'PR_Q4_2026' && corte === LIMITE_ISO && hoyAR() > LIMITE_ISO) {
+      data.final = true;
+      data.finalizado = new Date().toISOString();
+      try {
+        const ot = require('./incentivo-ontrade');
+        const cfg = await ot.config();
+        const avance = await ot.avance(cfg.desde, cfg.hasta);
+        const clientes = await ot.calcular();
+        data.ontrade_final = { desde: cfg.desde, hasta: cfg.hasta, avance, clientes };
+      } catch (e) { log.ontrade = String((e && e.message) || e); }
+    }
     const up = await hub('incentivos_snapshots?on_conflict=incentivo', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ incentivo: incentivoId, corte, data, updated_at: new Date().toISOString() }) });
     if (!up.ok) throw new Error('No pude escribir el snapshot: ' + (await up.text()).slice(0, 160));
 
