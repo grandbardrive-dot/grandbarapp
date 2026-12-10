@@ -8,8 +8,15 @@
 //  Liviana: usa solo la cabecera de ListarComprobantes (una consulta por día y por
 //  empresa), sin pedir cada comprobante. En cada corrida:
 //    1) vuelve a leer los últimos DIAS_RECIENTES días (facturas nuevas y anulaciones);
-//    2) completa la historia hasta VENTAS_DESDE, el día más nuevo primero, con lo
+//    2) revisión semanal (10/12/2026): de las últimas REVISAR_DIAS jornadas, vuelve a leer
+//       las que hace más de una semana que no se leen, de a REVISAR_POR_CORRIDA. CUBO cambia
+//       días viejos (notas de crédito cargadas tarde, el número fiscal de una factura);
+//    3) completa la historia hasta VENTAS_DESDE, el día más nuevo primero, con lo
 //       que entre en el tiempo (comprobantes_venta_dias anota los días ya bajados).
+//  Facturas con "F" (10/12/2026): CUBO numera la factura 0003-F0145124/A hasta que tiene
+//  CAE y después le pone el número fiscal 0003-00141381/A. La clave es el número, así que la
+//  "F" quedaba guardada junto a la fiscal: contaba dos veces y en "Ya pagadas" del vendedor
+//  salía como pagada. Al leer un día se borran las "F" de ese día que CUBO ya no lista.
 //  Disparo: sync-comprobantes-cron (cada 30 min) con la clave SYNC_SECRET.
 //  Cada corrida queda en sistema_corridas como 'sync-comprobantes'.
 //  Env: AIKON_* (+ AIKON_EMPRESAS), COBRANZAS_SERVICE_ROLE, SYNC_SECRET.
@@ -18,6 +25,7 @@
 const COB_URL = 'https://qpaoyfubyaloyhepatlm.supabase.co';
 const BUDGET_MS = 720000;      // ~12 min (background dura hasta 15)
 const DIAS_RECIENTES = 7;
+const REVISAR_DIAS = 35, REVISAR_CADA_MS = 7 * 864e5, REVISAR_POR_CORRIDA = 6;
 const DESDE = process.env.VENTAS_DESDE || '2025-01-01';
 
 async function aikon(url, body, ms = 40000) {
@@ -81,7 +89,8 @@ function numeroDe(c) {
 }
 
 // Un día en todas las empresas. Si una empresa falla, el día no se marca como bajado.
-async function procesarDia(ctxs, d) {
+// stats.provisorias: facturas "F" borradas porque CUBO ya les puso el número fiscal.
+async function procesarDia(ctxs, d, stats = {}) {
   const fechaStr = fmtDDMMYYYY(d);
   const filas = [], porEmpresa = {}, listas = [];
   for (const ctx of ctxs) {
@@ -121,6 +130,19 @@ async function procesarDia(ctxs, d) {
     const r = await cob('comprobantes_venta?on_conflict=numero,tipo', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(unicas.slice(i, i + 500)) });
     if (!r.ok) throw new Error(`guardar ${fechaStr}: ` + (await r.text()).slice(0, 160));
   }
+  // Las "F" del día que CUBO ya no lista (ya tienen número fiscal, o se dieron de baja).
+  // Solo con la lista completa de todas las empresas (si una falla, arriba se corta el día).
+  if (unicas.length) {
+    const claves = new Set(unicas.map(f => f.numero + '|' + f.tipo));
+    const rf = await cob(`comprobantes_venta?fecha=eq.${iso(d)}&numero=like.*-F*&select=numero,tipo`);
+    if (!rf.ok) throw new Error(`provisorias ${fechaStr}: ` + (await rf.text()).slice(0, 160));
+    for (const f of await rf.json()) {
+      if (claves.has(f.numero + '|' + f.tipo)) continue;
+      const rd = await cob(`comprobantes_venta?numero=eq.${encodeURIComponent(f.numero)}&tipo=eq.${encodeURIComponent(f.tipo)}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      if (!rd.ok) throw new Error(`borrar ${f.numero} ${fechaStr}: ` + (await rd.text()).slice(0, 160));
+      stats.provisorias = (stats.provisorias || 0) + 1;
+    }
+  }
   const r = await cob('comprobantes_venta_dias?on_conflict=fecha', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ fecha: iso(d), cantidad: unicas.length, por_empresa: porEmpresa, actualizado: new Date().toISOString() }]) });
   if (!r.ok) throw new Error(`marcar ${fechaStr}: ` + (await r.text()).slice(0, 160));
   return unicas.length;
@@ -142,27 +164,38 @@ exports.handler = async (event) => {
     const sinToken = ctxs.filter(c => !c.token);
     if (sinToken.length) throw new Error('Sin token del ERP para la empresa ' + sinToken.map(c => c.empresa).join(', ') + ' — ' + sinToken[0].error);
 
-    // Recientes siempre; después los días que falten, el más nuevo primero.
-    const hoy = hoyAR(), dias = [];
-    for (let i = 0; i < DIAS_RECIENTES; i++) { const d = new Date(hoy); d.setUTCDate(d.getUTCDate() - i); dias.push(d); }
+    // Recientes siempre; después la revisión semanal y los días que falten, el más nuevo primero.
+    const hoy = hoyAR(), recientes = [], revisar = [], faltantes = [];
+    for (let i = 0; i < DIAS_RECIENTES; i++) { const d = new Date(hoy); d.setUTCDate(d.getUTCDate() - i); recientes.push(d); }
+    const primeroReciente = recientes[recientes.length - 1];
+    const desdeRev = new Date(hoy); desdeRev.setUTCDate(desdeRev.getUTCDate() - REVISAR_DIAS);
+    const rr = await cob(`comprobantes_venta_dias?select=fecha,actualizado&fecha=gte.${iso(desdeRev)}&fecha=lt.${iso(primeroReciente)}&order=actualizado.asc.nullsfirst&limit=100`);
+    if (rr.ok) {
+      for (const f of await rr.json()) {
+        if (revisar.length >= REVISAR_POR_CORRIDA) break;
+        if (!f.actualizado || Date.now() - new Date(f.actualizado).getTime() > REVISAR_CADA_MS) revisar.push(new Date(f.fecha + 'T00:00:00Z'));
+      }
+    } else console.warn('sync-comprobantes revisión:', rr.status, (await rr.text()).slice(0, 160));
     const hechos = await diasHechos();
     const tope = new Date(DESDE + 'T00:00:00Z');
-    for (let d = new Date(dias[dias.length - 1]); ; ) {
+    for (let d = new Date(primeroReciente); ; ) {
       d = new Date(d); d.setUTCDate(d.getUTCDate() - 1);
       if (d < tope) break;
-      if (!hechos.has(iso(d))) dias.push(d);
+      if (!hechos.has(iso(d))) faltantes.push(d);
     }
+    const dias = recientes.concat(revisar, faltantes);
 
     let n = 0, comprobantes = 0, repetidas = 0;
+    const stats = { provisorias: 0 };
     for (const d of dias) {
       if (Date.now() - t0 > BUDGET_MS) break;
-      const r = await procesarDia(ctxs, d);
+      const r = await procesarDia(ctxs, d, stats);
       if (r == null) repetidas++; else comprobantes += r;
       n++;
     }
     const faltan = dias.length - n;
-    console.log('sync-comprobantes OK', JSON.stringify({ dias: n, comprobantes, repetidas, faltan, vencimientos, ms: Date.now() - t0 }));
-    return { statusCode: 200, body: JSON.stringify({ ok: true, dias: n, comprobantes, repetidas, faltan }) };
+    console.log('sync-comprobantes OK', JSON.stringify({ dias: n, revisados: revisar.length, comprobantes, provisorias: stats.provisorias, repetidas, faltan, vencimientos, ms: Date.now() - t0 }));
+    return { statusCode: 200, body: JSON.stringify({ ok: true, dias: n, revisados: revisar.length, comprobantes, provisorias: stats.provisorias, repetidas, faltan }) };
   } catch (e) {
     console.error('sync-comprobantes ERROR:', (e && e.message) || String(e));
     return { statusCode: 500, body: JSON.stringify({ error: (e && e.message) || String(e) }) };

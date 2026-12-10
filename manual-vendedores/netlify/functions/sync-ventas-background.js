@@ -13,6 +13,10 @@
 //         2025 en la Reunión por marca). Un día está
 //         hecho si tiene fila "v2 …" en ventas_sync_log; los últimos 3 días
 //         se vuelven a bajar a las 48 h (NC y facturas aprobadas tarde).
+//         Revisión semanal (10/12/2026): CUBO cambia días viejos (notas de crédito
+//         cargadas tarde, correcciones) y antes no se volvían a leer. De las últimas
+//         REVISAR_DIAS jornadas, las que hace más de una semana que no se bajan se
+//         vuelven a bajar, de a REVISAR_POR_CORRIDA (la más vieja primero).
 //         Además, en cada corrida baja HOY (parcial, 14/10/2026): así el panel de
 //         Dirección ve la venta del día con no más de 20 min de atraso. Hoy no
 //         deja fila "v2": mañana se baja completo como "ayer".
@@ -24,6 +28,7 @@ const { sincronizarDia, loginTodas, fmtFecha } = require('./sync-ventas');
 const SB_URL = 'https://fzaxwuuodseyyinveknn.supabase.co';
 const SB_KEY = process.env.MANUAL_ANON_KEY || 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
 const DIA = 24 * 3600 * 1000;
+const REVISAR_DIAS = 35, REVISAR_CADA_MS = 7 * DIA, REVISAR_POR_CORRIDA = 2;
 const isoDe = (d) => d.toISOString().slice(0, 10);
 const parseFecha = (s) => { const m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], 12)) : null; };
 
@@ -50,13 +55,15 @@ async function diasPendientes() {
   }
   const hoyART = new Date(Date.now() - 3 * 3600 * 1000);
   const ayer = new Date(Date.UTC(hoyART.getUTCFullYear(), hoyART.getUTCMonth(), hoyART.getUTCDate(), 12) - DIA);
-  const out = [];
+  const out = [], revisar = [];
   for (let d = ayer; isoDe(d) >= desdeMin; d = new Date(d.getTime() - DIA)) {
     const hecho = ultima.get(isoDe(d));
     const reciente = ayer.getTime() - d.getTime() < 3 * DIA;
     if (!hecho || (reciente && new Date(hecho).getTime() < d.getTime() + 2 * DIA)) out.push(d);
+    else if (!reciente && ayer.getTime() - d.getTime() < REVISAR_DIAS * DIA && Date.now() - new Date(hecho).getTime() > REVISAR_CADA_MS) revisar.push({ d, hecho });
   }
-  return out;
+  revisar.sort((a, b) => new Date(a.hecho).getTime() - new Date(b.hecho).getTime());
+  return out.concat(revisar.slice(0, REVISAR_POR_CORRIDA).map((x) => x.d));
 }
 
 exports.handler = async (event) => {
