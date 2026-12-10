@@ -255,11 +255,10 @@ async function exportarAccionesExcel(canalSel, provSel, provNombre) {
     'Flag': a.flag || '',
     'Requiere evidencia': a.requiere_evidencia ? 'Sí' : 'No',
     'Destacada': a.destacada ? 'Sí' : 'No',
-    'Recomendada': a.recomendada ? 'Sí' : 'No',
     'Activo': a.activo ? 'Sí' : 'No',
   }));
   const ws = window.XLSX.utils.json_to_sheet(data);
-  ws['!cols'] = [{ wch: 22 }, { wch: 12 }, { wch: 34 }, { wch: 13 }, { wch: 15 }, { wch: 8 }, { wch: 13 }, { wch: 40 }, { wch: 14 }, { wch: 24 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 8 }];
+  ws['!cols'] = [{ wch: 22 }, { wch: 12 }, { wch: 34 }, { wch: 13 }, { wch: 15 }, { wch: 8 }, { wch: 13 }, { wch: 40 }, { wch: 14 }, { wch: 24 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 8 }];
   const wb = window.XLSX.utils.book_new();
   window.XLSX.utils.book_append_sheet(wb, ws, 'Acciones');
   const catLabel = canalSel === 'todos' ? 'Todos' : canalSel.toUpperCase();
@@ -440,7 +439,7 @@ function renderAccionesTab() {
 
   // ---- tabla ----
   const cols = ['estado', 'proveedor', 'producto', 'sku promo', 'accionado', 'regular', 'sugerido', '% off',
-    'mecánica', 'info adicional', 'canal', 'dónde se ve', 'flag', 'evidencia', 'destacada', 'recomendada',
+    'mecánica', 'info adicional', 'canal', 'dónde se ve', 'flag', 'evidencia', 'destacada',
     'foto', 'placa', 'activo', 'orden', ''];
   const thead = el('thead', {}, el('tr', {}, cols.map((c) => el('th', {}, c))));
   const tbody = el('tbody', { id: 'acc-body' });
@@ -455,7 +454,7 @@ function renderAccionesTab() {
 function pintarAcciones(body, nCols) {
   const filas = accionesFiltradas();
   filas.forEach((a) => body.appendChild(filaAccion(a)));
-  if (!filas.length) body.appendChild(el('tr', {}, el('td', { colspan: String(nCols || 21), class: 'muted', style: 'padding:14px' },
+  if (!filas.length) body.appendChild(el('tr', {}, el('td', { colspan: String(nCols || 20), class: 'muted', style: 'padding:14px' },
     state.filtroVer === 'activas_sin_foto' ? 'No hay acciones activas sin foto con estos filtros.' : 'No hay acciones con estos filtros.')));
 }
 
@@ -505,10 +504,10 @@ const tieneSeg = (a) => (a.secciones || []).length > 0 || (a.zonas || []).length
 const AVISO_SQL_EVID = 'Falta correr requiere-evidencia.sql en Supabase (proyecto del catálogo).';
 const errorDeEvid = (msg) => /requiere_evidencia/i.test(String(msg || ''));
 
-// "Destacada" y "Recomendada" (10/12/2026): arman la franja "Destacadas y recomendadas del mes"
-// arriba del catálogo público. Mientras no haya ninguna marcada, la franja no aparece.
-const AVISO_SQL_DEST = 'Falta correr destacada-recomendada.sql en Supabase (proyecto del catálogo).';
-const errorDeDest = (msg) => /destacada|recomendada/i.test(String(msg || ''));
+// "Destacada" (10/12/2026): arma la franja "Destacadas del mes" arriba del catálogo público.
+// Mientras no haya ninguna marcada, la franja no aparece. (Ese mismo día se sacó "Recomendada".)
+const AVISO_SQL_DEST = 'Falta correr destacada.sql en Supabase (proyecto del catálogo).';
+const errorDeDest = (msg) => /destacada/i.test(String(msg || ''));
 
 function pintarBotonSeg(btn, a) {
   if (!tieneSeg(a)) { btn.textContent = '📍 Dónde se ve'; btn.title = 'Sin segmentar: se ubica sola según su categoría'; return; }
@@ -646,25 +645,22 @@ function filaAccion(a) {
   const toggleEv = el('label', { class: 'toggle', title: 'Muestra el cartel "Requiere evidencia" en la acción' },
     [chkEv, el('span', { class: 'track' })]);
 
-  // "Destacada" y "Recomendada": la acción sale en la franja de arriba del catálogo público
-  const tildeFranja = (campo, titulo) => {
-    const chkF = el('input', { type: 'checkbox', ...(a[campo] ? { checked: '' } : {}) });
-    chkF.addEventListener('change', async () => {
-      const patch = { [campo]: chkF.checked, updated_at: new Date().toISOString() };
-      const r = await supabase.from('catalogo_acciones').update(patch).eq('id', a.id).select('id');
-      const error = r.error || (!r.data || !r.data.length ? { message: 'no se guardó (permisos)' } : null);
-      if (error) {
-        chkF.checked = !chkF.checked;
-        flashStatus(status, false, errorDeDest(error.message) ? AVISO_SQL_DEST : error.message);
-        return;
-      }
-      Object.assign(a, patch);
-      flashStatus(status, true);
-    });
-    return el('label', { class: 'toggle', title: titulo }, [chkF, el('span', { class: 'track' })]);
-  };
-  const toggleDest = tildeFranja('destacada', 'Sale en la franja "Destacadas del mes", arriba del catálogo');
-  const toggleRec = tildeFranja('recomendada', 'Sale en la franja "Recomendadas del mes", arriba del catálogo');
+  // "Destacada": la acción sale en la franja "Destacadas del mes", arriba del catálogo público
+  const chkDest = el('input', { type: 'checkbox', ...(a.destacada ? { checked: '' } : {}) });
+  chkDest.addEventListener('change', async () => {
+    const patch = { destacada: chkDest.checked, updated_at: new Date().toISOString() };
+    const r = await supabase.from('catalogo_acciones').update(patch).eq('id', a.id).select('id');
+    const error = r.error || (!r.data || !r.data.length ? { message: 'no se guardó (permisos)' } : null);
+    if (error) {
+      chkDest.checked = !chkDest.checked;
+      flashStatus(status, false, errorDeDest(error.message) ? AVISO_SQL_DEST : error.message);
+      return;
+    }
+    Object.assign(a, patch);
+    flashStatus(status, true);
+  });
+  const toggleDest = el('label', { class: 'toggle', title: 'Sale en la franja "Destacadas del mes", arriba del catálogo' },
+    [chkDest, el('span', { class: 'track' })]);
 
   // foto (12/11/2026: tocándola se ve grande y se puede descargar)
   const thumb = el('img', { class: 'thumb ver', src: a.imagen_url || '', alt: '', title: 'Ver la foto', style: a.imagen_url ? '' : 'display:none' });
@@ -752,7 +748,6 @@ function filaAccion(a) {
     el('td', {}, selFlag),
     el('td', {}, toggleEv),
     el('td', {}, toggleDest),
-    el('td', {}, toggleRec),
     el('td', {}, el('div', { class: 'thumb-cell' }, [thumb, btnFoto, fileInp])),
     el('td', {}, el('div', { class: 'thumb-cell' }, [verP, btnP, fileP])),
     el('td', {}, toggle),
@@ -807,7 +802,6 @@ function abrirNuevaAccion() {
   CANALES.forEach((c) => selCanal.appendChild(el('option', { value: c, ...(c === 'ambos' ? { selected: '' } : {}) }, c)));
   const evid = el('input', { type: 'checkbox', style: 'width:auto;margin:0' });
   const dest = el('input', { type: 'checkbox', style: 'width:auto;margin:0' });
-  const reco = el('input', { type: 'checkbox', style: 'width:auto;margin:0' });
   const err = el('div', { class: 'login-err' });
 
   // dónde se ve en el manual (opcional): contenedor nuevo en cada apertura
@@ -845,7 +839,6 @@ function abrirNuevaAccion() {
       // solo si está marcada: sin marcar es el default de la base
       ...(evid.checked ? { requiere_evidencia: true } : {}),
       ...(dest.checked ? { destacada: true } : {}),
-      ...(reco.checked ? { recomendada: true } : {}),
     }).select('*, proveedor:catalogo_proveedores(id,nombre,categoria)').single();
     if (error) {
       err.textContent = errorDeSeg(error.message) ? AVISO_SQL_SEG : errorDeEvid(error.message) ? AVISO_SQL_EVID
@@ -875,8 +868,6 @@ function abrirNuevaAccion() {
       [evid, el('span', {}, 'Requiere evidencia (muestra el cartel en la acción)')]),
     el('label', { style: 'display:flex;align-items:center;gap:8px;font-size:0.9rem;margin-top:10px;cursor:pointer' },
       [dest, el('span', {}, 'Destacada del mes (sale en la franja de arriba del catálogo)')]),
-    el('label', { style: 'display:flex;align-items:center;gap:8px;font-size:0.9rem;margin-top:10px;cursor:pointer' },
-      [reco, el('span', {}, 'Recomendada del mes (sale en la franja de arriba del catálogo)')]),
     el('label', {}, '¿Dónde se ve en el manual? (opcional)'),
     segCont,
     el('div', { class: 'muted', style: 'margin-top:6px' }, 'Si no marcás nada, la oferta se ubica sola según su categoría, como hasta ahora.'),
