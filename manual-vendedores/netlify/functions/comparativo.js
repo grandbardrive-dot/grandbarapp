@@ -155,20 +155,31 @@ function avisosDe(P) {
 
 // La base corta las consultas con la clave pública a los 3 s (con MANUAL_SERVICE_ROLE, a los 8 s).
 // Si corta, se reintenta una vez: la segunda ya encuentra los datos en memoria (igual que dir-ventas).
-async function datosRangos(cuerpo) {
+// 10/12/2026: Netlify corta la función a los 10 s y contesta un 504 pelado ("Error 504" en pantalla,
+// sin explicación). Por eso la consulta tiene un tope: lo que quede hasta los ~9 s desde que entró el
+// pedido; si se pasa, se corta acá y se contesta el aviso de "menos meses".
+async function datosRangos(cuerpo, limite) {
   const key = process.env.MANUAL_SERVICE_ROLE || MAN_KEY;
-  const t0 = Date.now();
   const llamar = async () => {
-    const r = await fetch(MAN_URL + '/rest/v1/rpc/comparativo_datos_rangos', {
-      method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
-    return { r, d: await r.json().catch(() => null) };
+    const queda = limite - Date.now();
+    if (queda < 800) return { r: { ok: false, status: 504 }, d: { code: '57014' } };
+    const ac = new AbortController();
+    const reloj = setTimeout(() => ac.abort(), queda);
+    try {
+      const r = await fetch(MAN_URL + '/rest/v1/rpc/comparativo_datos_rangos', { signal: ac.signal,
+        method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+      return { r, d: await r.json().catch(() => null) };
+    } catch (e) {
+      return { r: { ok: false, status: 504 }, d: { code: '57014' } };
+    } finally { clearTimeout(reloj); }
   };
   let x = await llamar();
-  if (!x.r.ok && x.d && x.d.code === '57014' && Date.now() - t0 < 4500) x = await llamar();
+  if (!x.r.ok && x.d && x.d.code === '57014' && limite - Date.now() > 3500) x = await llamar();
   return x;
 }
 
 exports.handler = async (event) => {
+  const limite = Date.now() + 9000;   // ver datosRangos
   try {
     const token = (event.headers.authorization || event.headers.Authorization || '').replace(/^Bearer\s+/i, '').trim();
     if (!token) return json(401, { error: 'Sin sesión.' });
@@ -186,13 +197,17 @@ exports.handler = async (event) => {
     try { P = periodos(q, hoyAR); } catch (e) { return json(e.status || 400, { error: e.message }); }
     const avisos = avisosDe(P);
 
+    // Los clientes no dependen de la fuente: se piden a la vez (10/12/2026, antes esperaban a la fuente
+    // y en un arranque en frío sumaban segundos).
+    const cliP = guardado('clientes', 30 * 60e3, clientes);
+    cliP.catch(() => {});   // si falla la fuente antes, que no quede un rechazo suelto
     const [src, ipc] = await Promise.all([
       guardado('fuente', 30 * 60e3, fuente),
       guardado('ipc-serie', 12 * 3600e3, inflacion).catch(() => null),
     ]);
     const [vend, cli] = await Promise.all([
       guardado('vendedores', 30 * 60e3, () => vendedores(src)),
-      guardado('clientes', 30 * 60e3, clientes),
+      cliP,
     ]);
     const excluidos = new Set(src.excluidos);
 
@@ -237,7 +252,7 @@ exports.handler = async (event) => {
     const { r, d } = await datosRangos({
       p_a_desde: P.a.rangos.map(x => x.desde), p_a_hasta: P.a.rangos.map(x => x.hasta),
       p_b_desde: P.b.rangos.map(x => x.desde), p_b_hasta: P.b.rangos.map(x => x.hasta),
-      p_modo: modo === 'equipo' ? 'vendedor' : modo, p_f1: f1, p_f2: f2, p_f3: f3, p_vend_incl: incl, p_vend_excl: [...excluidos], p_clientes: clientesFiltro });
+      p_modo: modo === 'equipo' ? 'vendedor' : modo, p_f1: f1, p_f2: f2, p_f3: f3, p_vend_incl: incl, p_vend_excl: [...excluidos], p_clientes: clientesFiltro }, limite);
     if (!r.ok && d && d.code === '57014') return json(504, { error: 'Son muchos meses para calcular de una vez. Probá con menos meses o con algún filtro (vendedor, equipo, proveedor).' });
     if (!r.ok || !d) return json(502, { error: 'No se pudieron leer las ventas (' + r.status + ').' });
 
