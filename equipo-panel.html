@@ -76,6 +76,7 @@
       <a class="sb-item ep-dir" href="#reportes" data-v="reportes" style="display:none"><span class="i">📑</span> Reportes</a>
       <a class="sb-item ep-dir" href="#calendario" data-v="calendario" style="display:none"><span class="i">🗓️</span> Calendario CRM</a>
       <a class="sb-item" href="#stock" data-v="stock" id="ep-stock-nav" style="display:none"><span class="i">🧮</span> Stock del depósito</a>
+      <a class="sb-item" href="#mermas" data-v="mermas" id="ep-mermas-nav" style="display:none"><span class="i">🧯</span> Mermas y roturas</a>
       <a class="sb-item" href="#materiales" data-v="materiales" id="ep-mat-nav" style="display:none"><span class="i">📦</span> Pedidos de materiales <span id="ep-mat-n" style="margin-left:auto;font-size:11px;font-weight:800;background:rgba(255,255,255,.16);border-radius:999px;padding:1px 7px;display:none"></span></a>
     </nav>
     <div class="sb-spacer"></div>
@@ -222,6 +223,13 @@
       main.innerHTML = '<iframe class="ep-marco" src="/gastos.html?embed=1" title="Análisis de gastos"></iframe>';
       return;
     }
+    // Mermas y roturas (10/12/2026): Laura da de baja; Sebastián administra las listas y ve todo.
+    // Quién entra lo decide la función mermas (tabla mermas_acceso): acá solo se arma el menú.
+    if (v === 'mermas' && veMermas()) {
+      main.classList.add('sin-pad');
+      main.innerHTML = '<iframe class="ep-marco" src="/mermas.html?embed=1" title="Mermas y roturas"></iframe>';
+      return;
+    }
     // Stock del depósito (26/10/2026): lo maneja Laura, la encargada (agenda de los lunes y conteos).
     if (v === 'stock' && esStock()) {
       main.classList.add('sin-pad');
@@ -291,6 +299,7 @@
     calendario:      ['/crm-calendario.html?embed=1', 'Calendario de acciones'],
     incentivos:      ['/supervisor-incentivos.html?embed=1', 'Incentivos'],
   };
+  const veMermas = () => !!SES && ['proveedores@grandbar.com.ar', 'sbertoldi@grandbar.com.ar'].includes(String((SES.user && SES.user.email) || '').toLowerCase());
   const veGastos = () => !!SES && ['kolivares@grandbar.com.ar', 'sbertoldi@grandbar.com.ar'].includes(String((SES.user && SES.user.email) || '').toLowerCase());
   const veVentas = () => !!SES && (String((SES.user && SES.user.email) || '').toLowerCase() === 'sbertoldi@grandbar.com.ar' || ['desarrollo', 'diseno'].includes(String(SES.role || '').toLowerCase()));
 
@@ -305,6 +314,7 @@
     try { YO = await quienSoy(); } catch (e) { YO = null; }
     if (YO && YO.puesto) eqQ('ep-quien').textContent = (s.nombre || YO.nombre) + ' · ' + YO.puesto;
     if (esStock()) eqQ('ep-stock-nav').style.display = '';
+    if (veMermas()) eqQ('ep-mermas-nav').style.display = '';
     if (veVentas()) eqQ('ep-ventas-nav').style.display = '';
     if (veGastos()) eqQ('ep-gastos-nav').style.display = '';
     if (veReporte()) eqQ('ep-reporte-nav').style.display = '';

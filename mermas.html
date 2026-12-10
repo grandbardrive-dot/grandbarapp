@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<title>GrandBar — Mermas y roturas</title>
+<!-- MERMAS Y ROTURAS del depósito (10/12/2026). Antes no había ningún registro: es la primera
+     forma de medirlo. Cuatro partes, según quién entra (tabla mermas_acceso, por mail):
+       Carga (Iván Malvezzi) · Lista de bajas (Laura) · Listas (Sebastián) · Dashboard (Francisco y Sebastián).
+     Datos: función mermas (manual-vendedores/netlify/functions/mermas.js). Tablas: mermas-setup.sql.
+     Laura y Sebastián lo abren dentro de su panel (equipo-panel.html#mermas, con ?embed=1). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --negro:#090A07; --oliva:#383120; --arena:#C7B897; --fondo:#EFE8DA; --amarillo:#FDCC00; --mostaza:#DE9F00;
+    --blanco:#FFFDF8; --gris:#E7E2D8; --gris2:#DED8CB; --ev:#FFF5D1; --rojo:#B3261E; --rojo-f:#FBE3E1;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--fondo);color:var(--negro);font:14px/1.4 Barlow,system-ui,sans-serif}
+  button,input,select{font:inherit;color:inherit}
+  .cond{font-family:"Barlow Condensed",Barlow,sans-serif;text-transform:uppercase;letter-spacing:.02em}
+
+  /* Encabezado negro + franja de depósito */
+  header{background:var(--negro);color:#fff;display:flex;align-items:center;gap:22px;padding:0 22px;height:58px}
+  header .marca{display:flex;align-items:baseline;gap:12px;white-space:nowrap}
+  header .marca b{font:800 25px/1 "Barlow Condensed",sans-serif;color:var(--amarillo);text-transform:uppercase;letter-spacing:.01em}
+  header .marca span{font-size:13px;color:#cfc8b6}
+  header nav{display:flex;gap:4px;margin-left:12px;flex:1}
+  header nav a{color:#d9d2c0;text-decoration:none;font:700 15px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.04em;padding:9px 12px;border-radius:4px}
+  header nav a:hover{color:#fff;background:#1d1c16}
+  header nav a.on{color:var(--amarillo);background:var(--oliva)}
+  .quien{background:#2a2619;color:#eee6d2;border:0;border-radius:999px;padding:6px 13px;font-size:13px;cursor:pointer;white-space:nowrap}
+  .quien:hover{background:var(--oliva)}
+  .franja{height:9px;background:repeating-linear-gradient(-45deg,var(--amarillo) 0 12px,var(--negro) 12px 24px)}
+  .emb header{height:50px}
+
+  main{max-width:1560px;margin:0 auto;padding:26px 24px 60px}
+  .tit{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+  h1{font:800 30px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;margin:0 0 6px;letter-spacing:.01em}
+  h2{font:700 19px/1.1 "Barlow Condensed",sans-serif;text-transform:uppercase;margin:0 0 10px;letter-spacing:.02em}
+  .sub{color:var(--oliva);font-size:14px;margin:0}
+  .pill{border:1px solid var(--arena);background:var(--blanco);border-radius:999px;padding:6px 13px;font-size:13px;color:var(--oliva);white-space:nowrap}
+  .vacio{padding:30px;text-align:center;color:var(--oliva)}
+
+  /* Botones */
+  .btn{border:1px solid var(--oliva);background:var(--blanco);color:var(--oliva);border-radius:5px;padding:6px 11px;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap}
+  .btn:hover{background:var(--oliva);color:#fff}
+  .btn.x{border-color:var(--arena);color:var(--oliva);padding:6px 9px;background:#f3eee3}
+  .btn.x:hover{background:var(--rojo);border-color:var(--rojo);color:#fff}
+  .btn:disabled{opacity:.45;cursor:default;background:var(--blanco);color:var(--oliva)}
+  .btn-ppal{background:var(--amarillo);color:var(--negro);border:0;border-radius:6px;padding:12px 24px;font:800 20px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.02em;box-shadow:0 4px 0 var(--mostaza);cursor:pointer}
+  .btn-ppal:hover{filter:brightness(1.04)}
+  .btn-ppal:active{transform:translateY(2px);box-shadow:0 2px 0 var(--mostaza)}
+  .btn-ppal:disabled{opacity:.5;cursor:default;transform:none}
+  .btn-nueva{border:2px dashed var(--negro);background:transparent;border-radius:7px;padding:11px 16px;font-weight:700;font-size:15px;cursor:pointer}
+  .btn-nueva:hover{background:var(--blanco)}
+
+  /* Planilla */
+  .hoja{background:var(--blanco);border:1px solid var(--arena);border-radius:8px;overflow:auto}
+  table.pl{border-collapse:collapse;width:100%;min-width:1340px}
+  .pl th{background:var(--oliva);color:#fff;text-align:left;font:700 14px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.03em;padding:12px 8px;position:sticky;top:0;z-index:2;white-space:nowrap}
+  .pl td{padding:5px 6px;border-bottom:1px solid #ebe4d4;vertical-align:middle;white-space:nowrap}
+  .pl td.ev{font-weight:700;width:38px;padding-left:10px}
+  .pl tr.banda td{background:var(--gris2);font:700 12px/1 Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--oliva);padding:10px}
+  .pl tr.banda.negra td{background:var(--negro);color:var(--amarillo)}
+  .pl tr.guardada td{background:var(--gris);color:#2b2a24}
+  .pl tr.guardada.alt td{background:#E0DACD}
+  .pl tr.guardada td.obs{white-space:normal;min-width:140px;max-width:220px}
+  .pl tr.nueva td{background:#fff}
+  .pl tr.nueva.alt td{background:var(--ev)}
+  .pl tr.editando td{background:#FFF0B3}
+  .pl input,.pl select{width:100%;border:1px solid transparent;background:transparent;border-radius:4px;padding:6px 6px;min-height:32px}
+  .pl select{cursor:pointer}
+  .pl input:hover,.pl select:hover{border-color:var(--arena)}
+  .pl input:focus,.pl select:focus{outline:none;border:2px solid var(--mostaza);background:#FFF7D6;padding:5px 5px}
+  .pl .falta input,.pl .falta select,.pl td.falta{border-color:var(--rojo)!important;background:var(--rojo-f)!important}
+  .pl .falta input,.pl .falta select{border-width:2px}
+  .pl td.sku{color:var(--oliva);font-variant-numeric:tabular-nums;width:82px}
+  .pl td.num,.pl input.num{text-align:right;font-variant-numeric:tabular-nums}
+  .pl .na{color:#9a917c;font-style:italic;padding:0 6px}
+  .pl td.acc{text-align:right;width:1%}
+  .pl td.acc .btn+.btn{margin-left:5px}
+  .w-fecha{width:128px}.w-prod{min-width:230px}.w-uni{width:72px}.w-sel{min-width:130px}.w-obs{min-width:150px}
+  .chip{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;border:1px solid var(--negro);background:var(--blanco)}
+  .chip.baja{background:var(--negro);color:var(--amarillo)}
+  .pie{display:flex;justify-content:space-between;align-items:center;margin-top:18px;gap:16px;flex-wrap:wrap}
+  .nota{color:var(--oliva);font-size:13px;margin-top:12px}
+
+  /* Sugerencias de producto */
+  #sug{position:fixed;z-index:50;background:#fff;border:2px solid var(--negro);border-radius:6px;box-shadow:0 8px 20px rgba(9,10,7,.18);min-width:280px;max-width:460px;max-height:330px;overflow:auto;display:none}
+  #sug div{padding:8px 11px;cursor:pointer;border-bottom:1px solid #f0ebdf}
+  #sug div small{color:var(--oliva)}
+  #sug div.on{background:var(--amarillo);font-weight:700}
+  #sug .nada{color:var(--oliva);cursor:default}
+
+  /* Lista de bajas */
+  .filtros{display:flex;gap:6px;flex-wrap:wrap}
+  .fbtn{border:1px solid var(--arena);background:var(--blanco);border-radius:999px;padding:7px 14px;font-weight:600;cursor:pointer}
+  .fbtn.on{background:var(--amarillo);border-color:var(--mostaza);color:var(--negro)}
+  .pl tr.vieja td{background:#FCE9C4}
+  .pl tr.vieja td:first-child{box-shadow:inset 4px 0 0 var(--mostaza)}
+  .pl tr.hecha td{color:#6d6656;background:#F4F0E8}
+  .check{display:flex;align-items:center;gap:9px}
+  .check input{width:22px;height:22px;min-height:0;accent-color:var(--negro);cursor:pointer}
+  .check small{color:var(--oliva);line-height:1.2}
+  .tag-vieja{display:inline-block;background:var(--mostaza);color:var(--negro);font-size:11px;font-weight:700;border-radius:3px;padding:1px 5px;margin-left:6px}
+
+  /* Listas */
+  .listas{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:18px;align-items:start}
+  .lista{background:var(--blanco);border:1px solid var(--arena);border-radius:8px;overflow:hidden}
+  .lista h3{margin:0;background:var(--oliva);color:#fff;font:700 16px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.03em;padding:11px 14px}
+  .lista h3 small{font:500 12px Barlow,sans-serif;text-transform:none;color:#e2d9c2;margin-left:6px;letter-spacing:0}
+  .li{display:flex;align-items:center;gap:6px;padding:5px 10px;border-bottom:1px solid #efe9dc}
+  .li.off input.nom{color:#9a917c;text-decoration:line-through}
+  .li input.nom{flex:1;border:1px solid transparent;border-radius:4px;padding:5px 6px;background:transparent}
+  .li input.nom:hover{border-color:var(--arena)}
+  .li input.nom:focus{outline:none;border:2px solid var(--mostaza);background:#FFF7D6;padding:4px 5px}
+  .mv{border:1px solid var(--arena);background:#f6f1e6;width:26px;height:26px;border-radius:4px;cursor:pointer;line-height:1;padding:0}
+  .mv:disabled{opacity:.3;cursor:default}
+  .tg{font-size:12px;display:flex;align-items:center;gap:4px;color:var(--oliva);white-space:nowrap;cursor:pointer}
+  .agregar{display:flex;gap:8px;padding:10px}
+  .agregar input{flex:1;border:1px solid var(--arena);border-radius:5px;padding:7px 9px;background:#fff}
+
+  /* Dashboard */
+  .fbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;background:var(--blanco);border:1px solid var(--arena);border-radius:8px;padding:12px 14px;margin-bottom:18px}
+  .fbar label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--oliva);text-transform:uppercase;letter-spacing:.04em}
+  .fbar input,.fbar select{border:1px solid var(--arena);border-radius:5px;padding:7px 8px;background:#fff;font-size:14px;text-transform:none;letter-spacing:0;color:var(--negro);min-width:130px}
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:0;background:var(--negro);color:#fff;border-radius:8px;overflow:hidden;margin-bottom:14px}
+  .kpi{padding:16px 18px;border-right:1px solid #2a281f}
+  .kpi:last-child{border-right:0}
+  .kpi .l{font:700 13px/1.1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.05em;color:#cfc6b0}
+  .kpi .v{font:800 34px/1.1 "Barlow Condensed",sans-serif;color:var(--amarillo);margin-top:6px;font-variant-numeric:tabular-nums}
+  .kpi .d{font-size:12px;color:#bdb49e;margin-top:4px}
+  .barra-or{display:flex;height:10px;border-radius:3px;overflow:hidden;margin-top:9px;background:#2a281f}
+  .barra-or i{display:block;height:100%}
+  .meses{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:22px}
+  .mes{background:var(--blanco);border:1px solid var(--arena);border-left:5px solid var(--oliva);border-radius:6px;padding:12px 14px}
+  .mes .n{font:700 16px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px}
+  .mes .fila{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--oliva)}
+  .mes .fila b{display:block;font:700 21px/1.1 "Barlow Condensed",sans-serif;color:var(--negro)}
+  .var{font-weight:700}.var.sube{color:var(--rojo)}.var.baja{color:#2f6b33}
+  .graf{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .panel{background:var(--blanco);border:1px solid var(--arena);border-radius:8px;padding:16px 18px;min-width:0}
+  .panel.ancho{grid-column:1/-1}
+  .panel .cab{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+  .panel .cab h2{margin:0}
+  .seg{display:inline-flex;border:1px solid var(--oliva);border-radius:5px;overflow:hidden}
+  .seg button{border:0;background:var(--blanco);padding:5px 11px;font-weight:600;font-size:13px;cursor:pointer;color:var(--oliva)}
+  .seg button.on{background:var(--oliva);color:var(--amarillo)}
+  svg text{font-family:Barlow,sans-serif}
+  .leyenda{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--oliva);margin:4px 0 2px}
+  .leyenda i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  .dos{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  table.rk{border-collapse:collapse;width:100%;font-size:13px}
+  .rk td{padding:5px 4px;border-bottom:1px solid #efe9dc}
+  .rk td.p{width:22px;color:var(--oliva);font-weight:700}
+  .rk td.v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+  .rk h4{margin:0}
+  .sub4{font:700 14px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--oliva);margin:6px 0 6px}
+  table.mz{border-collapse:collapse;font-size:13px;width:100%}
+  .mz th{font:700 13px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.03em;color:var(--oliva);padding:7px 6px;text-align:right;border-bottom:2px solid var(--oliva)}
+  .mz th:first-child,.mz td:first-child{text-align:left}
+  .mz td{padding:7px 6px;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #fff}
+  .mz td.t{font-weight:700}
+  .det{max-height:520px;overflow:auto;border:1px solid var(--arena);border-radius:6px}
+  .det table.pl{min-width:1500px}
+  .det .pl td{font-size:13px}
+  .aviso{background:#FFF3C4;border:1px solid var(--mostaza);border-radius:6px;padding:8px 12px;font-size:13px;margin-bottom:14px}
+
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:var(--negro);color:#fff;padding:11px 18px;border-radius:6px;opacity:0;transition:.2s;z-index:80;font-weight:600;max-width:90vw}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.err{background:var(--rojo)}
+  @media (max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr)}.graf,.dos{grid-template-columns:1fr}.meses{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="marca"><b>Mermas y roturas</b><span>Depósito · Grandbar</span></div>
+  <nav id="tabs"></nav>
+  <button class="quien" id="quien" type="button" title="Cerrar sesión">…</button>
+</header>
+<div class="franja"></div>
+<main id="main"><div class="vacio">Cargando…</div></main>
+<div id="sug" role="listbox"></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="assets/auth-persist.js?v=2"></script>
+<script src="assets/supabase-config.js"></script>
+<script src="assets/auth.js"></script>
+<script>
+(function () {
+  const EMBED = /[?&]embed=1(&|$)/.test(location.search);
+  if (EMBED) { document.documentElement.classList.add('emb'); document.getElementById('quien').style.display = 'none'; }
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const nf = new Intl.NumberFormat('es-AR');
+  const n0 = v => nf.format(Math.round(Number(v) || 0));
+  const n1 = v => new Intl.NumberFormat('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Number(v) || 0);
+  const plata = v => '$ ' + n0(v);
+  const plataC = v => { v = Number(v) || 0; const a = Math.abs(v); return a >= 1e6 ? '$ ' + n1(v / 1e6) + ' M' : a >= 1e3 ? '$ ' + n0(v / 1e3) + ' mil' : plata(v); };
+  const fDMY = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
+  const fDH = ts => { if (!ts) return ''; const d = new Date(ts); return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
+  const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  let tt;
+  function toast(m, err) { const t = $('toast'); t.textContent = m; t.className = 'toast on' + (err ? ' err' : ''); clearTimeout(tt); tt = setTimeout(() => { t.className = 'toast'; }, err ? 5000 : 2800); }
+
+  // ── Servidor ────────────────────────────────────────────────────────────────
+  async function token() { const { data: { session } } = await GBAuth.client.auth.getSession(); return session ? session.access_token : null; }
+  async function api(q, body) {
+    const t = await token();
+    if (!t) { location.replace('index.html'); throw new Error('Sin sesión'); }
+    const r = await fetch('/.netlify/functions/mermas' + (body ? '' : '?' + q), body
+      ? { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+      : { headers: { Authorization: 'Bearer ' + t } });
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error(j.error || 'No se pudo conectar (' + r.status + ').');
+    return j;
+  }
+
+  // ── Estado general ─────────────────────────────────────────────────────────
+  let YO = null, UID = null, HOY = '', LST = [], LID = new Map();
+  const TABS = { carga: 'Carga', bajas: 'Lista de bajas', listas: 'Listas', dashboard: 'Dashboard' };
+  const PERMITE = { carga: ['carga'], bajas: ['bajas'], dashboard: ['dashboard'], admin: ['carga', 'bajas', 'listas', 'dashboard'] };
+  function ponerListas(l) { LST = l || []; LID = new Map(LST.map(x => [x.id, x])); }
+  const nomL = id => (LID.get(id) || {}).nombre || '';
+  const deLista = l => LST.filter(x => x.lista === l).sort((a, b) => a.orden - b.orden || a.id - b.id);
+  // Opciones de un desplegable: los activos, más el que ya tenía el registro aunque esté desactivado.
+  function opts(l, sel) {
+    const it = deLista(l).filter(x => x.activo || x.id === sel);
+    return '<option value=""></option>' + it.map(x => `<option value="${x.id}"${x.id === sel ? ' selected' : ''}>${esc(x.nombre)}${x.activo ? '' : ' (desactivado)'}</option>`).join('');
+  }
+  function optsOrigen(sel) {
+    const g = (l, t) => { const it = deLista(l).filter(x => x.activo || x.id === sel); return it.length ? `<optgroup label="${t}">` + it.map(x => `<option value="${x.id}"${x.id === sel ? ' selected' : ''}>${esc(x.nombre)}${x.activo ? '' : ' (desactivado)'}</option>`).join('') + '</optgroup>' : ''; };
+    return '<option value=""></option>' + g('situacion', 'Llegó así') + g('responsable', 'Persona');
+  }
+  const pideRuta = areaId => !!(LID.get(areaId) || {}).pide_ruta;
+  const GRUPO = { llego: 'Llegó así', persona: 'Persona' };
+
+  let VISTA = '';
+  function ir() {
+    const perm = PERMITE[YO.perfil] || [];
+    let v = (location.hash || '').slice(1);
+    if (!perm.includes(v)) v = perm[0];
+    VISTA = v;
+    $('tabs').innerHTML = perm.length > 1 ? perm.map(t => `<a href="#${t}" class="${t === v ? 'on' : ''}">${TABS[t]}</a>`).join('') : '';
+    cerrarSug();
+    const M = $('main');
+    M.innerHTML = '<div class="vacio">Cargando…</div>';
+    const f = { carga: verCarga, bajas: verBajas, listas: verListas, dashboard: verDash }[v];
+    f(M).catch(e => { M.innerHTML = `<div class="vacio">${esc(e.message || 'No se pudo cargar.')}</div>`; });
+  }
+  window.addEventListener('hashchange', ir);
+
+  // ════════════════════════════════════════════════════════════════════════════
+  //  1) CARGA EN PLANILLA (Iván)
+  // ════════════════════════════════════════════════════════════════════════════
+  let PROD = null, PROD_N = null;           // [[sku, descripción]] y su versión normalizada
+  let SAVED = [], ULT_EV = 0, SOLO_MIRAR = false, DRAFT = [], EDIT = null, KSEQ = 1;
+  const kDraft = () => 'gb_mermas_borrador_' + UID;
+  const nuevaFila = ev => ({ k: KSEQ++, ev: ev || ('e' + Date.now().toString(36) + KSEQ), fecha: HOY, sku: '', producto: '', unidades: '', causa_id: null, origen_id: null, encargado_id: null, area_id: null, ruta_id: null, obs: '', falta: [] });
+  function guardarBorrador() { try { localStorage.setItem(kDraft(), JSON.stringify(DRAFT.map(r => ({ ...r, falta: [] })))); } catch (e) {} }
+  function leerBorrador() {
+    try { const d = JSON.parse(localStorage.getItem(kDraft()) || 'null'); if (Array.isArray(d) && d.length) { d.forEach(r => { r.k = KSEQ++; r.falta = []; }); return d; } } catch (e) {}
+    return null;
+  }
+  const filaVacia = r => !r.sku && !String(r.producto).trim() && !r.unidades && !r.causa_id && !r.origen_id && !r.encargado_id && !r.area_id && !r.ruta_id && !String(r.obs).trim();
+  const aGuardar = () => DRAFT.filter(r => !filaVacia(r));
+
+  async function cargarProductos() {
+    if (PROD) return;
+    const j = await api('vista=productos');
+    PROD = j.productos || [];
+    PROD_N = PROD.map(p => [norm(p[1]), norm(p[0])]);
+  }
+  async function verCarga(M) {
+    const [j] = await Promise.all([api('vista=carga'), cargarProductos()]);
+    SAVED = j.registros || []; ULT_EV = j.ultimoEvento || 0; SOLO_MIRAR = !!j.soloMirar; EDIT = null;
+    if (!SOLO_MIRAR && !DRAFT.length) DRAFT = leerBorrador() || [nuevaFila()];
+    M.innerHTML = `
+      <div class="tit"><div><h1>Carga en planilla</h1>
+        <p class="sub">${SOLO_MIRAR ? 'Lo que cargó el depósito en los últimos 14 días. Solo para mirar: la carga la hace Iván.' : 'Una fila por producto, siempre en unidades. Tab pasa a la celda siguiente; "Duplicar" copia la fila para otro producto del mismo evento.'}</p></div>
+        ${SOLO_MIRAR ? '' : '<span class="pill" id="pendientes"></span>'}</div>
+      <div class="hoja"><table class="pl"><thead><tr>
+        <th>Ev.</th><th>Fecha</th><th>Producto</th><th>SKU</th><th style="text-align:right">Unid.</th><th>Causa</th><th>Quién o qué</th><th>Encargado</th><th>Área</th><th>Ruta</th><th>Observaciones</th><th></th>
+      </tr></thead><tbody id="tb"></tbody></table></div>
+      ${SOLO_MIRAR ? '' : `<div class="pie"><button class="btn-nueva" id="nueva" type="button">+ Nueva fila (nuevo evento)</button>
+        <button class="btn-ppal" id="guardar" type="button">Guardar</button></div>
+        <p class="nota">Lo que está "Guardada" lo podés corregir o borrar. Cuando Laura lo da de baja queda bloqueado: si hay un error, avisale a ella.</p>`}`;
+    pintarCarga();
+    if (SOLO_MIRAR) return;
+    $('nueva').onclick = () => { const r = nuevaFila(); DRAFT.push(r); guardarBorrador(); pintarCarga(); enfocar(r.k, 'producto'); };
+    $('guardar').onclick = guardarTodo;
+    const tb = $('tb');
+    tb.addEventListener('input', onCelda);
+    tb.addEventListener('change', onCelda);
+    tb.addEventListener('keydown', onTecla);
+    tb.addEventListener('click', onClick);
+    tb.addEventListener('focusin', e => { if (!e.target.matches('[data-f="producto"]')) cerrarSug(); });
+  }
+
+  // Número de evento que ve Iván en lo que todavía no guardó: sigue al último guardado.
+  // Si de un evento ya se guardó alguna fila, las que quedan conservan ese número (evReal).
+  function numerosEvento() { const m = new Map(); let n = 0; DRAFT.forEach(r => { if (!m.has(r.ev)) m.set(r.ev, r.evReal || (ULT_EV + ++n)); }); return m; }
+
+  function celdasEditables(r) {
+    const f = c => r.falta.includes(c) ? ' falta' : '';
+    const ruta = pideRuta(r.area_id)
+      ? `<td class="w-sel${f('ruta')}"><select data-f="ruta_id">${opts('ruta', r.ruta_id)}</select></td>`
+      : '<td class="w-sel"><span class="na">no aplica</span></td>';
+    return `<td class="w-fecha${f('fecha')}"><input type="date" data-f="fecha" value="${esc(r.fecha)}" max="${HOY}"></td>
+      <td class="w-prod${f('producto')}"><input data-f="producto" value="${esc(r.producto)}" autocomplete="off" placeholder="Buscar producto…" spellcheck="false"></td>
+      <td class="sku" data-c="sku">${esc(r.sku)}</td>
+      <td class="w-uni${f('unidades')}"><input class="num" type="number" min="1" step="1" inputmode="numeric" data-f="unidades" value="${esc(r.unidades)}"></td>
+      <td class="w-sel${f('causa')}"><select data-f="causa_id">${opts('causa', r.causa_id)}</select></td>
+      <td class="w-sel${f('origen')}"><select data-f="origen_id">${optsOrigen(r.origen_id)}</select></td>
+      <td class="w-sel${f('encargado')}"><select data-f="encargado_id">${opts('encargado', r.encargado_id)}</select></td>
+      <td class="w-sel${f('area')}"><select data-f="area_id">${opts('area', r.area_id)}</select></td>
+      ${ruta}
+      <td class="w-obs"><input data-f="obs" value="${esc(r.obs)}" maxlength="500"></td>`;
+  }
+  function filaGuardada(g, alt) {
+    if (EDIT && EDIT.id === g.id) {
+      return `<tr class="editando" data-edit="${g.id}"><td class="ev">${g.evento}</td>${celdasEditables(EDIT)}
+        <td class="acc"><button class="btn" data-a="listo" tabindex="-1">Guardar</button><button class="btn x" data-a="cancelar" tabindex="-1">Cancelar</button></td></tr>`;
+    }
+    const puede = !SOLO_MIRAR && !g.baja && g.cargado_por === UID;
+    const ruta = g.ruta_id ? esc(nomL(g.ruta_id)) : '—';
+    const est = g.baja ? `<span class="chip baja" title="La dio de baja ${esc(g.baja_por_nombre || '')} el ${fDH(g.baja_en)}">Dada de baja</span>` : '<span class="chip">Guardada</span>';
+    return `<tr class="guardada${alt ? ' alt' : ''}"><td class="ev">${g.evento}</td><td>${fDMY(g.fecha)}</td><td>${esc(g.producto)}</td><td class="sku">${esc(g.sku)}</td>
+      <td class="num">${n0(g.unidades)}</td><td>${esc(nomL(g.causa_id))}</td><td>${esc(nomL(g.origen_id))}</td><td>${esc(nomL(g.encargado_id))}</td>
+      <td>${esc(nomL(g.area_id))}</td><td>${ruta}</td><td class="obs">${esc(g.obs || '')}</td>
+      <td class="acc">${est}${puede ? ` <button class="btn" data-a="editar" data-id="${g.id}" tabindex="-1">Editar</button><button class="btn x" data-a="borrar" data-id="${g.id}" tabindex="-1" title="Borrar">×</button>` : ''}${SOLO_MIRAR ? `<div style="font-size:11px;color:var(--oliva);margin-top:3px">${esc(g.cargado_por_nombre || '')}</div>` : ''}</td></tr>`;
+  }
+  function pintarCarga() {
+    const tb = $('tb'); if (!tb) return;
+    let h = `<tr class="banda"><td colspan="12">Ya guardadas · últimos 14 días (${SAVED.length})</td></tr>`;
+    if (!SAVED.length) h += `<tr class="guardada"><td colspan="12" style="color:var(--oliva);padding:12px">${SOLO_MIRAR ? 'Todavía no hay mermas cargadas en los últimos 14 días.' : 'Todavía no guardaste mermas en los últimos 14 días.'}</td></tr>`;
+    let evAnt = null, alt = true;
+    SAVED.forEach(g => { if (g.evento !== evAnt) { alt = !alt; evAnt = g.evento; } h += filaGuardada(g, alt); });
+    if (!SOLO_MIRAR) {
+      const nev = numerosEvento();
+      h += `<tr class="banda negra"><td colspan="12">Cargando ahora · sin guardar (${aGuardar().length})</td></tr>`;
+      evAnt = null; alt = true;
+      DRAFT.forEach(r => {
+        if (r.ev !== evAnt) { alt = !alt; evAnt = r.ev; }
+        h += `<tr class="nueva${alt ? ' alt' : ''}" data-k="${r.k}"><td class="ev">${nev.get(r.ev)}</td>${celdasEditables(r)}
+          <td class="acc"><button class="btn" data-a="duplicar" tabindex="-1">Duplicar</button><button class="btn x" data-a="quitar" tabindex="-1" title="Borrar fila">×</button></td></tr>`;
+      });
+    }
+    tb.innerHTML = h;
+    contar();
+  }
+  function contar() {
+    if (SOLO_MIRAR) return;
+    const n = aGuardar().length;
+    const b = $('guardar'); if (b) { b.textContent = 'Guardar ' + n + (n === 1 ? ' fila' : ' filas'); b.disabled = !n; }
+    const p = $('pendientes'); if (p) p.textContent = n + (n === 1 ? ' fila sin guardar' : ' filas sin guardar');
+    const band = document.querySelector('#tb tr.banda.negra td'); if (band) band.textContent = 'Cargando ahora · sin guardar (' + n + ')';
+  }
+  const filaDe = tr => tr && tr.dataset.k ? DRAFT.find(r => r.k === +tr.dataset.k) : (tr && tr.dataset.edit && EDIT ? EDIT : null);
+  const CAMPO_FALTA = { fecha: 'fecha', producto: 'producto', unidades: 'unidades', causa_id: 'causa', origen_id: 'origen', encargado_id: 'encargado', area_id: 'area', ruta_id: 'ruta' };
+  function onCelda(e) {
+    const el = e.target, f = el.dataset.f; if (!f) return;
+    const tr = el.closest('tr'), r = filaDe(tr); if (!r) return;
+    if (f === 'producto') {
+      if (e.type === 'input') { r.producto = el.value; if (r.sku) { r.sku = ''; tr.querySelector('[data-c="sku"]').textContent = ''; } abrirSug(el, r); }
+    } else if (/_id$/.test(f)) {
+      r[f] = el.value ? +el.value : null;
+      if (f === 'area_id') {   // Ruta: solo con Reparto (se habilita y es obligatoria); en el resto "no aplica"
+        if (!pideRuta(r.area_id)) r.ruta_id = null;
+        const td = tr.children[9];
+        td.outerHTML = pideRuta(r.area_id) ? `<td class="w-sel"><select data-f="ruta_id">${opts('ruta', r.ruta_id)}</select></td>` : '<td class="w-sel"><span class="na">no aplica</span></td>';
+      }
+    } else r[f] = el.value;
+    // Al corregir una celda marcada, se le saca la marca.
+    const c = CAMPO_FALTA[f];
+    if (c && r.falta.includes(c)) { r.falta = r.falta.filter(x => x !== c); const td = el.closest('td'); if (td) td.classList.remove('falta'); }
+    if (tr.dataset.k) { guardarBorrador(); contar(); }
+  }
+  function enfocar(k, f) { setTimeout(() => { const el = document.querySelector(`#tb tr[data-k="${k}"] [data-f="${f}"]`); if (el) el.focus(); }, 0); }
+  function onClick(e) {
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    const tr = b.closest('tr'), a = b.dataset.a;
+    if (a === 'duplicar') {
+      const r = filaDe(tr), i = DRAFT.indexOf(r);
+      const c = { ...nuevaFila(r.ev), fecha: r.fecha, causa_id: r.causa_id, origen_id: r.origen_id, encargado_id: r.encargado_id, area_id: r.area_id, ruta_id: r.ruta_id, obs: r.obs };
+      DRAFT.splice(i + 1, 0, c); guardarBorrador(); pintarCarga(); enfocar(c.k, 'producto');
+    } else if (a === 'quitar') {
+      const r = filaDe(tr);
+      if (!filaVacia(r) && !confirm('¿Borrar esta fila sin guardar?')) return;
+      DRAFT = DRAFT.filter(x => x !== r);
+      if (!DRAFT.length) DRAFT.push(nuevaFila());
+      guardarBorrador(); pintarCarga();
+    } else if (a === 'editar') {
+      const g = SAVED.find(x => x.id === +b.dataset.id); if (!g) return;
+      EDIT = { id: g.id, fecha: g.fecha, sku: g.sku, producto: g.producto, unidades: String(g.unidades), causa_id: g.causa_id, origen_id: g.origen_id, encargado_id: g.encargado_id, area_id: g.area_id, ruta_id: g.ruta_id, obs: g.obs || '', falta: [] };
+      pintarCarga();
+      setTimeout(() => { const el = document.querySelector('#tb tr[data-edit] [data-f="unidades"]'); if (el) el.focus(); }, 0);
+    } else if (a === 'cancelar') { EDIT = null; pintarCarga(); }
+    else if (a === 'listo') guardarEdicion(b);
+    else if (a === 'borrar') borrarGuardada(+b.dataset.id, b);
+  }
+  function faltanLocal(r) {
+    const f = [];
+    if (!r.fecha || r.fecha > HOY) f.push('fecha');
+    if (!r.sku) f.push('producto');
+    const u = Number(r.unidades); if (!Number.isInteger(u) || u <= 0) f.push('unidades');
+    if (!r.causa_id) f.push('causa'); if (!r.origen_id) f.push('origen'); if (!r.encargado_id) f.push('encargado'); if (!r.area_id) f.push('area');
+    if (pideRuta(r.area_id) && !r.ruta_id) f.push('ruta');
+    return f;
+  }
+  const cuerpo = r => ({ evento: r.ev, evento_real: r.evReal || null, fecha: r.fecha, sku: r.sku, unidades: Number(r.unidades), causa_id: r.causa_id, origen_id: r.origen_id, encargado_id: r.encargado_id, area_id: r.area_id, ruta_id: r.ruta_id, obs: r.obs });
+  let guardando = false;
+  async function guardarTodo() {
+    if (guardando) return;
+    cerrarSug();
+    const filas = aGuardar();
+    if (!filas.length) return;
+    filas.forEach(r => { r.falta = faltanLocal(r); });
+    const completas = filas.filter(r => !r.falta.length);
+    const incompletas = filas.length - completas.length;
+    if (!completas.length) { pintarCarga(); return toast('Hay datos en falta: están marcados en rojo. Completalos y volvé a guardar.', true); }
+    guardando = true; const b = $('guardar'); b.disabled = true; b.textContent = 'Guardando…';
+    try {
+      const j = await api(null, { accion: 'guardar', filas: completas.map(cuerpo) });
+      const ok = new Set((j.guardadas || []).map(x => completas[x.i]));
+      (j.malas || []).forEach(m => { completas[m.i].falta = m.faltan; });
+      (j.guardadas || []).forEach(x => { SAVED.push(x.registro); const ev = completas[x.i].ev; DRAFT.forEach(r => { if (r.ev === ev) r.evReal = x.registro.evento; }); });
+      SAVED.sort((a, b) => a.evento - b.evento || a.id - b.id);
+      ULT_EV = SAVED.reduce((m, g) => Math.max(m, g.evento), ULT_EV);
+      DRAFT = DRAFT.filter(r => !ok.has(r));
+      // Lo que queda sin guardar (incompleto) sigue abajo; si no queda nada, una fila vacía lista.
+      if (!DRAFT.some(r => !filaVacia(r))) DRAFT = [nuevaFila()];
+      guardarBorrador(); pintarCarga();
+      const quedan = incompletas + (j.malas || []).length;
+      toast((ok.size === 1 ? 'Se guardó 1 fila' : 'Se guardaron ' + ok.size + ' filas') + (quedan ? '. ' + quedan + (quedan === 1 ? ' fila tiene' : ' filas tienen') + ' datos en falta (en rojo).' : '.'), !!quedan);
+      if (!quedan) enfocar(DRAFT[0].k, 'producto');
+    } catch (e) { toast(e.message, true); pintarCarga(); }
+    finally { guardando = false; contar(); }
+  }
+  async function guardarEdicion(b) {
+    cerrarSug();
+    EDIT.falta = faltanLocal(EDIT);
+    if (EDIT.falta.length) { pintarCarga(); return toast('Hay datos en falta: están marcados en rojo.', true); }
+    b.disabled = true;
+    try {
+      const j = await api(null, { accion: 'editar', id: EDIT.id, fila: cuerpo(EDIT) });
+      if (j.malas) { EDIT.falta = j.malas[0].faltan; pintarCarga(); return toast('Hay datos en falta: están marcados en rojo.', true); }
+      const i = SAVED.findIndex(x => x.id === EDIT.id); if (i >= 0) SAVED[i] = j.registro;
+      EDIT = null; pintarCarga(); toast('Cambio guardado.');
+    } catch (e) { b.disabled = false; toast(e.message, true); if (/baja/i.test(e.message)) { EDIT = null; verCarga($('main')); } }
+  }
+  async function borrarGuardada(id, b) {
+    const g = SAVED.find(x => x.id === id); if (!g) return;
+    if (!confirm('¿Borrar la merma de ' + g.producto + ' (' + g.unidades + ' u.)? No se puede deshacer.')) return;
+    b.disabled = true;
+    try { await api(null, { accion: 'borrar', id }); SAVED = SAVED.filter(x => x.id !== id); pintarCarga(); toast('Registro borrado.'); }
+    catch (e) { b.disabled = false; toast(e.message, true); }
+  }
+
+  // ── Buscador de productos (ventanita junto a la celda) ─────────────────────
+  let SUG = { el: null, r: null, items: [], i: 0 };
+  function buscar(q) {
+    const t = norm(q).split(/\s+/).filter(Boolean);
+    if (!t.length) return [];
+    const out = [];
+    for (let i = 0; i < PROD.length && out.length < 400; i++) {
+      const [d, s] = PROD_N[i];
+      if (t.every(w => d.includes(w) || s.includes(w))) out.push(i);
+    }
+    const q0 = t[0];
+    out.sort((a, b) => (PROD_N[b][0].startsWith(q0) - PROD_N[a][0].startsWith(q0)) || PROD[a][1].length - PROD[b][1].length);
+    return out.slice(0, 12);
+  }
+  function abrirSug(el, r) {
+    SUG = { el, r, items: buscar(el.value), i: 0 };
+    const box = $('sug');
+    if (!el.value.trim()) return cerrarSug();
+    box.innerHTML = SUG.items.length
+      ? SUG.items.map((p, k) => `<div data-k="${k}" class="${k === 0 ? 'on' : ''}">${esc(PROD[p][1])} <small>· ${esc(PROD[p][0])}</small></div>`).join('')
+      : '<div class="nada">No hay productos que contengan eso.</div>';
+    const rc = el.getBoundingClientRect();
+    box.style.display = 'block';
+    box.style.minWidth = Math.max(280, rc.width) + 'px';
+    const abajo = window.innerHeight - rc.bottom;
+    box.style.left = rc.left + 'px';
+    if (abajo < 240 && rc.top > abajo) { box.style.top = ''; box.style.bottom = (window.innerHeight - rc.top + 2) + 'px'; }
+    else { box.style.bottom = ''; box.style.top = (rc.bottom + 2) + 'px'; }
+  }
+  function cerrarSug() { $('sug').style.display = 'none'; SUG.el = null; }
+  function marcarSug() { $('sug').querySelectorAll('div[data-k]').forEach(d => d.classList.toggle('on', +d.dataset.k === SUG.i)); const on = $('sug').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
+  function elegir(k) {
+    const p = PROD[SUG.items[k]], r = SUG.r, el = SUG.el; if (!p || !r) return;
+    r.sku = p[0]; r.producto = p[1]; el.value = p[1];
+    const tr = el.closest('tr'); tr.querySelector('[data-c="sku"]').textContent = p[0];
+    if (r.falta.includes('producto')) { r.falta = r.falta.filter(x => x !== 'producto'); el.closest('td').classList.remove('falta'); }
+    cerrarSug();
+    if (tr.dataset.k) { guardarBorrador(); contar(); }
+    const u = tr.querySelector('[data-f="unidades"]'); if (u) u.focus();
+  }
+  function onTecla(e) {
+    if (!e.target.matches('[data-f="producto"]') || !SUG.el) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); SUG.i = Math.min(SUG.items.length - 1, SUG.i + 1); marcarSug(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); SUG.i = Math.max(0, SUG.i - 1); marcarSug(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (SUG.items.length) elegir(SUG.i); }
+    else if (e.key === 'Escape') cerrarSug();
+    else if (e.key === 'Tab') cerrarSug();
+  }
+  $('sug').addEventListener('mousedown', e => { const d = e.target.closest('div[data-k]'); if (!d) return; e.preventDefault(); elegir(+d.dataset.k); });
+  document.addEventListener('mousedown', e => { if (SUG.el && e.target !== SUG.el && !$('sug').contains(e.target)) cerrarSug(); });
+  window.addEventListener('scroll', () => { if (SUG.el) cerrarSug(); }, true);
+  window.addEventListener('resize', cerrarSug);
+
+  // ════════════════════════════════════════════════════════════════════════════
+  //  2) LISTA DE BAJAS (Laura)
+  // ════════════════════════════════════════════════════════════════════════════
+  let BAJ = [], BAJ_F = 'pend', BAJ_MIRA = false;
+  const diasDesde = iso => Math.floor((Date.parse(HOY) - Date.parse(iso)) / 86400000);
+  async function verBajas(M) {
+    const j = await api('vista=bajas');
+    BAJ = j.registros || []; BAJ_MIRA = !!j.soloMirar;
+    M.innerHTML = `<div class="tit"><div><h1>Lista de bajas</h1>
+      <p class="sub">${BAJ_MIRA ? 'Solo para mirar: las bajas las marca Laura.' : 'Dá de baja cada línea en el sistema y tildala. Si te equivocaste, destildala y vuelve a quedar como "Guardada".'}</p></div>
+      <div class="filtros" id="bf"></div></div>
+      <div id="bres" class="nota" style="margin:-4px 0 12px"></div>
+      <div class="hoja"><table class="pl" style="min-width:1150px"><thead><tr><th>Fecha</th><th>Producto</th><th>SKU</th><th style="text-align:right">Unidades</th><th>Causa</th><th>Quién o qué</th><th>Área</th><th>Observaciones</th><th>Dada de baja</th></tr></thead><tbody id="btb"></tbody></table></div>`;
+    pintarBajas();
+    $('btb').addEventListener('change', async e => {
+      const c = e.target; if (!c.matches('input[data-id]')) return;
+      const id = +c.dataset.id; c.disabled = true;
+      try { const j = await api(null, { accion: 'baja', id, valor: c.checked }); const i = BAJ.findIndex(x => x.id === id); if (i >= 0) BAJ[i] = j.registro; pintarBajas(); toast(c.checked ? 'Marcada como dada de baja.' : 'Volvió a "Guardada": Iván la puede editar.'); }
+      catch (err) { c.checked = !c.checked; c.disabled = false; toast(err.message, true); }
+    });
+  }
+  function pintarBajas() {
+    const pend = BAJ.filter(x => !x.baja).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id);
+    const hech = BAJ.filter(x => x.baja).sort((a, b) => String(b.baja_en).localeCompare(String(a.baja_en)));
+    const viejas = pend.filter(x => diasDesde(x.fecha) > 15).length;
+    $('bf').innerHTML = [['pend', 'Pendientes', pend.length], ['hech', 'Dadas de baja', hech.length], ['todas', 'Todas', pend.length + hech.length]]
+      .map(([k, t, n]) => `<button class="fbtn${BAJ_F === k ? ' on' : ''}" data-f="${k}" type="button">${t} (${n})</button>`).join('');
+    $('bf').querySelectorAll('button').forEach(b => b.onclick = () => { BAJ_F = b.dataset.f; pintarBajas(); });
+    $('bres').innerHTML = pend.length ? `${pend.length} pendientes${viejas ? ` · <b>${viejas} con más de 15 días</b> (resaltadas)` : ''}. Las dadas de baja se muestran 45 días.` : 'No hay pendientes. Las dadas de baja se muestran 45 días.';
+    const lista = BAJ_F === 'pend' ? pend : BAJ_F === 'hech' ? hech : pend.concat(hech);
+    $('btb').innerHTML = lista.length ? lista.map(x => {
+      const vieja = !x.baja && diasDesde(x.fecha) > 15;
+      const area = esc(nomL(x.area_id)) + (x.ruta_id ? ' · ' + esc(nomL(x.ruta_id)) : '');
+      return `<tr class="${x.baja ? 'hecha' : vieja ? 'vieja' : ''}"><td>${fDMY(x.fecha)}${vieja ? `<span class="tag-vieja">${diasDesde(x.fecha)} días</span>` : ''}</td>
+        <td>${esc(x.producto)}</td><td class="sku">${esc(x.sku)}</td><td class="num"><b>${n0(x.unidades)}</b></td>
+        <td>${esc(nomL(x.causa_id))}</td><td>${esc(nomL(x.origen_id))}</td><td>${area}</td><td class="obs" style="white-space:normal;max-width:260px">${esc(x.obs || '')}</td>
+        <td><label class="check"><input type="checkbox" data-id="${x.id}"${x.baja ? ' checked' : ''}${BAJ_MIRA ? ' disabled' : ''}>${x.baja ? `<small>${esc(x.baja_por_nombre || '')}<br>${fDH(x.baja_en)}</small>` : ''}</label></td></tr>`;
+    }).join('') : `<tr><td colspan="9" class="vacio">${BAJ_F === 'hech' ? 'No hay mermas dadas de baja en los últimos 45 días.' : BAJ_F === 'pend' ? 'No hay mermas pendientes de dar de baja.' : 'Todavía no hay mermas cargadas.'}</td></tr>`;
+  }
+
+  // ════════════════════════════════════════════════════════════════════════════
+  //  3) ADMINISTRACIÓN DE LISTAS (Sebastián)
+  // ════════════════════════════════════════════════════════════════════════════
+  const LISTAS_DEF = [
+    ['causa', 'Causa', 'qué le pasó al producto'], ['situacion', 'Situaciones', 'grupo "Llegó así" de Quién o qué'],
+    ['responsable', 'Responsables', 'grupo "Persona" de Quién o qué'], ['encargado', 'Encargados', ''],
+    ['area', 'Áreas', 'tildá "Pide ruta" en Reparto'], ['ruta', 'Rutas', 'solo para Reparto'],
+  ];
+  async function verListas(M) {
+    const j = await api('vista=yo'); ponerListas(j.listas);
+    M.innerHTML = `<div class="tit"><div><h1>Listas desplegables</h1>
+      <p class="sub">Agregá, renombrá, ordená con las flechas y desactivá ítems. Lo desactivado deja de salir en la carga, pero los registros viejos lo conservan y siguen en el dashboard.</p></div></div>
+      <div class="listas" id="ls"></div>`;
+    pintarListas();
+    const ls = $('ls');
+    ls.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.mv) {
+        const l = b.closest('.lista').dataset.l, it = deLista(l), i = it.findIndex(x => x.id === +b.dataset.id), j2 = i + (+b.dataset.mv);
+        if (j2 < 0 || j2 >= it.length) return;
+        [it[i], it[j2]] = [it[j2], it[i]];
+        await accionLista({ accion: 'lista-orden', lista: l, ids: it.map(x => x.id) });
+      } else if (b.dataset.add) {
+        const inp = b.previousElementSibling, n = inp.value.trim(); if (!n) return inp.focus();
+        if (await accionLista({ accion: 'lista-agregar', lista: b.dataset.add, nombre: n })) { const nuevo = document.querySelector(`.lista[data-l="${b.dataset.add}"] .agregar input`); if (nuevo) nuevo.focus(); }
+      }
+    });
+    ls.addEventListener('change', async e => {
+      const t = e.target, id = +t.dataset.id; if (!id) return;
+      if (t.classList.contains('nom')) {
+        const it = LID.get(id); if (!it || t.value.trim() === it.nombre) return;
+        if (!(await accionLista({ accion: 'lista-editar', id, nombre: t.value }))) t.value = it.nombre;
+      } else if (t.dataset.k === 'activo') await accionLista({ accion: 'lista-editar', id, activo: t.checked });
+      else if (t.dataset.k === 'ruta') await accionLista({ accion: 'lista-editar', id, pide_ruta: t.checked });
+    });
+    ls.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      if (e.target.classList.contains('nom')) e.target.blur();
+      else if (e.target.closest('.agregar')) e.target.nextElementSibling.click();
+    });
+  }
+  async function accionLista(body) {
+    try { const j = await api(null, body); ponerListas(j.listas); pintarListas(); toast('Listo.'); return true; }
+    catch (e) { toast(e.message, true); return false; }
+  }
+  function pintarListas() {
+    $('ls').innerHTML = LISTAS_DEF.map(([l, t, s]) => {
+      const it = deLista(l);
+      return `<section class="lista" data-l="${l}"><h3>${t}${s ? `<small>${s}</small>` : ''}</h3>
+        ${it.map((x, i) => `<div class="li${x.activo ? '' : ' off'}">
+          <button class="mv" type="button" data-mv="-1" data-id="${x.id}" ${i === 0 ? 'disabled' : ''} title="Subir">▲</button>
+          <button class="mv" type="button" data-mv="1" data-id="${x.id}" ${i === it.length - 1 ? 'disabled' : ''} title="Bajar">▼</button>
+          <input class="nom" data-id="${x.id}" value="${esc(x.nombre)}" maxlength="80">
+          ${l === 'area' ? `<label class="tg"><input type="checkbox" data-id="${x.id}" data-k="ruta"${x.pide_ruta ? ' checked' : ''}> Pide ruta</label>` : ''}
+          <label class="tg"><input type="checkbox" data-id="${x.id}" data-k="activo"${x.activo ? ' checked' : ''}> Activo</label></div>`).join('') || '<div class="li" style="color:var(--oliva)">Todavía no hay ítems.</div>'}
+        <div class="agregar"><input placeholder="Nuevo ítem…" maxlength="80"><button class="btn" type="button" data-add="${l}">Agregar</button></div></section>`;
+    }).join('');
+  }
+
+  // ════════════════════════════════════════════════════════════════════════════
+  //  4) DASHBOARD (Francisco y Sebastián)
+  // ════════════════════════════════════════════════════════════════════════════
+  let D = null, DF = { desde: '', hasta: '', causa: '', origen: '', area: '', encargado: '', ruta: '' }, EVO_PLATA = false;
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const MES_L = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const isoD = d => d.toISOString().slice(0, 10);
+  const pD = s => new Date(s + 'T12:00:00Z');
+  const ym = s => s.slice(0, 7);
+  const finMes = k => isoD(new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7), 0, 12)));
+  const mesMenos = (k, n) => { const d = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1 - n, 1, 12)); return isoD(d).slice(0, 7); };
+  const nomMes = (k, largo) => (largo ? MES_L : MES)[+k.slice(5, 7) - 1] + (largo ? ' ' + k.slice(0, 4) : " '" + k.slice(2, 4));
+  // Días hábiles = lunes a sábado.
+  function habiles(a, b) { let n = 0; for (let d = pD(a); isoD(d) <= b; d.setUTCDate(d.getUTCDate() + 1)) if (d.getUTCDay() !== 0) n++; return n; }
+  function cuentaDias(a, b) { const c = [0, 0, 0, 0, 0, 0, 0]; for (let d = pD(a); isoD(d) <= b; d.setUTCDate(d.getUTCDate() + 1)) c[d.getUTCDay()]++; return c; }
+  const COL = { a: '#FDCC00', o: '#383120', m: '#DE9F00', r: '#C7B897', n: '#090A07' };
+  const PAL = ['#FDCC00', '#383120', '#DE9F00', '#C7B897', '#7C6A3E', '#090A07', '#E8DFA0', '#A88B3A'];
+
+  async function verDash(M) {
+    if (!DF.desde) { DF.desde = HOY.slice(0, 8) + '01'; DF.hasta = HOY; }
+    M.innerHTML = '<div class="vacio">Cargando el dashboard…</div>';
+    D = await api('vista=dashboard&desde=' + DF.desde + '&hasta=' + DF.hasta);
+    ponerListas(D.listas);
+    const sel = (k, l, t) => `<label>${t}<select data-k="${k}"><option value="">Todas</option>${deLista(l).map(x => `<option value="${x.id}"${String(x.id) === DF[k] ? ' selected' : ''}>${esc(x.nombre)}${x.activo ? '' : ' (desact.)'}</option>`).join('')}</select></label>`;
+    const og = l => deLista(l).map(x => `<option value="${x.id}"${String(x.id) === DF.origen ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('');
+    M.innerHTML = `<div class="tit"><div><h1>Dashboard de mermas</h1><p class="sub">Las fechas son siempre las de la merma, no las de carga.</p></div>
+      <button class="btn" id="xls" type="button">Exportar detalle a Excel</button></div>
+      <div class="fbar">
+        <label>Desde<input type="date" data-k="desde" value="${DF.desde}" max="${HOY}"></label>
+        <label>Hasta<input type="date" data-k="hasta" value="${DF.hasta}"></label>
+        ${sel('causa', 'causa', 'Causa')}
+        <label>Quién o qué<select data-k="origen"><option value="">Todos</option><option value="g:llego"${DF.origen === 'g:llego' ? ' selected' : ''}>Todo "Llegó así"</option><option value="g:persona"${DF.origen === 'g:persona' ? ' selected' : ''}>Todo "Persona"</option><optgroup label="Llegó así">${og('situacion')}</optgroup><optgroup label="Persona">${og('responsable')}</optgroup></select></label>
+        ${sel('area', 'area', 'Área')}${sel('encargado', 'encargado', 'Encargado')}${sel('ruta', 'ruta', 'Ruta')}
+        <button class="btn" id="limpiar" type="button">Limpiar filtros</button>
+      </div>
+      <div id="dash"></div>`;
+    M.querySelector('.fbar').addEventListener('change', e => {
+      const k = e.target.dataset.k; if (!k) return;
+      DF[k] = e.target.value;
+      if (k === 'desde' || k === 'hasta') {
+        if (!DF.desde || !DF.hasta || DF.desde > DF.hasta) return toast('Revisá el rango de fechas.', true);
+        return verDash(M).catch(err => toast(err.message, true));
+      }
+      pintarDash();
+    });
+    $('limpiar').onclick = () => { DF = { desde: HOY.slice(0, 8) + '01', hasta: HOY, causa: '', origen: '', area: '', encargado: '', ruta: '' }; verDash(M).catch(err => toast(err.message, true)); };
+    $('xls').onclick = exportar;
+    pintarDash();
+  }
+  // Filtros que no son de fecha
+  function pasaFiltros(x) {
+    if (DF.causa && x.causa_id !== +DF.causa) return false;
+    if (DF.origen) { if (DF.origen.startsWith('g:')) { if (x.origen_grupo !== DF.origen.slice(2)) return false; } else if (x.origen_id !== +DF.origen) return false; }
+    if (DF.area && x.area_id !== +DF.area) return false;
+    if (DF.encargado && x.encargado_id !== +DF.encargado) return false;
+    if (DF.ruta && x.ruta_id !== +DF.ruta) return false;
+    return true;
+  }
+  const sumU = a => a.reduce((s, x) => s + x.unidades, 0);
+  const sumV = a => a.reduce((s, x) => s + (Number(x.valor) || 0), 0);
+  function agrupar(a, key, val) { const m = new Map(); a.forEach(x => { const k = key(x); if (k == null) return; m.set(k, (m.get(k) || 0) + val(x)); }); return m; }
+  const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+  function variacion(act, ant) { if (!ant) return '<span class="var">sin dato del mes anterior</span>'; const v = (act - ant) / ant * 100; return `<span class="var ${v > 0 ? 'sube' : v < 0 ? 'baja' : ''}">${v > 0 ? '+' : ''}${n1(v)}% vs. mes anterior</span>`; }
+
+  function pintarDash() {
+    const F = D.registros.filter(pasaFiltros);
+    const hastaEf = DF.hasta > HOY ? HOY : DF.hasta;
+    const P = F.filter(x => x.fecha >= DF.desde && x.fecha <= DF.hasta);
+    const U = sumU(P), V = sumV(P);
+    const dh = habiles(DF.desde, hastaEf);
+    const desp = D.despachadas.filter(([f]) => f >= DF.desde && f <= hastaEf).reduce((s, [, u]) => s + u, 0);
+    const sinCosto = P.filter(x => x.valor == null).length;
+    const lle = P.filter(x => x.origen_grupo === 'llego'), per = P.filter(x => x.origen_grupo === 'persona');
+    const uL = sumU(lle), uP = sumU(per), vL = sumV(lle), vP = sumV(per);
+    const mesActual = ym(HOY);
+    let h = '';
+    if (D.despErr) h += `<div class="aviso">${esc(D.despErr)}</div>`;
+    h += `<div class="kpis">
+      <div class="kpi"><div class="l">Unidades mermadas</div><div class="v">${n0(U)}</div><div class="d">${P.length} registros · ${fDMY(DF.desde)} al ${fDMY(DF.hasta)}</div></div>
+      <div class="kpi"><div class="l">Promedio por día hábil</div><div class="v">${dh ? n1(U / dh) : '—'}</div><div class="d">${dh} días hábiles (lun. a sáb.)${DF.hasta >= HOY && DF.desde <= HOY ? ' transcurridos' : ''}</div></div>
+      <div class="kpi"><div class="l">Merma en $ (a costo)</div><div class="v">${plataC(V)}</div><div class="d">${plata(V)}${sinCosto ? ` · ${sinCosto} sin costo en el ERP` : ''}</div></div>
+      <div class="kpi"><div class="l">Cada 1.000 u. despachadas</div><div class="v">${desp > 0 ? n1(U / desp * 1000) : '—'}</div><div class="d">${desp > 0 ? n0(desp) + ' u. despachadas (facturadas, ERP)' : 'sin unidades despachadas en el período'}</div></div>
+      <div class="kpi"><div class="l">Origen de la merma</div>
+        <div class="d" style="color:#fff;font-size:14px;margin-top:8px"><b style="color:var(--amarillo)">Llegó así ${pct(uL, U)}%</b> u. · ${pct(vL, V)}% $</div>
+        <div class="d" style="color:#fff;font-size:14px"><b style="color:var(--arena)">Persona ${pct(uP, U)}%</b> u. · ${pct(vP, V)}% $</div>
+        <div class="barra-or"><i style="width:${pct(uL, U)}%;background:var(--amarillo)"></i><i style="width:${pct(uP, U)}%;background:var(--arena)"></i></div></div>
+    </div>`;
+    // Últimos 3 meses cerrados
+    h += '<div class="meses">' + [1, 2, 3].map(n => {
+      const k = mesMenos(mesActual, n), kA = mesMenos(mesActual, n + 1);
+      const a = F.filter(x => ym(x.fecha) === k), b = F.filter(x => ym(x.fecha) === kA);
+      const u = sumU(a), v = sumV(a), d = habiles(k + '-01', finMes(k));
+      return `<div class="mes"><div class="n">${nomMes(k, true)}</div><div class="fila">
+        <div><b>${n0(u)}</b>unidades</div><div><b>${n1(u / d)}</b>por día hábil</div><div><b>${plataC(v)}</b>merma a costo</div></div>
+        <div style="margin-top:6px;font-size:13px">${variacion(u, sumU(b))}</div></div>`;
+    }).join('') + '</div>';
+
+    if (!D.registros.length) { $('dash').innerHTML = h + '<div class="panel"><div class="vacio">Todavía no hay mermas cargadas.</div></div>'; return; }
+    h += '<div class="graf">';
+    // 1. Ranking de causas
+    const rc = [...agrupar(P, x => x.causa_id, x => x.unidades)].sort((a, b) => b[1] - a[1]);
+    h += `<div class="panel"><div class="cab"><h2>Ranking de causas</h2></div>${rc.length ? hbar(rc.map(([id, u]) => [nomL(id), u, pct(u, U) + '%'])) : vacioP()}</div>`;
+    // 3. Día de la semana
+    const cd = cuentaDias(DF.desde, hastaEf), ud = [0, 0, 0, 0, 0, 0, 0];
+    P.forEach(x => { if (x.fecha <= hastaEf) ud[pD(x.fecha).getUTCDay()] += x.unidades; });
+    const dias = [1, 2, 3, 4, 5, 6].map(i => [DIAS[i - 1].slice(0, 3), cd[i] ? ud[i] / cd[i] : 0, cd[i] + ' ' + DIAS[i - 1].toLowerCase() + (cd[i] === 1 ? '' : 's')]);
+    h += `<div class="panel"><div class="cab"><h2>Por día de la semana</h2></div><p class="nota" style="margin:0 0 4px">Promedio de unidades: total del día ÷ cuántas veces apareció ese día en el período.</p>${vbar(dias, v => n1(v))}</div>`;
+    // 2. Evolución 12 meses
+    const meses12 = []; for (let n = 11; n >= 0; n--) meses12.push(mesMenos(mesActual, n));
+    const evo = meses12.map(k => { const a = F.filter(x => ym(x.fecha) === k); return [nomMes(k), EVO_PLATA ? sumV(a) : sumU(a)]; });
+    h += `<div class="panel ancho"><div class="cab"><h2>Evolución · últimos 12 meses</h2><div class="seg" id="evo"><button class="${EVO_PLATA ? '' : 'on'}" data-p="0">Unidades</button><button class="${EVO_PLATA ? 'on' : ''}" data-p="1">$ a costo</button></div></div>${linea(evo, EVO_PLATA ? plataC : n0)}<p class="nota" style="margin:2px 0 0">${nomMes(mesActual, true)} va hasta hoy.</p></div>`;
+    // 4. Por área, apiladas por mes
+    const areas = deLista('area');
+    const ser = areas.map((a, i) => ({ n: a.nombre, c: PAL[i % PAL.length], v: meses12.map(k => sumU(F.filter(x => ym(x.fecha) === k && x.area_id === a.id))) }));
+    h += `<div class="panel ancho"><div class="cab"><h2>Por área · últimos 12 meses</h2></div><div class="leyenda">${ser.map(s => `<span><i style="background:${s.c}"></i>${esc(s.n)}</span>`).join('')}</div>${apiladas(meses12.map(k => nomMes(k)), ser)}</div>`;
+    // 5. Por ruta (Reparto)
+    const rr = deLista('ruta').map(r => [r.nombre, sumU(P.filter(x => x.ruta_id === r.id))]);
+    h += `<div class="panel"><div class="cab"><h2>Reparto por ruta</h2></div>${rr.some(x => x[1] > 0) ? hbar(rr.map(([n, u]) => [n, u, ''])) : vacioP('No hay mermas de Reparto en el período.')}</div>`;
+    // 6. Matriz causa × área
+    h += `<div class="panel"><div class="cab"><h2>Causa × Área</h2></div>${matriz(P)}</div>`;
+    // 7. Top 10 productos
+    const prodU = new Map(), prodV = new Map();
+    P.forEach(x => { const k = x.sku + '|' + x.producto; prodU.set(k, (prodU.get(k) || 0) + x.unidades); prodV.set(k, (prodV.get(k) || 0) + (Number(x.valor) || 0)); });
+    const top = (m, f) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 10).filter(x => x[1] > 0);
+    const rkP = (arr, f) => arr.length ? `<table class="rk">${arr.map(([k, v], i) => `<tr><td class="p">${i + 1}</td><td>${esc(k.split('|').slice(1).join('|'))} <span style="color:var(--oliva);font-size:12px">${esc(k.split('|')[0])}</span></td><td class="v">${f(v)}</td></tr>`).join('')}</table>` : vacioP();
+    h += `<div class="panel ancho"><div class="cab"><h2>Top 10 de productos</h2></div><div class="dos"><div><div class="sub4">Por unidades</div>${rkP(top(prodU), n0)}</div><div><div class="sub4">Por $ a costo</div>${rkP(top(prodV), plata)}</div></div></div>`;
+    // 8. Top 10 Quién o qué
+    const rkO = g => { const arr = [...agrupar(P.filter(x => x.origen_grupo === g), x => x.origen_id, x => x.unidades)].sort((a, b) => b[1] - a[1]).slice(0, 10); return arr.length ? `<table class="rk">${arr.map(([id, u], i) => `<tr><td class="p">${i + 1}</td><td>${esc(nomL(id))}</td><td class="v">${n0(u)} u. · ${pct(u, sumU(P.filter(x => x.origen_grupo === g)))}%</td></tr>`).join('')}</table>` : vacioP(); };
+    h += `<div class="panel ancho"><div class="cab"><h2>Top 10 de Quién o qué</h2></div><div class="dos"><div><div class="sub4">Personas</div>${rkO('persona')}</div><div><div class="sub4">Situaciones · "Llegó así"</div>${rkO('llego')}</div></div></div>`;
+    // 9. Detalle
+    h += `<div class="panel ancho"><div class="cab"><h2>Detalle del período (${P.length})</h2></div>${P.length ? `<div class="det"><table class="pl"><thead><tr>${COLS_DET.map(c => `<th${c[2] ? ' style="text-align:right"' : ''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${P.slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id).map(x => `<tr>${COLS_DET.map(c => `<td${c[2] ? ' class="num"' : ''}>${esc(c[1](x, true))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : vacioP('No hay mermas en el período con estos filtros.')}</div>`;
+    h += '</div>';
+    $('dash').innerHTML = h;
+    $('evo').onclick = e => { const b = e.target.closest('button'); if (!b) return; EVO_PLATA = b.dataset.p === '1'; pintarDash(); };
+  }
+  const vacioP = m => `<div class="vacio">${m || 'Todavía no hay mermas en el período.'}</div>`;
+  const COLS_DET = [
+    ['Ev.', x => x.evento], ['Fecha', x => fDMY(x.fecha)], ['Producto', x => x.producto], ['SKU', x => x.sku], ['Unidades', (x, t) => t ? n0(x.unidades) : x.unidades, 1],
+    ['Causa', x => nomL(x.causa_id)], ['Quién o qué', x => nomL(x.origen_id)], ['Grupo', x => GRUPO[x.origen_grupo] || ''], ['Encargado', x => nomL(x.encargado_id)],
+    ['Área', x => nomL(x.area_id)], ['Ruta', x => x.ruta_id ? nomL(x.ruta_id) : ''], ['Observaciones', x => x.obs || ''],
+    ['Costo unit.', (x, t) => x.costo_unit == null ? (t ? 'sin costo' : '') : (t ? plata(x.costo_unit) : Number(x.costo_unit)), 1],
+    ['Valor $', (x, t) => x.valor == null ? '' : (t ? plata(x.valor) : Number(x.valor)), 1],
+    ['Estado', x => x.baja ? 'Dada de baja' : 'Guardada'], ['Cargó', x => x.cargado_por_nombre || ''], ['Cargado el', x => fDH(x.cargado_en)],
+  ];
+
+  // ── Gráficos (SVG propio, paleta del depósito) ─────────────────────────────
+  function hbar(rows) {
+    const max = Math.max(1, ...rows.map(r => r[1])), alto = 30, W = 640, L = 150, R = 110;
+    const H = rows.length * alto + 6;
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${rows.map((r, i) => {
+      const y = i * alto + 4, w = (W - L - R) * r[1] / max;
+      return `<text x="${L - 10}" y="${y + 17}" text-anchor="end" font-size="14" fill="${COL.n}">${esc(r[0])}</text>
+        <rect x="${L}" y="${y + 3}" width="${Math.max(w, r[1] > 0 ? 2 : 0)}" height="20" rx="2" fill="${i === 0 ? COL.a : COL.o}"/>
+        <text x="${L + w + 8}" y="${y + 18}" font-size="14" font-weight="600" fill="${COL.n}">${n0(r[1])}${r[2] ? ` <tspan fill="${COL.o}" font-weight="400">· ${r[2]}</tspan>` : ''}</text>`;
+    }).join('')}</svg>`;
+  }
+  function vbar(rows, fmt) {
+    const W = 640, H = 230, B = 34, T = 24, max = Math.max(1, ...rows.map(r => r[1])), bw = (W - 20) / rows.length;
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img"><line x1="10" x2="${W - 10}" y1="${H - B}" y2="${H - B}" stroke="${COL.r}"/>${rows.map((r, i) => {
+      const h = (H - B - T) * r[1] / max, x = 10 + i * bw + bw * .2, w = bw * .6, y = H - B - h;
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${COL.a}" stroke="${COL.m}" stroke-width="1"/>
+        <text x="${x + w / 2}" y="${y - 7}" text-anchor="middle" font-size="14" font-weight="700" fill="${COL.n}">${fmt(r[1])}</text>
+        <text x="${x + w / 2}" y="${H - B + 17}" text-anchor="middle" font-size="13" fill="${COL.o}">${esc(r[0])}</text>
+        <text x="${x + w / 2}" y="${H - B + 31}" text-anchor="middle" font-size="11" fill="#8d846e">${esc(r[2] || '')}</text>`;
+    }).join('')}</svg>`;
+  }
+  function linea(rows, fmt) {
+    const W = 1200, H = 260, L = 20, R = 20, T = 30, B = 32, max = Math.max(1, ...rows.map(r => r[1]));
+    const sx = i => L + (W - L - R) * (rows.length === 1 ? .5 : i / (rows.length - 1)), sy = v => H - B - (H - B - T) * v / max;
+    const pts = rows.map((r, i) => sx(i) + ',' + sy(r[1])).join(' ');
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">
+      ${[0, .5, 1].map(f => `<line x1="${L}" x2="${W - R}" y1="${sy(max * f)}" y2="${sy(max * f)}" stroke="#ebe4d4"/>`).join('')}
+      <polygon points="${sx(0)},${H - B} ${pts} ${sx(rows.length - 1)},${H - B}" fill="${COL.a}" opacity=".18"/>
+      <polyline points="${pts}" fill="none" stroke="${COL.o}" stroke-width="3" stroke-linejoin="round"/>
+      ${rows.map((r, i) => `<circle cx="${sx(i)}" cy="${sy(r[1])}" r="5" fill="${COL.a}" stroke="${COL.o}" stroke-width="2"/>
+        <text x="${sx(i)}" y="${sy(r[1]) - 11}" text-anchor="middle" font-size="13" font-weight="600" fill="${COL.n}">${fmt(r[1])}</text>
+        <text x="${sx(i)}" y="${H - 10}" text-anchor="middle" font-size="13" fill="${COL.o}">${esc(r[0])}</text>`).join('')}</svg>`;
+  }
+  function apiladas(labels, ser) {
+    const W = 1200, H = 280, B = 30, T = 22, tot = labels.map((_, i) => ser.reduce((s, x) => s + x.v[i], 0)), max = Math.max(1, ...tot), bw = (W - 20) / labels.length;
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img"><line x1="10" x2="${W - 10}" y1="${H - B}" y2="${H - B}" stroke="${COL.r}"/>${labels.map((lb, i) => {
+      let y = H - B; const x = 10 + i * bw + bw * .18, w = bw * .64;
+      const seg = ser.map(s => { const h = (H - B - T) * s.v[i] / max; y -= h; return s.v[i] ? `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${s.c}" stroke="#fff" stroke-width=".6"><title>${esc(s.n)}: ${n0(s.v[i])}</title></rect>` : ''; }).join('');
+      return seg + (tot[i] ? `<text x="${x + w / 2}" y="${y - 6}" text-anchor="middle" font-size="13" font-weight="700" fill="${COL.n}">${n0(tot[i])}</text>` : '') + `<text x="${x + w / 2}" y="${H - 10}" text-anchor="middle" font-size="13" fill="${COL.o}">${esc(lb)}</text>`;
+    }).join('')}</svg>`;
+  }
+  function matriz(P) {
+    const causas = deLista('causa').filter(c => c.activo || P.some(x => x.causa_id === c.id)), areas = deLista('area').filter(a => a.activo || P.some(x => x.area_id === a.id));
+    const m = new Map(); P.forEach(x => { const k = x.causa_id + '|' + x.area_id; m.set(k, (m.get(k) || 0) + x.unidades); });
+    const max = Math.max(1, ...m.values());
+    const celda = v => { if (!v) return '<td style="color:#c9c0aa">·</td>'; const a = .12 + .88 * v / max; return `<td style="background:rgba(253,204,0,${a.toFixed(2)});${a > .75 ? 'font-weight:700' : ''}">${n0(v)}</td>`; };
+    return `<div style="overflow:auto"><table class="mz"><thead><tr><th>Causa</th>${areas.map(a => `<th>${esc(a.nombre)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${causas.map(c => {
+      const fila = areas.map(a => m.get(c.id + '|' + a.id) || 0), t = fila.reduce((s, v) => s + v, 0);
+      return `<tr><td>${esc(c.nombre)}</td>${fila.map(celda).join('')}<td class="t">${t ? n0(t) : '·'}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
+
+  // ── Excel del detalle ──────────────────────────────────────────────────────
+  function cargarXLSX() { return window.XLSX ? Promise.resolve() : new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js'; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar el generador de Excel.')); document.head.appendChild(s); }); }
+  async function exportar() {
+    try {
+      await cargarXLSX();
+      const P = D.registros.filter(pasaFiltros).filter(x => x.fecha >= DF.desde && x.fecha <= DF.hasta).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id);
+      if (!P.length) return toast('No hay registros para exportar con estos filtros.', true);
+      const filas = [COLS_DET.map(c => c[0])].concat(P.map(x => COLS_DET.map(c => c[1](x, false))));
+      const ws = XLSX.utils.aoa_to_sheet(filas);
+      ws['!cols'] = COLS_DET.map(c => ({ wch: ['Producto', 'Observaciones'].includes(c[0]) ? 36 : 14 }));
+      COLS_DET.forEach((c, i) => { const a = XLSX.utils.encode_cell({ r: 0, c: i }); ws[a].s = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '383120' } } }; });
+      for (let r = 1; r <= P.length; r++) ['Costo unit.', 'Valor $'].forEach(n => { const a = XLSX.utils.encode_cell({ r, c: COLS_DET.findIndex(c => c[0] === n) }); if (ws[a]) ws[a].z = '"$" #,##0.00'; });
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Mermas');
+      XLSX.writeFile(wb, `Mermas ${DF.desde} a ${DF.hasta}.xlsx`);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // ── Arranque ───────────────────────────────────────────────────────────────
+  (async () => {
+    const s = await GBAuth.requireAuth();
+    if (!s) return;
+    UID = s.user.id;
+    try { YO = await api('vista=yo'); }
+    catch (e) { $('main').innerHTML = `<div class="vacio">${esc(e.message)}</div>`; $('quien').textContent = s.nombre || ''; return; }
+    HOY = YO.hoy; ponerListas(YO.listas);
+    $('quien').textContent = YO.nombre + ' · Salir';
+    ir();
+  })();
+  $('quien').onclick = () => { if (confirm('¿Cerrar sesión?')) GBAuth.signOut(); };
+})();
+</script>
+</body>
+</html>
