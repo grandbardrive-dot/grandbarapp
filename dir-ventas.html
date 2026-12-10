@@ -30,6 +30,14 @@
   .per{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:3px;flex-wrap:wrap}
   .per button{border:0;background:none;font:inherit;font-size:12.5px;font-weight:700;color:var(--muted);padding:7px 12px;border-radius:8px;cursor:pointer}
   .per button.on{background:var(--navy);color:#fff}
+  /* Fechas elegidas (10/12/2026). */
+  .rango{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 12px}
+  .rango[hidden]{display:none}
+  .rango label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:700;color:var(--muted)}
+  .rango input{border:1px solid var(--line);border-radius:9px;padding:7px 10px;font:inherit;font-size:13px;color:var(--ink);background:#fff}
+  .rango .ver-r{border:0;border-radius:9px;background:var(--navy);color:#fff;font:inherit;font-size:12.5px;font-weight:700;padding:9px 16px;cursor:pointer}
+  .rango .rh{font-size:11.5px;color:var(--muted);flex:1 1 260px;line-height:1.5}
+  .rango .rerr{flex-basis:100%;font-size:12px;color:var(--red,#b3261e);font-weight:600}
   .estado{font-size:11.5px;color:var(--muted);margin:2px 0 14px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   .estado .pt{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block}
   .estado .pt.viejo{background:var(--amber)}
@@ -86,8 +94,15 @@
       <span class="sp"></span>
       <div class="ic-btn" title="Novedades"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 21a2 2 0 0 0 4 0"/></svg></div>
       <div class="per" id="per">
-        <button data-p="hoy">Hoy</button><button data-p="semana">Esta semana</button><button data-p="mes" class="on">Este mes</button><button data-p="mes_anterior">Mes anterior</button><button data-p="anio">En el año</button>
+        <button data-p="hoy">Hoy</button><button data-p="semana">Esta semana</button><button data-p="mes" class="on">Este mes</button><button data-p="mes_anterior">Mes anterior</button><button data-p="anio">En el año</button><button data-p="rango">Elegir fechas</button>
       </div>
+    </div>
+    <div class="rango" id="rangoBox" hidden>
+      <label>Desde<input type="date" id="rDesde" min="2025-01-01"></label>
+      <label>Hasta<input type="date" id="rHasta" min="2025-01-01"></label>
+      <button class="ver-r" id="rVer" type="button">Ver</button>
+      <span class="rh">Para un solo día, poné la misma fecha en las dos o dejá "Hasta" vacío. Hasta un año por vez; hay ventas desde enero de 2025.</span>
+      <span class="rerr" id="rErr" hidden></span>
     </div>
     <div class="estado" id="estado"><span class="pt"></span> Cargando…</div>
 
@@ -122,6 +137,9 @@
   const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const hub=supabase.createClient(HUB.url,HUB.key);
   let PER='mes', D=null, ultima=null, cargando=false;
+  // Fechas elegidas (10/12/2026): PER='rango' y RANGO={desde,hasta}. clave() distingue un rango de otro.
+  let RANGO=null;
+  const clave=()=>PER==='rango'&&RANGO?'rango:'+RANGO.desde+':'+RANGO.hasta:PER;
   // Fernando ve solo los números. El detalle de la carga desde CUBO (percepciones, días que se
   // vuelven a bajar, hora de la corrida) queda para la vista embebida del equipo (17/11/2026).
   const EMB=document.documentElement.classList.contains('gb-embed');
@@ -186,7 +204,7 @@
   }
   // Rótulos de las comparaciones (30/10/2026): "vs mes anterior" y "vs año anterior" en el
   // período "Este mes"; en los otros períodos, el que corresponda.
-  const etqAnt=()=>({hoy:'vs mismo día sem. pasada',semana:'vs semana anterior',mes:'vs mes anterior',mes_anterior:'vs mes anterior'}[PER]||'vs período anterior');
+  const etqAnt=()=>(PER==='rango'&&D&&D.anterior&&D.anterior.corto)||({hoy:'vs mismo día sem. pasada',semana:'vs semana anterior',mes:'vs mes anterior',mes_anterior:'vs mes anterior'}[PER]||'vs período anterior');
   const ETQ_ANIO='vs año anterior';
   // Cuadro de comparación: en cada renglón se marca con ✓ al equipo que va mejor.
   function versus(a,an,y){
@@ -321,31 +339,63 @@
 
   async function cargar(){
     if(cargando){ otraVez=true; return; } cargando=true;
-    const pedido=PER;
+    const pedido=clave();
     try{
       const { data:{ session } }=await hub.auth.getSession();
       if(!session){ location.href='index.html'; return; }
-      const r=await fetch(FN+'?periodo='+encodeURIComponent(PER),{headers:{Authorization:'Bearer '+session.access_token}});
+      const qs=PER==='rango'&&RANGO?'?desde='+encodeURIComponent(RANGO.desde)+'&hasta='+encodeURIComponent(RANGO.hasta):'?periodo='+encodeURIComponent(PER);
+      const r=await fetch(FN+qs,{headers:{Authorization:'Bearer '+session.access_token}});
       const d=await r.json().catch(()=>({}));
+      if(r.status===400&&pedido===clave()){   // fechas que no se pueden mostrar: se dice por qué, sin reintentar
+        D=null; $('cuerpo').innerHTML='<div class="card vacio">'+esc(d.error||'Revisá las fechas elegidas.')+'</div>';
+        $('estado').innerHTML='<span class="pt viejo"></span> Revisá las fechas.'; return;
+      }
       if(!r.ok) throw new Error(d.error||('Error '+r.status));
-      if(pedido!==PER) return;      // mientras cargaba, eligieron otro período
-      D=d; ultima=new Date(); reintento[pedido]=false; pintar(); pintarEstado();
+      if(pedido!==clave()) return;      // mientras cargaba, eligieron otro período
+      d._clave=pedido; D=d; ultima=new Date(); reintento[pedido]=false; pintar(); pintarEstado();
     }catch(e){
       // 20/11/2026: la primera vez que falla un período se reintenta enseguida (la base suele estar
       // "fría" y el segundo pedido ya entra). El mensaje ya no repite el error del servidor, y si lo
       // que está en pantalla es de otro período, se avisa en vez de dejarlo como si fuera este.
-      if(pedido===PER && !reintento[pedido]){ reintento[pedido]=true; setTimeout(cargar,1500); }
-      else if(!D || D.periodo!==PER) $('cuerpo').innerHTML='<div class="card vacio">No se pudieron calcular las ventas. Se vuelve a intentar en unos minutos.</div>';
+      if(pedido===clave() && !reintento[pedido]){ reintento[pedido]=true; setTimeout(cargar,1500); }
+      else if(!D || D._clave!==clave()) $('cuerpo').innerHTML='<div class="card vacio">No se pudieron calcular las ventas. Se vuelve a intentar en unos minutos.</div>';
       $('estado').innerHTML='<span class="pt viejo"></span> No se pudo actualizar. Se reintenta sola.';
     }finally{ cargando=false; if(otraVez){ otraVez=false; cargar(); } }
   }
   let otraVez=false; const reintento={};
 
+  const marcar=p=>$('per').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.p===p));
   $('per').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    // "Elegir fechas" abre el cuadro; el período cambia recién al tocar "Ver".
+    if(b.dataset.p==='rango'){
+      const box=$('rangoBox'); box.hidden=!box.hidden;
+      if(!box.hidden){
+        if(!$('rDesde').value && D && D.actual){ $('rDesde').value=D.actual.desde; $('rHasta').value=D.actual.hasta; }
+        $('rDesde').focus();
+      }
+      return;
+    }
+    $('rangoBox').hidden=true;
     if(b.dataset.p===PER) return;
-    PER=b.dataset.p; $('per').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+    PER=b.dataset.p; marcar(PER);
     D=null; $('cuerpo').innerHTML='<div class="card vacio">Calculando las ventas…</div>'; cargar();
   });
+  const hoyAR=()=>new Date(Date.now()-3*3600*1000).toISOString().slice(0,10);
+  $('rDesde').max=$('rHasta').max=hoyAR();
+  function verRango(){
+    const de=$('rDesde').value, ha=$('rHasta').value||de, err=$('rErr');
+    const mal=t=>{ err.textContent=t; err.hidden=false; };
+    err.hidden=true;
+    if(!de) return mal('Elegí la fecha "desde".');
+    if(de>hoyAR()) return mal('Todavía no hay ventas de esa fecha.');
+    if(ha<de) return mal('La fecha "hasta" tiene que ser posterior a la fecha "desde".');
+    if((Date.parse(ha)-Date.parse(de))/864e5+1>366) return mal('Elegí un período de hasta un año.');
+    if(!$('rHasta').value) $('rHasta').value=de;
+    RANGO={desde:de,hasta:ha}; PER='rango'; marcar('rango');
+    D=null; $('cuerpo').innerHTML='<div class="card vacio">Calculando las ventas…</div>'; cargar();
+  }
+  $('rVer').onclick=verRango;
+  ['rDesde','rHasta'].forEach(id=>$(id).addEventListener('keydown',e=>{ if(e.key==='Enter') verRango(); }));
   cargar();
   // Se mantiene al día sola: cada 5 minutos (CUBO se baja cada 20) y al volver a la pestaña.
   setInterval(()=>{ if(!document.hidden) cargar(); },5*60*1000);

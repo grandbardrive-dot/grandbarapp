@@ -11,6 +11,11 @@
 //     y los ajustes (rubros 06 y 14). Las notas de débito (cheques rechazados) no son venta.
 //   GET ?periodo=hoy|semana|mes|mes_anterior|anio  (o ?desde=AAAA-MM-DD&hasta=AAAA-MM-DD)
 //   Devuelve el período, el período anterior equivalente y el mismo del año pasado.
+//   Fechas elegidas (10/12/2026, pedido del usuario: "que pueda elegir una fecha o periodo
+//   especifico"): ?desde&hasta, hasta un año por vez y nunca después de hoy. Un día se compara con
+//   el mismo día de la semana anterior; meses completos, con los meses anteriores; días de un mismo
+//   mes, con los mismos días del mes anterior; lo demás, con los N días anteriores. Las ventas
+//   empiezan el 02/01/2025: una comparación que cae antes no se muestra (daría todo en cero).
 //   Equipos (30/10/2026): a qué equipo va cada vendedor, según su usuario del Portal:
 //   ON (canal on), OFF Mendoza (canal off), San Luis (región san_luis) y Mayoristas y otros
 //   (rol mayorista y los códigos sin usuario: Mayorista Mendoza, Mercado Libre…).
@@ -47,17 +52,38 @@ const mover = (d, meses, anios = 0) => {
   return dia(yy, mm, Math.min(d.getUTCDate(), finDeMes(yy, mm)));
 };
 
+const PRIMER_DIA = '2025-01-01';   // las ventas de CUBO en la base empiezan el 02/01/2025
 function periodos(p, qd, qh) {
   const a = new Date(Date.now() - 3 * 3600 * 1000);
   const hoy = dia(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate());
   const y = hoy.getUTCFullYear(), m = hoy.getUTCMonth();
   const R = (d, h) => ({ desde: iso(d), hasta: iso(h) });
-  if (/^\d{4}-\d{2}-\d{2}$/.test(qd || '') && /^\d{4}-\d{2}-\d{2}$/.test(qh || '') && qd <= qh) {
-    const d = new Date(qd + 'T12:00:00Z'), h = new Date(qh + 'T12:00:00Z');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(qd || '') && /^\d{4}-\d{2}-\d{2}$/.test(qh || '')) {
+    if (qd > qh) return { error: 'La fecha "desde" tiene que ser anterior a la fecha "hasta".' };
+    const d = new Date(qd + 'T12:00:00Z');
+    if (d > hoy) return { error: 'Todavía no hay ventas de esa fecha.' };
+    const h = new Date(Math.min(new Date(qh + 'T12:00:00Z').getTime(), hoy.getTime()));
     const n = Math.round((h - d) / 864e5) + 1;
-    return { titulo: 'Rango elegido', actual: R(d, h),
-      anterior: { ...R(new Date(d - n * 864e5), new Date(d - 864e5)), titulo: `los ${n} días anteriores` },
-      anio: { ...R(mover(d, 0, -1), mover(h, 0, -1)), titulo: 'las mismas fechas del año pasado' } };
+    if (n > 366) return { error: 'Elegí un período de hasta un año.' };
+    const dy = d.getUTCFullYear(), dm = d.getUTCMonth(), hy = h.getUTCFullYear(), hm = h.getUTCMonth();
+    const mesesEnteros = d.getUTCDate() === 1 && h.getUTCDate() === finDeMes(hy, hm);
+    let anterior;
+    if (n === 1) {
+      const s = new Date(d - 7 * 864e5);
+      anterior = { ...R(s, s), titulo: 'el mismo día de la semana anterior', corto: 'vs mismo día sem. anterior' };
+    } else if (mesesEnteros) {
+      const k = (hy * 12 + hm) - (dy * 12 + dm) + 1, pi = mover(d, -k), pf = mover(dia(hy, hm, 1), -k);
+      anterior = { ...R(pi, dia(pf.getUTCFullYear(), pf.getUTCMonth(), finDeMes(pf.getUTCFullYear(), pf.getUTCMonth()))),
+        titulo: k === 1 ? 'el mes anterior completo' : `los ${k} meses anteriores`, corto: k === 1 ? 'vs mes anterior' : 'vs meses anteriores' };
+    } else if (dy === hy && dm === hm) {
+      anterior = { ...R(mover(d, -1), mover(h, -1)), titulo: 'los mismos días del mes anterior', corto: 'vs mes anterior' };
+    } else {
+      anterior = { ...R(new Date(d - n * 864e5), new Date(d - 864e5)), titulo: `los ${n} días anteriores`, corto: 'vs período anterior' };
+    }
+    const anio = { ...R(mover(d, 0, -1), mover(h, 0, -1)), titulo: n === 1 ? 'la misma fecha del año pasado' : 'las mismas fechas del año pasado' };
+    return { titulo: n === 1 ? 'Día elegido' : 'Período elegido', rango: true, actual: R(d, h),
+      anterior: anterior.desde >= PRIMER_DIA ? anterior : null,
+      anio: anio.desde >= PRIMER_DIA ? anio : null };
   }
   switch (p) {
     case 'hoy': {
@@ -163,6 +189,7 @@ exports.handler = async (event) => {
 
     const qp = event.queryStringParameters || {};
     const P = periodos(qp.periodo || 'mes', qp.desde, qp.hasta);
+    if (P.error) return json(400, { error: P.error });
     // La última vez que la tarea de ventas leyó CUBO bien. El "actualizado" de las ventas es
     // la última factura cargada: un domingo o un feriado no hay facturas y la pantalla decía
     // que la carga "se demoró" aunque anduviera bien (19/10/2026).
@@ -208,9 +235,9 @@ exports.handler = async (event) => {
     const skus = (actual.por_producto || []).map(x => x.sku).filter(Boolean);
     const [prodAnt, prodAnio] = await Promise.all([anterior ? ventasSkus(P.anterior, skus) : [], anio ? ventasSkus(P.anio, skus) : []]);
     return json(200, {
-      periodo: qp.periodo || 'mes', titulo: P.titulo,
+      periodo: P.rango ? 'rango' : (qp.periodo || 'mes'), titulo: P.titulo,
       actual,
-      anterior: anterior ? { ...soloTotales(anterior), por_producto: prodAnt, titulo: P.anterior.titulo } : null,
+      anterior: anterior ? { ...soloTotales(anterior), por_producto: prodAnt, titulo: P.anterior.titulo, corto: P.anterior.corto || null } : null,
       anio: anio ? { ...soloTotales(anio), por_producto: prodAnio, titulo: P.anio.titulo } : null,
       generado: new Date().toISOString(),
       sync,
