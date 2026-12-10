@@ -532,14 +532,16 @@ function renderEquipo() {
 }
 
 // ── Helpers compartidos 5T (nueva estructura: 1 hoja, match por nombre) ──────
+// Las 5 marcas de la Convivencia Campari (mismas que Incentivos; Bulldog y Cinzano van en "Others").
 const _MARCAS_5T_SUP = [
-  { nombre:'Aperol',         col:'aperol'         },
-  { nombre:'Bulldog',        col:'bulldog'         },
-  { nombre:'Campari',        col:'campari'         },
-  { nombre:'Cinzano',        col:'cinzano'         },
-  { nombre:'Cynar',          col:'cynar'           },
-  { nombre:'Skyy Infussion', col:'skyy infussion'  },
+  { nombre:'Aperol',   col:'aperol'  },
+  { nombre:'Campari',  col:'campari' },
+  { nombre:'Cynar',    col:'cynar'   },
+  { nombre:'Skyy Inf', col:'skyy'    },
+  { nombre:'Others',   col:'others'  },
 ];
+// Trimestre en curso (Q), igual que Incentivos: ej. en diciembre "Q4 2026 · oct a dic".
+function _trim5T(){ const M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic']; const d=new Date(), q=Math.floor(d.getMonth()/3); return 'Q'+(q+1)+' '+d.getFullYear()+' · '+M[q*3]+' a '+M[q*3+2]; }
 let _sheet5TSupCache = null;
 
 function _normStr5T(s) {
@@ -586,13 +588,21 @@ function _parseSheet5T(text) {
   return mapa;
 }
 
+// Antes leía una planilla de Google; desde 10/12/2026 sale de las ventas reales
+// (RPC cobertura_5t = trimestre en curso), igual que Incentivos.
 async function _getSheet5T() {
   if (_sheet5TSupCache !== null) return _sheet5TSupCache;
-  const SHEET_BASE = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQqUyLV4D_AsvxDat8KRQ270n7FYsgUlWSlH-HQ1F3zLwCYuOx6vXYS9CUY3tIyGw/pub?output=csv';
+  const mapa = new Map();
   try {
-    const r = await fetch(SHEET_BASE);
-    _sheet5TSupCache = r.ok ? _parseSheet5T(await r.text()) : new Map();
-  } catch { _sheet5TSupCache = new Map(); }
+    const { data } = await sb.rpc('cobertura_5t', {});
+    (data || []).forEach(r => {
+      const cod = String(r.cliente_codigo ?? '').trim().replace(/^0+/, '') || '0';
+      if (cod === '0') return;
+      const entry = {}; _MARCAS_5T_SUP.forEach(m => { entry[m.col] = !!r[m.col]; });
+      mapa.set(cod, entry);
+    });
+  } catch (e) {}
+  _sheet5TSupCache = mapa;
   return _sheet5TSupCache;
 }
 
@@ -611,7 +621,7 @@ function _buscarCliente5T(mapa, codigoCrudo) {
 // ── Tab: Cobertura 5T ─────────────────────────────────────────────────────────
 async function renderCobertura5T() {
   const el = document.getElementById('content-5t');
-  el.innerHTML = `<div class="spinner-center"><span class="sp"></span> Cargando datos de Google Sheets…</div>`;
+  el.innerHTML = `<div class="spinner-center"><span class="sp"></span> Cargando ventas del trimestre…</div>`;
 
   const mapa = await _getSheet5T();
   const MARCAS = _MARCAS_5T_SUP;
@@ -639,7 +649,7 @@ async function renderCobertura5T() {
   const cols = `34px 1fr ${MARCAS.map(()=>'44px').join(' ')}`;
 
   el.innerHTML = `
-    <div class="section-title">Clientes en plan 5T — ${['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][new Date().getMonth()]} ${new Date().getFullYear()}</div>
+    <div class="section-title">Convivencia Campari — ${_trim5T()}</div>
     <div class="det-section">
       <div class="cov-header" style="grid-template-columns:${cols}">
         <span></span><span>Vendedor</span>
@@ -1039,7 +1049,7 @@ async function renderOwStats() {
 // ── Tab 5: Cobertura 5T (Owner dashboard) ─────────────────────────────────────
 async function renderOw5T() {
   const el = document.getElementById('ow-5t');
-  el.innerHTML = '<div class="spinner-center"><span class="sp"></span> Cargando datos de Google Sheets…</div>';
+  el.innerHTML = '<div class="spinner-center"><span class="sp"></span> Cargando ventas del trimestre…</div>';
 
   const mapa  = await _getSheet5T();
   const MARCAS = _MARCAS_5T_SUP;
@@ -1068,11 +1078,11 @@ async function renderOw5T() {
 
   el.innerHTML=`
     <div class="ow-kpi-grid" style="grid-template-columns:1fr 1fr">
-      <div class="ow-kpi"><div class="ow-kpi-val">${globalPct}%</div><div class="ow-kpi-lbl">Cobertura ${['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][new Date().getMonth()]}</div></div>
+      <div class="ow-kpi"><div class="ow-kpi-val">${globalPct}%</div><div class="ow-kpi-lbl">Cobertura ${_trim5T()}</div></div>
       <div class="ow-kpi"><div class="ow-kpi-val">${globalCumple}/${globalTot}</div><div class="ow-kpi-lbl">Clientes con cobertura</div></div>
     </div>
 
-    <div class="ow-sec-title">Por vendedor — ${['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][new Date().getMonth()]} ${new Date().getFullYear()}</div>
+    <div class="ow-sec-title">Por vendedor — ${_trim5T()}</div>
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin-bottom:14px">
       <div class="ow-5t-grid ow-5t-hdr" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--azul)">
         <span>Vendedor</span>

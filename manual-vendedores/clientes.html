@@ -426,40 +426,23 @@ body { background:transparent !important; }
     } catch (e) {}
   }
 
-  // ── Llamador "Sin Campari" (lee el Sheet del Plan Campari 5T, solo lectura) ──
-  const SHEET_BASE_5T = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQqUyLV4D_AsvxDat8KRQ270n7FYsgUlWSlH-HQ1F3zLwCYuOx6vXYS9CUY3tIyGw/pub?output=csv';
-  const _campariMap = new Map();   // codigo normalizado → compró Campari este mes (bool)
+  // ── Llamador "Sin Campari" ──
+  // Desde 10/12/2026 sale de las ventas reales (misma lista que Incentivos › Cobertura Campari):
+  // clientes de su cartera que NO compraron ninguna de las 5 marcas en el trimestre en curso (Q).
+  // OFF Mendoza: solo vinotecas. Antes se leía una planilla de Google.
+  const _sinCampari = new Set();   // codigo normalizado → sin Campari en el trimestre
   let _campariLoaded = false;
 
   function normCod5T(s) { return String(s ?? '').trim().replace(/^0+/, '') || '0'; }
-  function splitCSV5T(line) {
-    const r = []; let cur = '', q = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') q = !q;
-      else if (ch === ',' && !q) { r.push(cur.trim()); cur = ''; }
-      else cur += ch;
-    }
-    r.push(cur.trim()); return r;
-  }
 
-  // Lee el Sheet UNA vez, arma el mapa codigo→compróCampari y re-renderiza con los llamadores.
   async function cargarCampari5T() {
     try {
-      const resp = await fetch(SHEET_BASE_5T);
+      const resp = await fetch('/.netlify/functions/campari-sinventa');
       if (!resp.ok) return;
-      const text = (await resp.text()).replace(/^﻿/, '');
-      const lines = text.split(/\r?\n/).filter(l => l.trim());
-      if (lines.length < 2) return;
-      const header = splitCSV5T(lines[0]).map(h => h.toLowerCase().trim());
-      const idxCampari = header.findIndex(h => h === 'campari');
-      if (idxCampari < 0) return;   // sin columna campari → no se puede determinar, no marcar
-      for (let i = 1; i < lines.length; i++) {
-        const cols = splitCSV5T(lines[i]);
-        const cod = normCod5T(cols[0]);
-        if (!cod || cod === '0') continue;
-        _campariMap.set(cod, cols[idxCampari] === '1');
-      }
+      const d = await resp.json();
+      const v = d && d.porVendedor && d.porVendedor[String(vendedor.codigo)];
+      if (!v) return;
+      (v.p3 || []).forEach(c => _sinCampari.add(normCod5T(c.codigo)));
       _campariLoaded = true;
       filtrar();   // re-render con los llamadores (respeta búsqueda/filtro actuales)
     } catch { /* sin conexión / error → la lista queda sin llamadores, no rompe */ }
@@ -485,7 +468,7 @@ body { background:transparent !important; }
 
     filtrar();
     renderRuta();        // Ruta de hoy (Agenda Eficiente) si viene desde el Hub
-    cargarCampari5T();   // no bloqueante: agrega los llamadores "Sin Campari" cuando llega el Sheet
+    cargarCampari5T();   // no bloqueante: agrega los llamadores "Sin Campari" cuando llegan los datos
     cargarCuboYCompras(); // no bloqueante: misma lista y mismas marcas que Clientes del portal
   }
 
@@ -576,9 +559,9 @@ body { background:transparent !important; }
         ? `<span class="client-pct">${v.porcentaje_total}%</span><span class="client-fecha">${fmtFecha(v.fecha)}</span>`
         : `<span class="pct-none">Sin visitas</span>`;
       const toggleBtn = `<button class="cli-toggle off" onclick="event.stopPropagation();toggleActivo('${c.id}')" title="Sacar de la cartera">✕ Quitar</button>`;
-      // Llamador "Sin Campari": solo si el Sheet está cargado, el cliente está en el Sheet y campari=0
+      // Llamador "Sin Campari": no compró ninguna de las 5 marcas Campari en el trimestre en curso
       const cod = normCod5T(c.codigo_cliente);
-      const sinCampari = _campariLoaded && _campariMap.has(cod) && _campariMap.get(cod) === false;
+      const sinCampari = _campariLoaded && _sinCampari.has(cod);
       return `<div class="client-card${sinCampari ? ' sin-campari' : ''}${activo ? '' : ' oculto'}" onclick="sel('${c.id}')">
         <div class="client-avatar">${c.logo_url ? `<img src="${esc(c.logo_url)}" alt="" onerror="this.parentElement.textContent='${emoji}'">` : emoji}</div>
         <div class="client-info">
