@@ -12,7 +12,7 @@
 //   Env: COBRANZAS_SERVICE_ROLE, HUB_SERVICE_ROLE
 // ============================================================
 
-const { regionDe } = require('./_equipo.js');
+const { esDelEquipo } = require('./_equipo.js');
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
 const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
 const COB_URL  = 'https://qpaoyfubyaloyhepatlm.supabase.co';
@@ -90,12 +90,7 @@ exports.handler = async (event) => {
     // Vendedores excluidos (25/11/2026, archivo de SHARE): no van en la lista (_vendedores-excluidos.js).
     const EX = await excluidos();
     const eqRes = await hub('usuarios?rol=eq.ventas&select=nombre,codigo_vendedor,canal,region');
-    const pc = String(perfil.canal || '').toLowerCase(), preg = regionDe(perfil);
-    const enEquipo = u => {
-      if (preg && regionDe(u) !== preg) return false;
-      const uc = String(u.canal || '').toLowerCase();
-      return !pc || pc === 'ambos' || uc === 'ambos' || pc === uc;
-    };
+    const enEquipo = u => esDelEquipo(perfil, u);   // regla en _equipo.js (la usa también planilla-cobranzas)
     const vendedoresHub = (await eqRes.json()) || [];
     const equipo = vendedoresHub.filter(u => !esExcluido(EX, u.codigo_vendedor)).filter(enEquipo).filter(u => u.codigo_vendedor);
 

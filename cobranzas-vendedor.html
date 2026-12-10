@@ -103,7 +103,9 @@
     /* Planilla de rendición de cobranzas */
     .plan-top{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:12px}
     .plan-fecha label{display:block;font-size:11.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
-    .plan-fecha input{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;font-size:14px;background:var(--card)}
+    .plan-fecha input,.plan-fecha select{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;font-size:14px;background:var(--card)}
+    .plan-fecha select{min-width:220px;max-width:100%}
+    .pl-como{border:1px solid #f0d9a8;background:#fff8ea;border-radius:10px;padding:9px 12px;font-size:13px;color:var(--ink);margin:0 0 12px}
     .plan-env{font-size:12.5px;color:var(--muted);flex:1;min-width:120px}
     .plan-env.ok{color:var(--green-d);font-weight:700}
     .plan-add{display:grid;grid-template-columns:repeat(6,1fr) auto;gap:8px;margin:0 0 16px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
@@ -256,10 +258,12 @@
       <!-- PLANILLA DE RENDICIÓN DE COBRANZAS (réplica de la de papel) -->
       <div id="vista-plan" style="display:none">
         <div class="plan-top">
+          <div class="plan-fecha" id="plComoBox" style="display:none"><label for="plComo">Planilla de</label><select id="plComo" onchange="plCambiarComo()"></select></div>
           <div class="plan-fecha"><label>Fecha de rendición</label><input id="plFecha" type="date"></div>
           <div id="plEnvEstado" class="plan-env"></div>
           <button class="btn-ok" id="plEnviar" onclick="enviarPlanilla()">📤 Enviar a Administración</button>
         </div>
+        <div class="pl-como" id="plComoAviso" style="display:none"></div>
         <div class="aviso" id="plErr" style="display:none"></div>
 
         <div class="plan-add">
@@ -632,15 +636,58 @@
     return { list, sum: list.reduce((a,x)=>a+x,0) };
   }
   let _planIni = false, _plSubir = null, _plFacts = [], _plSelFact = {};
+  // EL SUPERVISOR CARGA LA PLANILLA DE UN VENDEDOR DE SU EQUIPO (10/12/2026). PL_COMO = código
+  // del vendedor elegido en "Planilla de" ('' = la propia). Todo lo de la planilla (clientes,
+  // facturas, filas, comprobantes y el envío) viaja con ese código; la función valida que sea
+  // de su equipo. El historial y los recibos siguen siendo los propios.
+  let PL_COMO = "", PL_EQUIPO = null, PL_CLI = {};
+  const plComo = () => PL_COMO ? { como: PL_COMO } : {};
+  const plComoQS = () => PL_COMO ? "&como=" + encodeURIComponent(PL_COMO) : "";
+  const plComoNombre = () => { const v=(PL_EQUIPO||[]).find(x=>x.codigo===PL_COMO); return v ? v.nombre : ""; };
+  const plClientes = () => PL_COMO ? (PL_CLI[PL_COMO]||[]) : (CLIENTES||[]);
+  async function plCargarEquipo(){
+    if(PL_EQUIPO) return;
+    PL_EQUIPO = [];
+    try{
+      const r=await fetch("/.netlify/functions/planilla-cobranzas?que=equipo", { headers:{ Authorization:"Bearer "+token } });
+      const j=await r.json();
+      PL_EQUIPO = Array.isArray(j.equipo) ? j.equipo : [];
+    }catch(e){ PL_EQUIPO = []; }
+    if(!PL_EQUIPO.length) return;
+    const sel=document.getElementById("plComo"), box=document.getElementById("plComoBox");
+    sel.innerHTML = `<option value="">Mi planilla</option>` + PL_EQUIPO.map(v=>`<option value="${esc(v.codigo)}">${esc(v.nombre)} (${esc(v.codigo)})</option>`).join("");
+    box.style.display = "";
+  }
+  async function plCambiarComo(){
+    PL_COMO = (document.getElementById("plComo")||{}).value || "";
+    // Lo que estaba a medio cargar era de la otra planilla: se limpia.
+    ["plCodigo","plRazon","plFactura","plImporte","plEfectivo","plCheques","plReten","plTransf","plTarjeta","plEcheq","plEcheqFecha","plFechaCheque"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
+    document.getElementById("plFacturas").innerHTML=""; _plFacts=[]; _plSelFact={}; _plList={Transf:[],Cheques:[],Echeq:[]}; _plEchF=[]; plRenderChips();
+    const err=document.getElementById("plErr"); if(err){ err.textContent=""; err.style.display="none"; }
+    const av=document.getElementById("plComoAviso");
+    if(av){ av.style.display = PL_COMO ? "block" : "none"; av.innerHTML = PL_COMO ? `Estás cargando la planilla de <b>${esc(plComoNombre())}</b>: lo que cargues y envíes le llega a Administración a nombre de ${esc(plComoNombre())}, y ${esc(plComoNombre())} la ve en su panel.` : ""; }
+    const cod = PL_COMO;
+    if(cod && !PL_CLI[cod]){
+      PL_CLI[cod] = [];
+      try{
+        const r=await fetch("/.netlify/functions/planilla-cobranzas?que=clientes&como="+encodeURIComponent(cod), { headers:{ Authorization:"Bearer "+token } });
+        const j=await r.json(); PL_CLI[cod] = Array.isArray(j.clientes) ? j.clientes : [];
+      }catch(e){ delete PL_CLI[cod]; }
+    }
+    llenarClientesDatalist();
+    cargarPlanilla();
+  }
+  window.plCambiarComo = plCambiarComo;
   function llenarClientesDatalist(){
     const dl=document.getElementById("plCodigos"); if(!dl) return;
-    dl.innerHTML = (CLIENTES||[]).map(c=>`<option value="${esc(c.codigo||"")}">${esc(c.nombre||"")}</option>`).join("");
+    dl.innerHTML = plClientes().map(c=>`<option value="${esc(c.codigo||"")}">${esc(c.nombre||"")}</option>`).join("");
   }
   function abrirPlanilla(){
     const f=document.getElementById("plFecha"), fp=document.getElementById("plFechaPago");
     if(f && !f.value) f.value=hoyISO();
     if(fp && !fp.value) fp.value=(f&&f.value)||hoyISO();
     llenarClientesDatalist();
+    plCargarEquipo();
     if(!_planIni){ _planIni=true;
       if(f) f.addEventListener("change", ()=>{ const p=document.getElementById("plFechaPago"); if(p) p.value=f.value; cargarPlanilla(); });
       const file=document.getElementById("plFile"); if(file) file.addEventListener("change", subirArchivoElegido);
@@ -662,10 +709,10 @@
     const s=(v||"").trim(); if(!s) return "";
     const soloNum=s.replace(/\D/g,"");
     if(soloNum){
-      const hit=(CLIENTES||[]).find(c=>String(c.codigo||"").replace(/^0+/,"")===soloNum.replace(/^0+/,""));
+      const hit=plClientes().find(c=>String(c.codigo||"").replace(/^0+/,"")===soloNum.replace(/^0+/,""));
       return hit ? hit.codigo : soloNum;
     }
-    const hit=(CLIENTES||[]).find(c=>String(c.nombre||"").toLowerCase()===s.toLowerCase());
+    const hit=plClientes().find(c=>String(c.nombre||"").toLowerCase()===s.toLowerCase());
     return hit ? hit.codigo : s;
   }
 
@@ -679,11 +726,11 @@
     const req=++_plFactReq;  // evita que una respuesta vieja pise a una nueva
     cont.innerHTML=`<div class="pf-box"><div class="pf-msg">Buscando facturas…</div></div>`;
     try{
-      const r=await fetch("/.netlify/functions/planilla-cobranzas?que=facturas&codigo="+encodeURIComponent(cod), { headers:{ Authorization:"Bearer "+token } });
+      const r=await fetch("/.netlify/functions/planilla-cobranzas?que=facturas&codigo="+encodeURIComponent(cod)+plComoQS(), { headers:{ Authorization:"Bearer "+token } });
       const j=await r.json();
       if(req!==_plFactReq) return;  // llegó una búsqueda más nueva
       razon.value = j.razon_social || "";
-      if(j.ajeno){ cont.innerHTML=`<div class="pf-box"><div class="pf-msg">Ese cliente no figura en tu cartera.</div></div>`; return; }
+      if(j.ajeno){ cont.innerHTML=`<div class="pf-box"><div class="pf-msg">${PL_COMO?"Ese cliente no es de la cartera de "+esc(plComoNombre())+".":"Ese cliente no figura en tu cartera."}</div></div>`; return; }
       if(j.noExiste){ cont.innerHTML=`<div class="pf-box"><div class="pf-msg">No encontré un cliente con ese código.</div></div>`; return; }
       _plFacts = j.facturas||[];
       if(!_plFacts.length){ cont.innerHTML=`<div class="pf-box"><div class="pf-tit"><span>${esc(j.razon_social||"")}</span></div><div class="pf-msg">Este cliente no tiene facturas con saldo.</div></div>`; return; }
@@ -720,13 +767,16 @@
     const fe=f.echeq_fechas, det=Array.isArray(f.echeq_detalle)&&f.echeq_detalle.length===fe.length ? f.echeq_detalle : (fe.length===1 ? [f.echeq] : null);
     return `<div style="font-size:11px;color:var(--muted);font-weight:400;line-height:1.4">${fe.map((d,i)=>(det?fmtMoney(det[i])+" · ":"")+"se cobra el "+(d?fmtFecha(d):"—")).join("<br>")}</div>`;
   }
+  let _plReq=0;
   async function cargarPlanilla(){
     const body=document.getElementById("plBody"), foot=document.getElementById("plFoot"); if(!body) return;
     const fecha=(document.getElementById("plFecha")||{}).value || hoyISO();
+    const req=++_plReq;   // si cambian de vendedor o de fecha, una respuesta vieja no pisa a la nueva
     body.innerHTML = `<tr><td colspan="14" style="text-align:center;padding:24px;color:var(--muted)">Cargando…</td></tr>`;
     try{
-      const r=await fetch("/.netlify/functions/planilla-cobranzas?fecha="+encodeURIComponent(fecha), { headers:{ Authorization:"Bearer "+token } });
+      const r=await fetch("/.netlify/functions/planilla-cobranzas?fecha="+encodeURIComponent(fecha)+plComoQS(), { headers:{ Authorization:"Bearer "+token } });
       const j=await r.json();
+      if(req!==_plReq) return;
       if(j.error){ body.innerHTML=`<tr><td colspan="14" style="padding:20px;color:var(--coral)">${esc(j.error)}</td></tr>`; return; }
       const filas=j.filas||[];
       const est=document.getElementById("plEnvEstado"), btn=document.getElementById("plEnviar");
@@ -735,7 +785,7 @@
       if(j.envio && j.envio.enviada_at){ est.className="plan-env ok"; est.textContent="✓ Enviada a "+RINDE+" el "+new Date(j.envio.enviada_at).toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+". Si cargás o cambiás filas, reenviala."; if(btn) btn.textContent="📤 Reenviar a "+RINDE; }
       else { est.className="plan-env"; est.textContent="Cuando termines de cargar, tocá \"Enviar a "+RINDE+"\"."; if(btn) btn.textContent="📤 Enviar a "+RINDE; }
       plPintarSueltos(j.sueltos||[], filas);
-      if(!filas.length){ body.innerHTML=`<tr><td colspan="14" style="text-align:center;padding:24px;color:var(--muted)">📋 No cargaste filas para este día. Agregá la primera arriba.</td></tr>`; foot.innerHTML=""; return; }
+      if(!filas.length){ body.innerHTML=`<tr><td colspan="14" style="text-align:center;padding:24px;color:var(--muted)">${PL_COMO?"Todavía no hay filas de "+esc(plComoNombre())+" para este día. Agregá la primera arriba.":"📋 No cargaste filas para este día. Agregá la primera arriba."}</td></tr>`; foot.innerHTML=""; return; }
       const cel = (f,campo) => { const u=f[campo]; return u ? `<a class="pl-file" href="${esc(u)}" target="_blank" rel="noopener">👁 Ver</a>` : `<button class="pl-file vacio" onclick="subirArchivo('${esc(String(f.id))}','${campo==='recepcion_url'?'recepcion':'comprobante'}')">📎 Cargar</button>`; };
       // Comprobantes: pueden ser VARIOS por fila.
       const celComp = (f) => {
@@ -812,7 +862,7 @@
     }
     const btn=g("plAdd"), antes=btn.textContent; btn.disabled=true; btn.textContent="Guardando…";
     try{
-      const r=await fetch("/.netlify/functions/planilla-cobranzas", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify({ accion:"agregar", ...campos }) });
+      const r=await fetch("/.netlify/functions/planilla-cobranzas", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify({ accion:"agregar", ...campos, ...plComo() }) });
       const j=await r.json();
       if(!j.ok){ aviso("No se pudo guardar: "+(j.error||"error")); btn.disabled=false; btn.textContent=antes; return; }
       ["plCodigo","plRazon","plFactura","plImporte","plEfectivo","plCheques","plReten","plTransf","plTarjeta","plEcheq","plEcheqFecha","plFechaCheque"].forEach(id=>{ g(id).value=""; });
@@ -826,7 +876,7 @@
   async function borrarPlanilla(id){
     if(!confirm("¿Borrar esta fila de la planilla?")) return;
     try{
-      const r=await fetch("/.netlify/functions/planilla-cobranzas", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify({ accion:"borrar", id }) });
+      const r=await fetch("/.netlify/functions/planilla-cobranzas", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify({ accion:"borrar", id, ...plComo() }) });
       const j=await r.json();
       if(!j.ok){ alert("No se pudo borrar: "+(j.error||"error")); return; }
       cargarPlanilla();
@@ -848,7 +898,7 @@
       for(const file of files){
         if(file.size>5*1024*1024){ alert(`"${file.name}" es muy grande (máx 5 MB), lo salteo.`); continue; }
         const b64=await b64De(file);
-        const r=await fetch("/.netlify/functions/planilla-cobranzas", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify({ accion:"subir", id:sub.id, tipo:sub.tipo, file_base64:b64, mime:file.type, filename:file.name }) });
+        const r=await fetch("/.netlify/functions/planilla-cobranzas", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify({ accion:"subir", id:sub.id, tipo:sub.tipo, file_base64:b64, mime:file.type, filename:file.name, ...plComo() }) });
         const j=await r.json();
         if(!j.ok){ alert(`No se pudo subir "${file.name}": `+(j.error||"error")); continue; }
         subidos++;
@@ -881,7 +931,7 @@
     if(leyendo) window._plSuelT=setTimeout(cargarPlanilla, 30000);
   }
   async function plCompPost(body){
-    const r=await fetch("/.netlify/functions/planilla-cobranzas", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify(body) });
+    const r=await fetch("/.netlify/functions/planilla-cobranzas", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify({ ...body, ...plComo() }) });
     const j=await r.json(); if(!j.ok) throw new Error(j.error||"error"); return j;
   }
   async function plCompAsignar(id, btn){
@@ -921,14 +971,14 @@
 
   async function enviarPlanilla(){
     const fecha=(document.getElementById("plFecha")||{}).value || hoyISO();
-    if(!confirm("¿Enviar la planilla de este día a "+RINDE+"? Podés seguir agregando filas y reenviarla.")) return;
+    if(!confirm("¿Enviar la planilla "+(PL_COMO?"de "+plComoNombre()+" ":"")+"de este día a "+RINDE+"? Podés seguir agregando filas y reenviarla.")) return;
     const btn=document.getElementById("plEnviar"), antes=btn.textContent; btn.disabled=true; btn.textContent="Enviando…";
     try{
-      const r=await fetch("/.netlify/functions/planilla-cobranzas", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify({ accion:"enviar", fecha }) });
+      const r=await fetch("/.netlify/functions/planilla-cobranzas", { method:"POST", headers:{ Authorization:"Bearer "+token, "Content-Type":"application/json" }, body: JSON.stringify({ accion:"enviar", fecha, ...plComo() }) });
       const j=await r.json();
       btn.disabled=false; btn.textContent=antes;
       if(!j.ok){ alert("No se pudo enviar: "+(j.error||"error")); return; }
-      cargarPlanilla(); alert("✓ Planilla enviada a "+RINDE+".");
+      cargarPlanilla(); alert("✓ Planilla "+(PL_COMO?"de "+plComoNombre()+" ":"")+"enviada a "+RINDE+".");
     }catch(e){ btn.disabled=false; btn.textContent=antes; alert("Error de conexión: "+(e.message||e)); }
   }
   window.enviarPlanilla=enviarPlanilla;

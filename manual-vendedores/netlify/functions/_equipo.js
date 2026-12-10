@@ -27,4 +27,14 @@ function regionDe(u) {
   return SAN_LUIS_CODIGOS.has(c) ? 'san_luis' : 'mendoza';
 }
 
-module.exports = { regionDe, SAN_LUIS_CODIGOS };
+// ¿El vendedor u es del equipo del supervisor sup? Misma región y canal compatible
+// ('ambos' o sin canal en el supervisor = todos los de su región). La usan supervisor-equipo
+// y planilla-cobranzas (10/12/2026): si cambia la regla, cambia para los dos.
+function esDelEquipo(sup, u) {
+  const preg = regionDe(sup);
+  if (preg && regionDe(u) !== preg) return false;
+  const pc = norm(sup && sup.canal), uc = norm(u && u.canal);
+  return !pc || pc === 'ambos' || uc === 'ambos' || pc === uc;
+}
+
+module.exports = { regionDe, esDelEquipo, SAN_LUIS_CODIGOS };

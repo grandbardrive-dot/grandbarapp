@@ -15,6 +15,9 @@
 //  POST { accion:'subir', id, tipo:'comprobante'|'recepcion', file_base64, mime, filename }
 //  POST { accion:'enviar', fecha }         → la manda al panel de Moni
 //  GET  ?que=historial                     → planillas enviadas (solo las suyas)
+//  GET  ?que=equipo                        → supervisor: vendedores de su equipo (para el selector)
+//  ?como=COD (GET) o { como } (POST)       → supervisor: trabaja sobre la planilla de ese vendedor
+//  GET  ?que=clientes&como=COD             → clientes vigentes de ese vendedor (buscador de código)
 //  GET  ?que=historial-det&vendedor=&fecha= → detalle de una (solo mirar)
 //
 //  Env: COBRANZAS_SERVICE_ROLE = service_role de qpaoyfubyaloyhepatlm
@@ -28,6 +31,10 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const MONEY = ['importe', 'efectivo', 'cheques', 'retenciones', 'transferencia', 'tarjeta', 'echeq'];
 const padCod = v => { const s = String(v == null ? '' : v).trim(); const n = s.replace(/\D/g, ''); return n ? n.padStart(5, '0') : s; };
 const compVend = require('./_comp-vendedor');
+const { esDelEquipo } = require('./_equipo.js');
+const { excluidos, esExcluido } = require('./_vendedores-excluidos');
+const { traerTodo } = require('./_paginar.js');
+const { corteVigentes } = require('./_cuentas-vigentes');
 
 function json(statusCode, body) {
   return { statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(body) };
@@ -55,7 +62,36 @@ exports.handler = async (event) => {
 
     const pRes = await fetch(HUB_URL + '/rest/v1/usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=codigo_vendedor,nombre,es_supervisor,canal,region', { headers: { apikey: HUB_ANON, Authorization: 'Bearer ' + token } });
     const perfil = ((await pRes.json()) || [])[0] || {};
-    const codigo = perfil.codigo_vendedor;
+
+    // EL SUPERVISOR CARGA LA PLANILLA DE UN VENDEDOR DE SU EQUIPO (10/12/2026, pedido del usuario:
+    // "que los supervisores puedan cargar planillas de sus vendedores"; eligió que sea la planilla
+    // DEL VENDEDOR, no la propia). Con ?como=COD (GET) o { como } (POST) todo lo de abajo usa el
+    // código de ese vendedor: sus clientes y facturas, sus filas, sus comprobantes y el envío, que a
+    // tesorería le llega a nombre del vendedor (creado_por guarda quién cargó cada fila). Equipo =
+    // misma región y canal (_equipo.js), sin los vendedores excluidos, igual que Mi equipo.
+    const qs0 = event.queryStringParameters || {};
+    let body0 = {};
+    if (event.httpMethod === 'POST') { try { body0 = JSON.parse(event.body || '{}') || {}; } catch (_) { body0 = {}; } }
+    const equipoSup = async () => {
+      const hubKey = process.env.HUB_SERVICE_ROLE;
+      if (!perfil.es_supervisor || !hubKey) return [];
+      const r = await fetch(HUB_URL + '/rest/v1/usuarios?rol=eq.ventas&select=nombre,codigo_vendedor,canal,region', { headers: { apikey: hubKey, Authorization: 'Bearer ' + hubKey } });
+      const us = r.ok ? await r.json() : [];
+      let EX = new Set(); try { EX = await excluidos(); } catch (_) {}
+      return (Array.isArray(us) ? us : [])
+        .filter(u => u.codigo_vendedor && String(u.codigo_vendedor) !== String(perfil.codigo_vendedor || '') && !esExcluido(EX, u.codigo_vendedor) && esDelEquipo(perfil, u))
+        .map(u => ({ codigo: String(u.codigo_vendedor), nombre: u.nombre || ('Vendedor ' + u.codigo_vendedor) }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    };
+    if (event.httpMethod !== 'POST' && qs0.que === 'equipo') return json(200, { equipo: await equipoSup() });
+
+    let codigo = perfil.codigo_vendedor, nombreDueño = perfil.nombre || null, comoCod = null;
+    const como = String(body0.como || qs0.como || '').trim();
+    if (como && como !== String(codigo || '')) {
+      const v = (await equipoSup()).find(x => x.codigo === como);
+      if (!v) return json(403, { error: 'Ese vendedor no es de tu equipo.' });
+      codigo = v.codigo; nombreDueño = v.nombre; comoCod = v.codigo;
+    }
     if (!codigo) return json(200, { fecha: hoyAR(), filas: [], totales: {}, sinCodigo: true });
 
     const cob = (p, o = {}) => fetch(COB_URL + '/rest/v1/' + p, { ...o, headers: Object.assign({ apikey: service, Authorization: 'Bearer ' + service, 'Content-Type': 'application/json' }, o.headers || {}) });
@@ -161,7 +197,7 @@ exports.handler = async (event) => {
         if (!filas.length) return json(400, { error: 'No hay filas cargadas en esta planilla.' });
         const totales = sumTotales(filas);
         // Si tesorería la había anulado y el vendedor la vuelve a enviar con filas, se reactiva.
-        const env = { vendedor: codigo, vendedor_nombre: perfil.nombre || null, fecha_rendicion: fecha, enviada_at: new Date().toISOString(), filas: filas.length, totales, anulada_at: null, anulada_por: null, anulada_motivo: null };
+        const env = { vendedor: codigo, vendedor_nombre: nombreDueño, fecha_rendicion: fecha, enviada_at: new Date().toISOString(), filas: filas.length, totales, anulada_at: null, anulada_por: null, anulada_motivo: null };
         const er = await cob('planilla_envios?on_conflict=vendedor,fecha_rendicion', { method: 'POST', headers: { Prefer: 'return=representation,resolution=merge-duplicates' }, body: JSON.stringify(env) });
         const out = await er.json();
         if (!er.ok) return json(400, { error: (out && out.message) || 'No se pudo enviar.' });
@@ -208,6 +244,14 @@ exports.handler = async (event) => {
 
     const q = event.queryStringParameters || {};
 
+    // Clientes de la cartera del vendedor (10/12/2026): el buscador de código cuando el supervisor
+    // carga la planilla de un vendedor. Solo las cuentas vigentes en CUBO (_cuentas-vigentes.js).
+    if (q.que === 'clientes') {
+      let cl = await traerTodo(cob, 'cuentas_cubo?vendedor=eq.' + encodeURIComponent(codigo) + '&select=codigo,nombre,actualizado&order=codigo.asc');
+      try { const corte = await corteVigentes(cob); if (corte) { const t = new Date(corte).getTime(); cl = cl.filter(c => !c.actualizado || new Date(c.actualizado).getTime() >= t); } } catch (_) {}
+      return json(200, { clientes: cl.map(c => ({ codigo: c.codigo, nombre: c.nombre })) });
+    }
+
     // GET facturas de un cliente (para desplegarlas al cargar el código en la planilla).
     if (q.que === 'facturas') {
       const cod = padCod(q.codigo);
@@ -239,7 +283,7 @@ exports.handler = async (event) => {
     }
 
     if (q.que === 'historial' || q.que === 'historial-det') {
-      const equipo = [{ codigo: String(codigo), nombre: perfil.nombre || null }];
+      const equipo = [{ codigo: String(codigo), nombre: nombreDueño }];
       const codigos = equipo.map(e => e.codigo);
       const inCods = 'vendedor=in.(' + codigos.map(c => '"' + c.replace(/"/g, '') + '"').join(',') + ')';
 
@@ -298,7 +342,7 @@ exports.handler = async (event) => {
     const rinde = nSL * 2 > nTot ? 'Romina' : 'Administración';   // 16/11: Mónica y Juana, no solo "Moni"
     // Comprobantes que mandó por WhatsApp o subió juntos y todavía no encontraron su fila.
     const sueltos = await compVend.sinAsignar(cob, String(codigo), null);
-    return json(200, { fecha, nombre: perfil.nombre || null, filas: Array.isArray(filas) ? filas : [], totales: sumTotales(filas), envio: envArr[0] || null, rinde, sueltos });
+    return json(200, { fecha, nombre: nombreDueño, como: comoCod, filas: Array.isArray(filas) ? filas : [], totales: sumTotales(filas), envio: envArr[0] || null, rinde, sueltos });
   } catch (e) {
     return json(500, { error: (e && e.message) || String(e) });
   }
