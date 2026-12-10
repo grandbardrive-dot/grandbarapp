@@ -198,6 +198,7 @@
   .crumb{font-size:12.5px;color:var(--muted);margin-bottom:12px}
   .crumb b{color:var(--ink)}
   .corte{font-size:11.5px;color:var(--muted);margin-bottom:12px}
+  .corte.fin b{color:var(--gold);text-transform:uppercase;letter-spacing:.06em}
   .f11tbar{display:flex;gap:7px;flex-wrap:wrap;margin:-2px 0 14px}
   .f11t{font-size:12.5px;font-weight:700;padding:7px 15px;border-radius:999px;border:1px solid var(--line);background:#ffffff12;color:var(--muted);cursor:pointer;transition:.15s;font-family:inherit}
   .f11t:hover{border-color:#ffffff33;color:var(--ink)}
@@ -444,13 +445,13 @@
         const cli=f.clientes; const det = cli && ((cli.compraron&&cli.compraron.length)||(cli.pendientes&&cli.pendientes.length));
         const head=`<div class="vr ${f.cobra?'':'cero'}${det?' sephead':''}">
           <div class="vn"><b>${esc(f.nombre)}</b><small>${f.avance} de ${f.objetivo} clientes · premio ${money(f.premio)}</small></div>
-          <div style="display:flex;align-items:center;gap:10px">${det?'<span class="sepexp">ver clientes ▾</span>':''}<span class="chip ${f.cobra?'si':'no'}">${f.cobra?'Cobra':'No llega'}</span><div class="vpct">${f.pct}%</div></div></div>`;
-        const detalle = det ? `<div class="sepdet" hidden>${listaCli('Compraron',cli.compraron,'si')}${listaCli('Sin compra todavía',cli.pendientes,'no')}</div>` : '';
+          <div style="display:flex;align-items:center;gap:10px">${det?'<span class="sepexp">ver clientes ▾</span>':''}<span class="chip ${f.cobra?'si':'no'}">${f.cobra?(p.final?'Cobró':'Cobra'):(p.final?'No llegó':'No llega')}</span><div class="vpct">${f.pct}%</div></div></div>`;
+        const detalle = det ? `<div class="sepdet" hidden>${listaCli('Compraron',cli.compraron,'si')}${listaCli(p.final?'Sin compra':'Sin compra todavía',cli.pendientes,'no')}</div>` : '';
         return head+detalle;
       }).join('');
       const sup = g.supervisor ? `<div class="vr ${g.supervisor.cobra?'':'cero'}" style="border-color:var(--gold)">
           <div class="vn"><b>${esc(g.supervisor.nombre)}</b><small>Supervisor · equipo ${g.teamAv} de ${g.teamObj} · premio ${money(g.supervisor.premio)}</small></div>
-          <div style="display:flex;align-items:center;gap:10px"><span class="chip ${g.supervisor.cobra?'si':'no'}">${g.supervisor.cobra?'Cobra 100%':'No llega'}</span><div class="vpct">${g.teamPct}%</div></div></div>` : '';
+          <div style="display:flex;align-items:center;gap:10px"><span class="chip ${g.supervisor.cobra?'si':'no'}">${g.supervisor.cobra?(p.final?'Cobró 100%':'Cobra 100%'):(p.final?'No llegó':'No llega')}</span><div class="vpct">${g.teamPct}%</div></div></div>` : '';
       const titulo = p.vista==='vendedor' ? '' : `<div class="secT">${esc(g.nombreEq)} <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)">· equipo ${g.teamAv}/${g.teamObj} = ${g.teamPct}%</span></div>`;
       return titulo + `<div class="vlist">${sup}${rows}</div>`;
     }).join('');
@@ -463,15 +464,15 @@
           const head=`<div class="vr${det?' sephead':''}">
               <div class="vn"><b>${esc(v.nombre)}</b><small>${(v.compraron||[]).length} clientes con compra · sin objetivo</small></div>
               <div style="display:flex;align-items:center;gap:10px">${det?'<span class="sepexp">ver clientes ▾</span>':''}</div></div>`;
-          const detalle = det?`<div class="sepdet" hidden>${listaCli('Compraron',v.compraron,'si')}${listaCli('Sin compra todavía',v.pendientes,'no')}</div>`:'';
+          const detalle = det?`<div class="sepdet" hidden>${listaCli('Compraron',v.compraron,'si')}${listaCli(p.final?'Sin compra':'Sin compra todavía',v.pendientes,'no')}</div>`:'';
           return head+detalle;
         }).join('')
       + `</div>`) : '';
     return `<div class="plan"><div class="body">
-        ${p.corte?`<div class="corte">📅 ${esc(rango)} · al ${esc(fFechaCorte(p.corte))}</div>`:''}
+        ${p.final?`<div class="corte fin"><b>Terminado</b> · resultado final del ${esc(rango)}</div>`:(p.corte?`<div class="corte">📅 ${esc(rango)} · al ${esc(fFechaCorte(p.corte))}</div>`:'')}
         <div class="hero">${ring(p.pct)}<div class="heroR">
             <div class="stat"><span class="n">${p.avanceTotal}</span><span class="l">clientes con compra de ${p.targetTotal} · objetivo</span></div>
-            <div class="obj">🏆 <b>${esc(p.detalle||'')}</b><br>Vendedor: cobra el ${p.umbralV}% del premio al llegar al ${p.umbralV}% del objetivo. Supervisor: 100% si su equipo llega al ${p.umbralS}% de los compradores.</div>
+            <div class="obj">🏆 <b>${esc(p.detalle||'')}</b><br>${p.final?`Vendedor: cobraba el ${p.umbralV}% del premio al llegar al ${p.umbralV}% del objetivo. Supervisor: 100% si su equipo llegaba al ${p.umbralS}% de los compradores.`:`Vendedor: cobra el ${p.umbralV}% del premio al llegar al ${p.umbralV}% del objetivo. Supervisor: 100% si su equipo llega al ${p.umbralS}% de los compradores.`}</div>
         </div></div>
         ${grupos}${seg}</div></div>`;
   }
@@ -719,7 +720,7 @@
     const pct=(prov.cardPct!=null?prov.cardPct:provPct(prov)), n=(prov.planes||[]).length;
     return `<button class="tcard" onclick="irProv('${esc(prov.id)}')">
       <div class="logoBanner">${provBrand(prov)}</div>
-      <div class="subc">${n} ${n===1?'plan':'planes'}</div>
+      <div class="subc">${prov.final?'Terminado · resultado final':`${n} ${n===1?'plan':'planes'}`}</div>
       <div class="foot">${miniRing(pct)}<div><div class="pctbig countup" style="color:${pcol(pct)}" data-count="${pct}" data-suffix="%">${pct}%</div><div class="pl">cumplimiento</div></div><span class="go">Ver planes ›</span></div>
     </button>`;
   }
@@ -729,7 +730,7 @@
       : p.tipo==='ontrade'
       ? `${p.avanceTotal||0} de ${p.targetTotal||0} clientes`
       : p.tipo==='septima'
-      ? `${p.avanceTotal||0} de ${p.targetTotal||0} clientes`
+      ? `${p.final?'Terminado · ':''}${p.avanceTotal||0} de ${p.targetTotal||0} clientes`
       : p.tipo==='penaflor'
       ? (p.unidad==='clientes' ? `${p.cccAv||0} de ${p.cccObj||0} clientes` : `${p.avanceTotal||0} de ${p.targetTotal||0} botellas`)
       : p.porMarca

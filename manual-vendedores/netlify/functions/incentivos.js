@@ -261,12 +261,13 @@ async function septima(hub, perfil) {
 
   const plan = {
     id: 'septima', tipo: 'septima', nombre: 'Séptima',
-    detalle: (d.nombre || 'Incentivo Séptima') + '. Clientes con compra de las líneas Séptima vs. objetivo.',
+    detalle: (d.nombre || 'Incentivo Séptima') + (d.final ? '. Terminó: resultado final de clientes con compra de las líneas Séptima vs. objetivo.' : '. Clientes con compra de las líneas Séptima vs. objetivo.'),
+    final: !!d.final,
     desde: d.desde, hasta: d.hasta, corte: d.corte, vista,
     umbralV: Math.round(umbV * 100), umbralS: Math.round(umbS * 100),
     grupos, avanceTotal: totAv, targetTotal: totObj, pct: pI(totAv, totObj),
   };
-  return { id: 'septima', nombre: 'Séptima', color: '#7A2E4A', cardPct: pI(totAv, totObj), actualizado: d.actualizado, planes: [plan] };
+  return { id: 'septima', nombre: 'Séptima', color: '#7A2E4A', cardPct: pI(totAv, totObj), final: !!d.final, actualizado: d.actualizado, planes: [plan] };
 }
 
 // Incentivo Malibu + Beefeater Familia (ON Trade): objetivo POR VENDEDOR (tabla ontrade_objetivos)

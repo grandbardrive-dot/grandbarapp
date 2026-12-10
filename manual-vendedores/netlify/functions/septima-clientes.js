@@ -135,6 +135,14 @@ async function calcular() {
 exports.handler = async () => {
   const headers = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
   try {
+    // Incentivo TERMINADO: devolver la lista congelada al cierre (la guarda septima-background
+    // en el snapshot con final=true), así no cambia si después se mueven clientes de cartera.
+    try {
+      const snap = (await (await hub('incentivos_snapshots?incentivo=eq.SEPTIMA&select=data')).json())[0];
+      if (snap && snap.data && snap.data.final && snap.data.clientes) {
+        return { statusCode: 200, headers, body: JSON.stringify(Object.assign({}, snap.data.clientes, { final: true })) };
+      }
+    } catch (e) {}
     const data = await calcular();
     return { statusCode: 200, headers, body: JSON.stringify(data) };
   } catch (e) {
@@ -142,4 +150,5 @@ exports.handler = async () => {
   }
 };
 
+module.exports.calcular = calcular;
 try { module.exports.handler = require('./_errores').conErrores('septima-clientes', module.exports.handler); } catch (e) {}

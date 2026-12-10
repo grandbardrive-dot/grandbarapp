@@ -124,7 +124,20 @@ exports.handler = async (event) => {
   const q = (event && event.queryStringParameters) || {};
   const esPrueba = q.key && process.env.DIAG_KEY && q.key === process.env.DIAG_KEY;
   try {
+    // Incentivo TERMINADO (10/12/2026): una vez guardado el resultado final ya no se recalcula,
+    // para que no cambie si se mueven clientes de cartera. Para rehacerlo: ?key=DIAG_KEY&rehacer=1.
+    const prev = (await (await hub('incentivos_snapshots?incentivo=eq.SEPTIMA&select=data')).json())[0];
+    if (prev && prev.data && prev.data.final && !(esPrueba && q.rehacer)) {
+      if (esPrueba) return { statusCode: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify({ ok: true, final: true, data: prev.data }) };
+      return { statusCode: 202, body: '' };
+    }
     const data = await calcular();
+    // Pasada la fecha de cierre: se congela el resultado final con la lista de clientes.
+    if (hoyAR() > data.hasta) {
+      data.final = true;
+      data.finalizado = new Date().toISOString();
+      data.clientes = await require('./septima-clientes').calcular();
+    }
     await guardar(data);
     if (esPrueba) return { statusCode: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify({ ok: true, data }) };
     return { statusCode: 202, body: '' };
