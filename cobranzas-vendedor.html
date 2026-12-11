@@ -920,7 +920,7 @@
       ${sueltos.map(c=>`<div class="pl-suel-it">
         <a class="pl-file" href="${esc(c.url)}" target="_blank" rel="noopener">👁 Ver</a>
         <b>${c.monto!=null?fmtMoney(c.monto):(c.estado==="error"?"⚠️ no se leyó":"⏳ leyendo…")}</b>
-        <span>${esc(c.pagador||"")}${c.origen==="whatsapp"?" · 📲":""} · ${fmtFecha(c.recibido_at)}</span>
+        <span>${esc(c.pagador||"")}${c.origen==="whatsapp"?" · 📲":""} · ${fmtFecha(c.recibido_at)}${c.del_supervisor?` · <b style="color:#b5802b">🔁 lo reenviaste vos</b>`:""}</span>
         ${filas.length?`<select id="plS-${esc(c.id)}"><option value="">Elegí la fila…</option>${filas.map(f=>`<option value="${esc(String(f.id))}">${esc((f.codigo||"")+" · "+(f.razon_social||"")+" · "+fmtMoney(f.importe))}</option>`).join("")}</select>
         <button class="pl-file" onclick="plCompAsignar('${esc(c.id)}',this)">Asignar</button>`:""}
         <button class="pl-del" title="No va en la planilla" onclick="plCompDescartar('${esc(c.id)}',this)">✕</button>

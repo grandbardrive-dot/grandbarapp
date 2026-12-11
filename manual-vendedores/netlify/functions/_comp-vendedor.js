@@ -27,13 +27,21 @@ async function sinAsignar(cob, vendedor, fecha) {
 
 // Asigna un comprobante a una fila de la planilla (lo agrega a sus comprobantes).
 // `vendedor` = si viene, la fila y el comprobante tienen que ser de ese vendedor.
-async function asignar(cob, compId, filaId, quien, vendedor) {
+async function asignar(cob, compId, filaId, quien, vendedor, permitidos) {
   const c = ((await (await cob('comprobantes_vendedor?select=*&id=eq.' + encodeURIComponent(compId))).json()) || [])[0];
   if (!c) return { error: 'Ese comprobante ya no existe.', status: 404 };
   const f = ((await (await cob('planilla_cobranzas?select=id,vendedor,comprobantes&id=eq.' + encodeURIComponent(filaId))).json()) || [])[0];
   if (!f) return { error: 'Esa fila ya no existe.', status: 404 };
-  if (vendedor && (String(c.vendedor) !== String(vendedor) || String(f.vendedor) !== String(vendedor))) return { error: 'Ese comprobante o esa fila no son tuyos.', status: 403 };
-  if (String(c.vendedor) !== String(f.vendedor)) return { error: 'La fila es de otro vendedor.', status: 400 };
+  // Modo supervisor: el comprobante y la fila tienen que ser de alguien de su alcance (él mismo o
+  // el vendedor cuya planilla carga). Si el comprobante es suyo (lo reenvió por su WhatsApp) y la
+  // fila del vendedor, más abajo se re-etiqueta el comprobante al vendedor de la fila.
+  if (Array.isArray(permitidos) && permitidos.length) {
+    const ok = permitidos.map(String);
+    if (!ok.includes(String(c.vendedor)) || !ok.includes(String(f.vendedor))) return { error: 'Ese comprobante o esa fila no son de tu equipo.', status: 403 };
+  } else {
+    if (vendedor && (String(c.vendedor) !== String(vendedor) || String(f.vendedor) !== String(vendedor))) return { error: 'Ese comprobante o esa fila no son tuyos.', status: 403 };
+    if (String(c.vendedor) !== String(f.vendedor)) return { error: 'La fila es de otro vendedor.', status: 400 };
+  }
   const lista = Array.isArray(f.comprobantes) ? f.comprobantes.filter(x => !(x && x.comp_id === c.id)) : [];
   lista.push({ url: c.url, nombre: (c.origen === 'whatsapp' ? 'WhatsApp' : 'Subido') + (c.monto ? ' · $' + Math.round(Number(c.monto)).toLocaleString('es-AR') : ''), origen: c.origen, comp_id: c.id, monto_ia: c.monto != null ? Number(c.monto) : null, pagador: c.pagador || null });
   const up = await cob('planilla_cobranzas?id=eq.' + encodeURIComponent(filaId), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ comprobantes: lista }) });
@@ -43,13 +51,18 @@ async function asignar(cob, compId, filaId, quien, vendedor) {
     const o = ((await (await cob('planilla_cobranzas?select=id,comprobantes&id=eq.' + encodeURIComponent(c.fila_id))).json()) || [])[0];
     if (o) await cob('planilla_cobranzas?id=eq.' + encodeURIComponent(o.id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ comprobantes: (o.comprobantes || []).filter(x => !(x && x.comp_id === c.id)) }) });
   }
-  await cob('comprobantes_vendedor?id=eq.' + encodeURIComponent(compId), { method: 'PATCH', headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ estado: 'asignado', fila_id: filaId, asignado_por: quien || 'a mano', asignado_at: new Date().toISOString() }) });
+  const patchC = { estado: 'asignado', fila_id: filaId, asignado_por: quien || 'a mano', asignado_at: new Date().toISOString() };
+  // Si el comprobante era de otro código (el supervisor lo reenvió por su WhatsApp), queda
+  // re-etiquetado al vendedor de la fila, para que figure bajo ese vendedor.
+  if (String(c.vendedor) !== String(f.vendedor)) patchC.vendedor = String(f.vendedor);
+  await cob('comprobantes_vendedor?id=eq.' + encodeURIComponent(compId), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patchC) });
   return { ok: true, comprobantes: lista };
 }
 
-async function descartar(cob, compId, quien, vendedor) {
-  const filtro = 'id=eq.' + encodeURIComponent(compId) + (vendedor ? '&vendedor=eq.' + encodeURIComponent(vendedor) : '');
+async function descartar(cob, compId, quien, vendedor, permitidos) {
+  let filtro = 'id=eq.' + encodeURIComponent(compId);
+  if (Array.isArray(permitidos) && permitidos.length) filtro += '&vendedor=in.(' + permitidos.map(c => '"' + String(c).replace(/"/g, '') + '"').join(',') + ')';
+  else if (vendedor) filtro += '&vendedor=eq.' + encodeURIComponent(vendedor);
   const r = await cob('comprobantes_vendedor?' + filtro, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ estado: 'descartado', asignado_por: quien || null, asignado_at: new Date().toISOString() }) });
   const j = r.ok ? await r.json() : [];
   return Array.isArray(j) && j.length ? { ok: true } : { error: 'Ese comprobante ya no existe.', status: 404 };
@@ -62,4 +75,4 @@ async function procesar() {
   clearTimeout(t);
 }
 
-module.exports = { sinAsignar, asignar, descartar, procesar };
+module.exports = { sinAsignar, asignar, descartar, procesar, completarEcheqs };

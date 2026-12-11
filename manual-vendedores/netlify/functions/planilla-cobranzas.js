@@ -184,9 +184,12 @@ exports.handler = async (event) => {
       }
       if (b.accion === 'comp-asignar' || b.accion === 'comp-descartar') {
         if (!b.comp_id) return json(400, { error: 'Falta el comprobante.' });
+        // Supervisor cargando la planilla de un vendedor: puede asignar/descartar sus PROPIOS
+        // comprobantes (los que reenvió por su WhatsApp) además de los del vendedor.
+        const permit = (perfil.es_supervisor && comoCod) ? [String(perfil.codigo_vendedor || ''), String(codigo)].filter(Boolean) : null;
         const res = b.accion === 'comp-asignar'
-          ? (b.fila_id ? await compVend.asignar(cob, b.comp_id, b.fila_id, perfil.nombre || ('vendedor ' + codigo), codigo) : { error: 'Elegí la fila.', status: 400 })
-          : await compVend.descartar(cob, b.comp_id, perfil.nombre || ('vendedor ' + codigo), codigo);
+          ? (b.fila_id ? await compVend.asignar(cob, b.comp_id, b.fila_id, perfil.nombre || ('vendedor ' + codigo), codigo, permit) : { error: 'Elegí la fila.', status: 400 })
+          : await compVend.descartar(cob, b.comp_id, perfil.nombre || ('vendedor ' + codigo), codigo, permit);
         return res.error ? json(res.status || 400, { error: res.error }) : json(200, res);
       }
 
@@ -341,7 +344,16 @@ exports.handler = async (event) => {
     const [nTot, nSL] = await Promise.all([cuenta(''), cuenta('&equipo=in.(SL,%22MAY%20SL%22)')]);
     const rinde = nSL * 2 > nTot ? 'Romina' : 'Administración';   // 16/11: Mónica y Juana, no solo "Moni"
     // Comprobantes que mandó por WhatsApp o subió juntos y todavía no encontraron su fila.
-    const sueltos = await compVend.sinAsignar(cob, String(codigo), null);
+    let sueltos = await compVend.sinAsignar(cob, String(codigo), null);
+    // Supervisor en la planilla de un vendedor: sumar sus propios comprobantes sin asignar (los que
+    // reenvió por su WhatsApp), para poder engancharlos acá, que es donde sí tiene los clientes.
+    if (perfil.es_supervisor && comoCod && perfil.codigo_vendedor && String(perfil.codigo_vendedor) !== String(codigo)) {
+      try {
+        const propios = await compVend.sinAsignar(cob, String(perfil.codigo_vendedor), null);
+        const ids = new Set(sueltos.map(x => x.id));
+        propios.forEach(p => { if (!ids.has(p.id)) sueltos.push(Object.assign({ del_supervisor: true }, p)); });
+      } catch (_) {}
+    }
     return json(200, { fecha, nombre: nombreDueño, como: comoCod, filas: Array.isArray(filas) ? filas : [], totales: sumTotales(filas), envio: envArr[0] || null, rinde, sueltos });
   } catch (e) {
     return json(500, { error: (e && e.message) || String(e) });
