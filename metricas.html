@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>GrandBar · Métricas de desarrollos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ============================================================
+       Métricas de desarrollos: un solo tablero, una pestaña por desarrollo.
+       Vive en el Portal: portalgrandbar.com/metricas (antes catalogoon.com/metricas, que ahora salta acá).
+       - Catálogo (11/12/2026): función catalogo_metricas (base del catálogo).
+       - Mermas y roturas (11/12/2026): función kpi_mermas (base del Portal).
+       Las dos piden la misma clave. Para sumar un desarrollo: una entrada en DESARROLLOS.
+       Un solo color de datos (azul GrandBar): todos los gráficos miden cantidad.
+       ============================================================ */
+    :root {
+      color-scheme: light;
+      --azul: #1F447F;
+      --azul-suave: #E6ECF5;      /* pista de las barras (mismo azul, mucho más claro) */
+      --dorado: #CBB86A;
+      --fondo: #F6F5F2;
+      --sup: #FFFFFF;
+      --tinta: #1B2230;
+      --tinta-2: #4F5868;
+      --tinta-3: #6B7280;
+      --linea: #E4E2DC;
+      --grid: #ECEAE5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--fondo); color: var(--tinta);
+      font: 400 15px/1.45 'Source Sans 3', system-ui, sans-serif;
+    }
+    h1, h2 { font-family: 'Oswald', 'Source Sans 3', sans-serif; font-weight: 500; letter-spacing: .01em; margin: 0; }
+    button, select, input { font: inherit; color: inherit; }
+
+    .cab { background: var(--azul); color: #fff; }
+    .cab-in { max-width: 1240px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; gap: 18px; }
+    .cab img { height: 54px; width: auto; display: block; }
+    .cab h1 { font-size: 22px; border-left: 1px solid rgba(255,255,255,.35); padding-left: 18px; }
+    .cab .salir { margin-left: auto; background: none; border: 1px solid rgba(255,255,255,.45); color: #fff;
+      border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+    .cab .salir:hover { background: rgba(255,255,255,.1); }
+
+    main { max-width: 1240px; margin: 0 auto; padding: 20px; }
+
+    /* ---- clave ---- */
+    .acceso { max-width: 380px; margin: 60px auto; background: var(--sup); border: 1px solid var(--linea);
+      border-radius: 10px; padding: 28px; }
+    .acceso h2 { font-size: 20px; margin-bottom: 6px; }
+    .acceso p { color: var(--tinta-2); margin: 0 0 16px; }
+    .acceso input { width: 100%; padding: 10px 12px; border: 1px solid #C9C6BE; border-radius: 6px; background: #fff; }
+    .acceso input:focus { outline: 2px solid var(--azul); outline-offset: 1px; }
+    .acceso .err { color: #A3261B; min-height: 20px; margin: 8px 0 0; font-size: 14px; }
+    .btn { background: var(--azul); color: #fff; border: 0; border-radius: 6px; padding: 10px 16px; font-weight: 600; cursor: pointer; }
+    .btn:hover { background: #18386A; }
+    .btn:disabled { opacity: .6; cursor: default; }
+    .acceso .btn { width: 100%; margin-top: 10px; }
+
+    /* ---- filtros: una fila, arriba de todo ---- */
+    .filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-bottom: 18px; }
+    .grupo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .grupo-t { color: var(--tinta-3); font-size: 13px; font-weight: 600; }
+    .seg { display: inline-flex; background: var(--sup); border: 1px solid var(--linea); border-radius: 8px; padding: 3px; flex-wrap: wrap; }
+    .seg button { background: none; border: 0; border-radius: 6px; padding: 6px 11px; cursor: pointer; color: var(--tinta-2); }
+    .seg button:hover { background: #F1EFEA; }
+    .seg button[aria-pressed="true"] { background: var(--azul); color: #fff; font-weight: 600; }
+    .rango { color: var(--tinta-3); font-size: 13px; }
+    .grupo[hidden] { display: none; }
+
+    /* ---- pestañas: una por desarrollo ---- */
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--linea); margin: 0 0 18px; overflow-x: auto; }
+    .tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 14px 9px; cursor: pointer;
+      font: 500 16px/1.2 'Oswald', 'Source Sans 3', sans-serif; letter-spacing: .02em; color: var(--tinta-2); white-space: nowrap; }
+    .tabs button:hover { color: var(--tinta); }
+    .tabs button[aria-selected="true"] { color: var(--azul); border-bottom-color: var(--azul); }
+    .tabs button:focus-visible { outline: 2px solid var(--dorado); outline-offset: -2px; }
+    td.t-prod { overflow-wrap: anywhere; }
+    .tabla-scroll { overflow-x: auto; }
+    .cuerpo { transition: opacity .15s; }
+    .cuerpo.cargando { opacity: .45; }
+
+    /* ---- números ---- */
+    .tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .tile { background: var(--sup); border: 1px solid var(--linea); border-radius: 10px; padding: 14px 16px; }
+    .tile-l { color: var(--tinta-2); font-size: 14px; }
+    .tile-v { font-size: 30px; font-weight: 700; line-height: 1.15; margin-top: 4px; }
+    .tile-n { color: var(--tinta-3); font-size: 13px; margin-top: 2px; }
+
+    .grilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .card { background: var(--sup); border: 1px solid var(--linea); border-radius: 10px; padding: 16px 18px 18px; min-width: 0; }
+    .card.ancha { grid-column: 1 / -1; }
+    .card h2 { font-size: 18px; }
+    .card .sub { color: var(--tinta-3); font-size: 13px; margin: 2px 0 14px; }
+    .vacio { color: var(--tinta-3); padding: 18px 0 6px; }
+
+    /* ---- columnas por día ---- */
+    .cols { position: relative; height: 190px; margin: 4px 0 0 36px; border-bottom: 1px solid #C9C6BE; }
+    .cols-grid { position: absolute; left: -36px; right: 0; border-top: 1px solid var(--grid); }
+    .cols-grid span { position: absolute; left: 0; top: -9px; width: 30px; text-align: right; font-size: 12px;
+      color: var(--tinta-3); font-variant-numeric: tabular-nums; }
+    .cols-fila { position: absolute; inset: 0; display: flex; align-items: flex-end; }
+    .col { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; cursor: default;
+      background: none; border: 0; padding: 0; }
+    .col i { display: block; width: min(24px, 70%); background: var(--azul); border-radius: 4px 4px 0 0; min-height: 0; }
+    .col:hover i, .col:focus-visible i { background: #2D5A9E; }
+    .col:focus-visible { outline: 2px solid var(--dorado); outline-offset: -2px; border-radius: 4px; }
+    .cols-x { display: flex; margin-left: 36px; }
+    .cols-x span { flex: 1; text-align: center; font-size: 12px; color: var(--tinta-3); padding-top: 5px; white-space: nowrap; }
+
+    details.tabla { margin-top: 12px; }
+    details.tabla summary { cursor: pointer; color: var(--azul); font-weight: 600; font-size: 14px; }
+    table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 14px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+    th { color: var(--tinta-3); font-weight: 600; font-size: 13px; }
+    td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* ---- rankings: renglón con barra fina ---- */
+    .rank { list-style: none; margin: 0; padding: 0; }
+    .rank li { padding: 7px 6px; border-radius: 6px; outline: none; }
+    .rank li:hover, .rank li:focus-visible { background: #F4F3EF; }
+    .rank li:focus-visible { box-shadow: inset 0 0 0 2px var(--dorado); }
+    .rank-top { display: flex; align-items: baseline; gap: 10px; }
+    .rank-pos { color: var(--tinta-3); font-size: 13px; width: 18px; flex: none; font-variant-numeric: tabular-nums; }
+    .rank-txt { flex: 1; min-width: 0; }
+    .rank-nom { font-weight: 600; overflow-wrap: anywhere; }
+    .rank-det { color: var(--tinta-3); font-size: 13px; }
+    .rank-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .rank-barra { margin: 5px 0 0 28px; height: 8px; background: var(--azul-suave); border-radius: 4px; overflow: hidden; }
+    .rank-barra i { display: block; height: 100%; background: var(--azul); border-radius: 0 4px 4px 0; }
+    .nota { color: var(--tinta-3); font-size: 13px; margin-top: 10px; }
+
+    .tip { position: fixed; z-index: 10; pointer-events: none; background: var(--tinta); color: #fff; border-radius: 6px;
+      padding: 8px 10px; font-size: 13px; line-height: 1.35; max-width: 260px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+    .tip b { font-size: 15px; }
+    .tip .t-s { color: #C8CDD6; }
+
+    .error { background: #FBECEA; border: 1px solid #EFC5BF; color: #7A1E14; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+
+    @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 760px) {
+      .grilla { grid-template-columns: minmax(0, 1fr); }
+      .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cab img { height: 42px; }
+      .cab h1 { font-size: 17px; padding-left: 12px; }
+      main { padding: 14px; }
+      .tile-v { font-size: 26px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .cuerpo { transition: none; } }
+  </style>
+</head>
+<body>
+  <header class="cab">
+    <div class="cab-in">
+      <img src="/assets/metricas-logo.png" alt="GrandBar Distribuciones" />
+      <h1>Métricas de desarrollos</h1>
+      <button class="salir" id="salir" type="button" hidden>Salir</button>
+    </div>
+  </header>
+  <main id="app"></main>
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+
+  <script type="module">
+    import { RUBROS } from '/assets/metricas-rubros.js?v=1';
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+    // Base del catálogo (catalogoon.com / catalogooff.com). Clave pública: solo puede
+    // registrar eventos y leer totales con la clave del tablero.
+    const supabase = createClient('https://zlwnoqdxendsgbfvfyue.supabase.co', 'sb_publishable_gnrx5YRX7paRt0rYPB180A_733_UOZ4',
+      { auth: { persistSession: false, autoRefreshToken: false } });
+
+    // Base del Portal (mermas y otros desarrollos del Hub). Clave pública: solo puede
+    // llamar funciones que piden la clave del tablero; las tablas están cerradas.
+    const portal = createClient('https://xqhyemccbwmzxqzkrtwa.supabase.co', 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc',
+      { auth: { persistSession: false, autoRefreshToken: false } });
+
+    const app = document.getElementById('app');
+    const tip = document.getElementById('tip');
+    const btnSalir = document.getElementById('salir');
+    const CLAVE_KEY = 'gb_metricas_clave';
+    const fmt = new Intl.NumberFormat('es-AR');
+    const n = (v) => fmt.format(Number(v) || 0);
+    const RUBRO_LABEL = Object.fromEntries(RUBROS.map((r) => [r.id, r.label]));
+    const CAT_LABEL = { spirits: 'Spirits', vinos: 'Vinos', cervezas: 'Cervezas', aceites: 'Aceites', 'sin dato': 'Sin dato' };
+    const CANAL_LABEL = { on: 'ON', off: 'OFF', mayorista: 'Mayorista' };
+
+    // Todo lo que viene de la base se escribe con textContent (nunca innerHTML).
+    const el = (tag, props = {}, hijos = []) => {
+      const x = document.createElement(tag);
+      for (const [k, v] of Object.entries(props)) {
+        if (v == null || v === false) continue;
+        if (k === 'class') x.className = v;
+        else if (k === 'text') x.textContent = v;
+        else if (k.startsWith('on')) x.addEventListener(k.slice(2), v);
+        else x.setAttribute(k, v === true ? '' : v);
+      }
+      [].concat(hijos).forEach((h) => { if (h != null) x.append(h); });
+      return x;
+    };
+
+    // ---------- períodos (hora de la compu, que está en Argentina) ----------
+    const hoy0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+    const masDias = (d, k) => { const x = new Date(d); x.setDate(x.getDate() + k); return x; };
+    const PERIODOS = {
+      hoy:    { t: 'Hoy',         r: () => [hoy0(), masDias(hoy0(), 1)] },
+      d7:     { t: '7 días',      r: () => [masDias(hoy0(), -6), masDias(hoy0(), 1)] },
+      d30:    { t: '30 días',     r: () => [masDias(hoy0(), -29), masDias(hoy0(), 1)] },
+      mes:    { t: 'Este mes',    r: () => { const h = hoy0(); return [new Date(h.getFullYear(), h.getMonth(), 1), masDias(h, 1)]; } },
+      mesant: { t: 'Mes pasado',  r: () => { const h = hoy0(); return [new Date(h.getFullYear(), h.getMonth() - 1, 1), new Date(h.getFullYear(), h.getMonth(), 1)]; } },
+    };
+    const CANALES = { '': 'Todos', on: 'ON', off: 'OFF', mayorista: 'Mayorista' };
+    // Un desarrollo = una pestaña. pedir(clave) trae los datos; pintar(r) los dibuja.
+    const DESARROLLOS = {
+      catalogo: { t: 'Catálogo', canal: true },
+      mermas:   { t: 'Mermas y roturas', canal: false },
+    };
+    const tabInicial = () => { const h = location.hash.slice(1); return DESARROLLOS[h] ? h : 'catalogo'; };
+    const estado = { periodo: 'd7', canal: '', tab: tabInicial() };
+    const fechaCorta = (d) => d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+    const isoDia = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    // ---------- tooltip (mouse y teclado) ----------
+    function conTip(nodo, lineas) {
+      const mostrar = (x, y) => {
+        tip.replaceChildren(...lineas.map(([valor, etiqueta], i) => el('div', {}, [
+          el(i === 0 ? 'b' : 'span', { text: valor }), ' ', el('span', { class: 't-s', text: etiqueta }),
+        ])));
+        tip.hidden = false;
+        const w = tip.offsetWidth, h = tip.offsetHeight;
+        tip.style.left = Math.max(8, Math.min(x + 14, innerWidth - w - 8)) + 'px';
+        tip.style.top = Math.max(8, y - h - 12) + 'px';
+      };
+      nodo.addEventListener('pointermove', (e) => mostrar(e.clientX, e.clientY));
+      nodo.addEventListener('pointerleave', () => { tip.hidden = true; });
+      nodo.addEventListener('focus', () => { const r = nodo.getBoundingClientRect(); mostrar(r.left + r.width / 2, r.top); });
+      nodo.addEventListener('blur', () => { tip.hidden = true; });
+    }
+
+    // ---------- clave ----------
+    function pantallaClave(msj = '') {
+      btnSalir.hidden = true;
+      const input = el('input', { type: 'password', id: 'clave', autocomplete: 'current-password', required: true });
+      const err = el('p', { class: 'err', role: 'alert', text: msj });
+      const boton = el('button', { class: 'btn', type: 'submit', text: 'Entrar' });
+      const form = el('form', { class: 'acceso', onsubmit: async (e) => {
+        e.preventDefault();
+        const clave = input.value.trim();
+        if (!clave) return;
+        boton.disabled = true; boton.textContent = 'Revisando…'; err.textContent = '';
+        const r = await pedir(clave);
+        if (r.claveMal) { boton.disabled = false; boton.textContent = 'Entrar'; err.textContent = 'Clave incorrecta.'; input.select(); return; }
+        try { sessionStorage.setItem(CLAVE_KEY, clave); } catch {}
+        armarTablero(r);
+      } }, [
+        el('h2', { text: 'Entrar al tablero' }),
+        el('p', { text: 'Pedile la clave a Diseño y Desarrollo si no la tenés.' }),
+        el('label', { for: 'clave', class: 'grupo-t', text: 'Clave' }),
+        input, err, boton,
+      ]);
+      app.replaceChildren(form);
+      input.focus();
+    }
+
+    async function pedir(clave) {
+      return estado.tab === 'mermas' ? pedirMermas(clave) : pedirCatalogo(clave);
+    }
+    const claveMal = (error) => error.code === '28P01' || /clave incorrecta/i.test(error.message || '');
+
+    async function pedirMermas(clave) {
+      const [desde, hasta] = PERIODOS[estado.periodo].r();
+      const { data, error } = await portal.rpc('kpi_mermas', { p_clave: clave, p_desde: desde.toISOString(), p_hasta: hasta.toISOString() });
+      if (error) return claveMal(error) ? { claveMal: true } : { error };
+      return { data, desde, hasta };
+    }
+
+    async function pedirCatalogo(clave) {
+      const [desde, hasta] = PERIODOS[estado.periodo].r();
+      const { data, error } = await supabase.rpc('catalogo_metricas', {
+        p_clave: clave, p_desde: desde.toISOString(), p_hasta: hasta.toISOString(), p_canal: estado.canal || null,
+      });
+      if (error) {
+        if (error.code === '28P01' || /clave incorrecta/i.test(error.message || '')) return { claveMal: true };
+        return { error };
+      }
+      return { data, desde, hasta };
+    }
+
+    // ---------- tablero ----------
+    let cuerpo = null;
+    function armarTablero(r) {
+      btnSalir.hidden = false;
+      const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Desarrollos' });
+      const botonesTab = Object.keys(DESARROLLOS).map((k) => el('button', {
+        type: 'button', role: 'tab', 'aria-selected': String(estado.tab === k), text: DESARROLLOS[k].t,
+        onclick: async () => {
+          if (estado.tab === k) return;
+          estado.tab = k;
+          history.replaceState(null, '', '#' + k);
+          botonesTab.forEach((b, i) => b.setAttribute('aria-selected', String(Object.keys(DESARROLLOS)[i] === k)));
+          grupoCanal.hidden = !DESARROLLOS[k].canal;
+          await recargar();
+        },
+      }));
+      tabs.append(...botonesTab);
+      const grupoCanal = el('div', { class: 'grupo', role: 'group', 'aria-label': 'Catálogo', hidden: !DESARROLLOS[estado.tab].canal }, [
+          el('span', { class: 'grupo-t', text: 'Catálogo' }),
+          segmento(CANALES, 'canal', (k) => CANALES[k]),
+        ]);
+      const filtros = el('div', { class: 'filtros' }, [
+        el('div', { class: 'grupo', role: 'group', 'aria-label': 'Período' }, [
+          el('span', { class: 'grupo-t', text: 'Período' }),
+          segmento(PERIODOS, 'periodo', (k) => PERIODOS[k].t),
+        ]),
+        grupoCanal,
+        el('span', { class: 'rango', id: 'rango' }),
+      ]);
+      cuerpo = el('div', { class: 'cuerpo' });
+      app.replaceChildren(tabs, filtros, cuerpo);
+      pintar(r);
+    }
+
+    function segmento(opciones, clave, texto) {
+      const caja = el('div', { class: 'seg' });
+      const botones = Object.keys(opciones).map((k) => el('button', {
+        type: 'button', 'aria-pressed': String(estado[clave] === k), text: texto(k),
+        onclick: async () => {
+          if (estado[clave] === k) return;
+          estado[clave] = k;
+          botones.forEach((b, i) => b.setAttribute('aria-pressed', String(Object.keys(opciones)[i] === k)));
+          await recargar();
+        },
+      }));
+      caja.append(...botones);
+      return caja;
+    }
+
+    async function recargar() {
+      let clave = '';
+      try { clave = sessionStorage.getItem(CLAVE_KEY) || ''; } catch {}
+      cuerpo.classList.add('cargando');           // se mantiene lo anterior, más tenue
+      const r = await pedir(clave);
+      if (r.claveMal) { pantallaClave('La clave cambió: volvé a entrar.'); return; }
+      cuerpo.classList.remove('cargando');
+      pintar(r);
+    }
+
+    function pintar(r) {
+      if (estado.tab === 'mermas') return pintarMermas(r);
+      return pintarCatalogo(r);
+    }
+    function ponerRango(r) {
+      const ultimo = masDias(r.hasta, -1);
+      document.getElementById('rango').textContent = isoDia(r.desde) === isoDia(ultimo)
+        ? fechaCorta(r.desde) : `${fechaCorta(r.desde)} al ${fechaCorta(ultimo)}`;
+    }
+
+    function pintarCatalogo(r) {
+      const rango = document.getElementById('rango');
+      if (r.error) {
+        cuerpo.replaceChildren(el('div', { class: 'error', role: 'alert',
+          text: 'No se pudieron traer los datos. Probá de nuevo en un momento.' }));
+        return;
+      }
+      const d = r.data || {};
+      const ultimo = masDias(r.hasta, -1);
+      rango.textContent = isoDia(r.desde) === isoDia(ultimo)
+        ? fechaCorta(r.desde) : `${fechaCorta(r.desde)} al ${fechaCorta(ultimo)}`;
+      const s = d.resumen || {};
+
+      const tiles = el('div', { class: 'tiles' }, [
+        tile('Visitas', s.visitas, 'veces que se abrió el catálogo'),
+        tile('Personas distintas', s.visitantes, 'celulares o compus distintos'),
+        tile('Acciones abiertas', s.aperturas, 'veces que tocaron una acción'),
+        tile('Búsquedas', s.busquedas, 'palabras buscadas'),
+        tile('Buscaron y no había', s.busquedas_sin, 'búsquedas sin ninguna acción'),
+        tile('Placas descargadas', s.placas, 'para subir a redes'),
+      ]);
+
+      const hayAlgo = (s.visitas || 0) + (s.aperturas || 0) + (s.busquedas || 0) > 0;
+      if (!hayAlgo) {
+        cuerpo.replaceChildren(tiles, el('div', { class: 'card' }, [
+          el('h2', { text: 'Todavía no hay datos en este período' }),
+          el('p', { class: 'sub', text: 'El catálogo empezó a medir el 11/12/2026. Los números aparecen a medida que los clientes lo usan.' }),
+        ]));
+        return;
+      }
+
+      const grilla = el('div', { class: 'grilla' }, [
+        cardDias(d.por_dia || [], r.desde, r.hasta),
+        cardRank('Acciones más abiertas', 'Cuántas veces tocaron cada acción para ver el detalle',
+          (d.acciones || []).map((a) => ({
+            nom: a.producto, det: [a.marca, CAT_LABEL[a.categoria] || a.categoria].filter(Boolean).join(' · '), val: a.veces,
+            tip: [[n(a.veces), 'veces abierta'], [n(a.personas), 'personas distintas'],
+              [n(a.destacada), 'desde Destacadas del mes'], [n(a.link), 'desde un link compartido'], [n(a.placas), 'placas descargadas']],
+          })), 'Todavía nadie abrió una acción en este período.'),
+        cardRank('Lo más buscado', 'Lo que escriben en el buscador',
+          (d.busquedas || []).map((b) => ({
+            nom: b.q, det: b.sin > 0 ? (b.sin === b.veces ? 'No encontró nada' : `${n(b.sin)} veces sin resultado`) : null, val: b.veces,
+            tip: [[n(b.veces), 'búsquedas'], [n(b.sin), 'sin ninguna acción']],
+          })), 'Todavía no hay búsquedas en este período.'),
+        cardRank('Buscaron y no había', 'Palabras que no trajeron ninguna acción: lo que piden y no está (o está escrito de otra forma)',
+          (d.sin_resultado || []).map((b) => ({ nom: b.q, val: b.veces, tip: [[n(b.veces), 'búsquedas sin resultado']] })),
+          'Ninguna búsqueda se quedó sin resultado en este período.'),
+        cardRank('Marcas más consultadas', 'Acciones abiertas de la marca más veces que la eligieron en el filtro',
+          (d.marcas || []).map((m) => ({
+            nom: m.marca, val: m.total, det: `${n(m.aperturas)} acciones abiertas · ${n(m.filtro)} en el filtro`,
+            tip: [[n(m.total), 'en total'], [n(m.aperturas), 'acciones abiertas'], [n(m.filtro), 'veces elegida en el filtro']],
+          })), 'Todavía no hay consultas por marca en este período.'),
+        cardRank('Rubros más elegidos', 'Botones de arriba del catálogo (vodka, whisky, vinos…)',
+          (d.rubros || []).map((x) => ({ nom: RUBRO_LABEL[x.rubro] || x.rubro, val: x.veces, tip: [[n(x.veces), 'veces elegido']] })),
+          'Todavía nadie eligió un rubro en este período.'),
+        cardRank('Categorías de las acciones abiertas', 'Spirits, vinos, cervezas, aceites',
+          (d.categorias || []).map((c) => ({ nom: CAT_LABEL[c.categoria] || c.categoria, val: c.veces, tip: [[n(c.veces), 'acciones abiertas']] })),
+          'Todavía nadie abrió una acción en este período.'),
+      ]);
+      if (!estado.canal) grilla.append(cardCanales(d.por_canal || []));
+
+      cuerpo.replaceChildren(tiles, grilla,
+        el('p', { class: 'nota', text: 'Las visitas del equipo no se cuentan si abren el catálogo una vez con ?interno al final del link (por ejemplo catalogoon.com/?interno).' }));
+    }
+
+    function tile(label, valor, nota) {
+      return el('div', { class: 'tile' }, [
+        el('div', { class: 'tile-l', text: label }),
+        el('div', { class: 'tile-v', text: n(valor) }),
+        el('div', { class: 'tile-n', text: nota }),
+      ]);
+    }
+
+    // Columnas: visitas por día (una sola serie). El detalle de cada día en el tooltip y en la tabla.
+    function cardDias(lista, desde, hasta) {
+      const porDia = new Map(lista.map((x) => [x.dia, x]));
+      const dias = [];
+      for (let d = new Date(desde); d < hasta; d = masDias(d, 1)) {
+        const k = isoDia(d);
+        const x = porDia.get(k) || {};
+        dias.push({ d: new Date(d), v: x.visitas || 0, ap: x.aperturas || 0, b: x.busquedas || 0 });
+      }
+      const max = Math.max(1, ...dias.map((x) => x.v));
+      const paso = max <= 5 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : max <= 50 ? 10 : max <= 100 ? 20 : max <= 250 ? 50 : max <= 500 ? 100 : Math.ceil(max / 5 / 100) * 100;
+      const tope = Math.ceil(max / paso) * paso;
+
+      const cols = el('div', { class: 'cols', role: 'img', 'aria-label': 'Visitas por día; el detalle está en la tabla de abajo' });
+      for (let y = 0; y <= tope; y += paso) {
+        cols.append(el('div', { class: 'cols-grid', style: `bottom:${(y / tope) * 100}%` }, el('span', { text: n(y) })));
+      }
+      const fila = el('div', { class: 'cols-fila' });
+      dias.forEach((x) => {
+        const c = el('button', { class: 'col', type: 'button', 'aria-label': `${fechaCorta(x.d)}: ${x.v} visitas` },
+          el('i', { style: `height:${(x.v / tope) * 100}%` }));
+        conTip(c, [[n(x.v), 'visitas'], [n(x.ap), 'acciones abiertas'], [n(x.b), 'búsquedas'],
+          [x.d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }), '']]);
+        fila.append(c);
+      });
+      cols.append(fila);
+
+      // Etiquetas del eje: todas si entran, si no, una cada tanto.
+      const cada = dias.length <= 10 ? 1 : dias.length <= 20 ? 3 : 5;
+      const eje = el('div', { class: 'cols-x', 'aria-hidden': 'true' },
+        dias.map((x, i) => el('span', { text: (i % cada === 0) ? fechaCorta(x.d) : '' })));
+
+      const tabla = el('details', { class: 'tabla' }, [
+        el('summary', { text: 'Ver día por día en tabla' }),
+        el('table', {}, [
+          el('thead', {}, el('tr', {}, [el('th', { text: 'Día' }), el('th', { class: 'n', text: 'Visitas' }),
+            el('th', { class: 'n', text: 'Acciones abiertas' }), el('th', { class: 'n', text: 'Búsquedas' })])),
+          el('tbody', {}, dias.map((x) => el('tr', {}, [el('td', { text: fechaCorta(x.d) }),
+            el('td', { class: 'n', text: n(x.v) }), el('td', { class: 'n', text: n(x.ap) }), el('td', { class: 'n', text: n(x.b) })]))),
+        ]),
+      ]);
+      return el('section', { class: 'card ancha' }, [
+        el('h2', { text: 'Visitas por día' }),
+        el('p', { class: 'sub', text: 'Veces que se abrió el catálogo cada día. Tocá una columna (o pasá el mouse) para ver también acciones abiertas y búsquedas.' }),
+        cols, eje, tabla,
+      ]);
+    }
+
+    // Ranking: renglón con nombre, número y barra fina (misma escala dentro de la tarjeta).
+    function cardRank(titulo, sub, items, vacio) {
+      const card = el('section', { class: 'card' }, [el('h2', { text: titulo }), el('p', { class: 'sub', text: sub })]);
+      if (!items.length) { card.append(el('p', { class: 'vacio', text: vacio })); return card; }
+      const max = Math.max(1, ...items.map((x) => x.val || 0));
+      const ul = el('ol', { class: 'rank' });
+      items.slice(0, 12).forEach((x, i) => {
+        const li = el('li', { tabindex: '0' }, [
+          el('div', { class: 'rank-top' }, [
+            el('span', { class: 'rank-pos', text: String(i + 1) }),
+            el('div', { class: 'rank-txt' }, [
+              el('div', { class: 'rank-nom', text: x.nom || '(sin nombre)' }),
+              x.det ? el('div', { class: 'rank-det', text: x.det }) : null,
+            ]),
+            el('span', { class: 'rank-val', text: n(x.val) }),
+          ]),
+          el('div', { class: 'rank-barra', 'aria-hidden': 'true' }, el('i', { style: `width:${Math.max(2, (x.val / max) * 100)}%` })),
+        ]);
+        if (x.tip) conTip(li, x.tip);
+        ul.append(li);
+      });
+      card.append(ul);
+      return card;
+    }
+
+    function cardCanales(lista) {
+      const card = el('section', { class: 'card' }, [
+        el('h2', { text: 'Por catálogo' }),
+        el('p', { class: 'sub', text: 'ON, OFF y Mayorista por separado' }),
+      ]);
+      if (!lista.length) { card.append(el('p', { class: 'vacio', text: 'Sin datos en este período.' })); return card; }
+      card.append(el('table', {}, [
+        el('thead', {}, el('tr', {}, [el('th', { text: 'Catálogo' }), el('th', { class: 'n', text: 'Visitas' }),
+          el('th', { class: 'n', text: 'Acciones abiertas' }), el('th', { class: 'n', text: 'Búsquedas' })])),
+        el('tbody', {}, lista.map((c) => el('tr', {}, [el('td', { text: CANAL_LABEL[c.canal] || c.canal }),
+          el('td', { class: 'n', text: n(c.visitas) }), el('td', { class: 'n', text: n(c.aperturas) }), el('td', { class: 'n', text: n(c.busquedas) })]))),
+      ]));
+      return card;
+    }
+
+    // ================= Mermas y roturas =================
+    // Tiempo desde que Iván guarda la merma en la app hasta que Laura la da de baja,
+    // en HORAS HÁBILES del depósito (lun a vie 8 a 18, sáb 9 a 13; lo calcula la base).
+    // El historial importado no cuenta. Una jornada = 10 h hábiles.
+    const horas = (h) => {
+      if (h == null) return '—';
+      const min = Math.round(Number(h) * 60);
+      if (min < 60) return `${min} min`;
+      const hh = Math.floor(min / 60), mm = min % 60;
+      return mm ? `${hh} h ${mm} min` : `${hh} h`;
+    };
+    // Horas corridas (solo para el detalle): con días cuando pasa de 48 h.
+    const corridas = (h) => {
+      if (h == null) return '';
+      const min = Math.round(Number(h) * 60);
+      if (min < 48 * 60) return horas(h);
+      const d = Math.floor(min / 1440), hh = Math.round((min % 1440) / 60);
+      return hh ? `${d} d ${hh} h` : `${d} d`;
+    };
+    const fechaHora = (iso) => iso ? new Date(iso).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+    const pct = (a, b) => b ? Math.round((a / b) * 100) + '%' : '—';
+    const tileTxt = (label, valor, nota) => el('div', { class: 'tile' }, [
+      el('div', { class: 'tile-l', text: label }), el('div', { class: 'tile-v', text: valor }), el('div', { class: 'tile-n', text: nota }),
+    ]);
+
+    function pintarMermas(r) {
+      if (r.error) {
+        cuerpo.replaceChildren(el('div', { class: 'error', role: 'alert', text: 'No se pudieron traer los datos. Probá de nuevo en un momento.' }));
+        return;
+      }
+      ponerRango(r);
+      const d = r.data || {}, s = d.resumen || {};
+      const pendientes = d.pendientes || [];
+      const tiles = el('div', { class: 'tiles' }, [
+        tileTxt('Mermas cargadas', n(s.cargadas), `${n(s.unidades)} unidades en el período`),
+        tileTxt('Dadas de baja', n(s.dadas_baja), s.cargadas ? `${pct(s.dadas_baja, s.cargadas)} de las cargadas` : 'de las cargadas en el período'),
+        tileTxt('Tiempo hasta la baja', horas(s.mediana_h), s.dadas_baja ? `hábiles · la mitad tardó menos · promedio ${horas(s.promedio_h)}` : 'horas hábiles · todavía sin bajas'),
+        tileTxt('9 de cada 10, antes de', horas(s.p90_h), s.dadas_baja ? `hábiles · la que más tardó: ${horas(s.max_h)}` : 'horas hábiles · todavía sin bajas'),
+        tileTxt('Bajas en una jornada', pct(s.en_1j, s.dadas_baja), s.dadas_baja ? `${n(s.en_1j)} de ${n(s.dadas_baja)} en 10 h hábiles · en dos: ${pct(s.en_2j, s.dadas_baja)}` : 'hasta 10 h hábiles · todavía sin bajas'),
+        tileTxt('Esperan baja ahora', n(s.pendientes_ahora), s.pendientes_ahora ? `la más vieja, hace ${horas(s.pendiente_mas_vieja_h)} hábiles` : 'ninguna pendiente'),
+      ]);
+      const nota = el('p', { class: 'nota', text: 'Se mide desde que Iván guarda la merma en la app hasta que Laura la marca como dada de baja, en horas hábiles del depósito: lunes a viernes de 8 a 18 y sábados de 9 a 13 (noches, domingos, feriados nacionales y fuera de horario no cuentan; los días no laborables, como los puentes turísticos, sí cuentan). Una jornada = 10 h hábiles. El historial importado no cuenta porque no tiene hora de carga. "Esperan baja ahora" no depende del período.' });
+
+      if (!s.cargadas && !pendientes.length) {
+        cuerpo.replaceChildren(tiles, el('div', { class: 'card' }, [
+          el('h2', { text: 'Todavía no hay mermas cargadas en este período' }),
+          el('p', { class: 'sub', text: 'Los tiempos aparecen cuando Iván carga mermas desde la app y Laura las da de baja.' }),
+        ]), nota);
+        return;
+      }
+      const grilla = el('div', { class: 'grilla' }, [cardTiempoDia(d.por_dia || [], r.desde, r.hasta), cardPendientes(pendientes), cardDetalle(d.detalle || [])]);
+      cuerpo.replaceChildren(tiles, grilla, nota);
+    }
+
+    // Columnas: tiempo mediano hasta la baja de lo cargado cada día (una sola serie, en horas).
+    function cardTiempoDia(lista, desde, hasta) {
+      const porDia = new Map(lista.map((x) => [x.dia, x]));
+      const dias = [];
+      for (let d = new Date(desde); d < hasta; d = masDias(d, 1)) {
+        const x = porDia.get(isoDia(d)) || {};
+        dias.push({ d: new Date(d), h: x.mediana_h == null ? null : Number(x.mediana_h), c: x.cargadas || 0, b: x.dadas_baja || 0 });
+      }
+      const card = el('section', { class: 'card ancha' }, [
+        el('h2', { text: 'Tiempo hasta la baja, por día de carga' }),
+        el('p', { class: 'sub', text: 'Horas hábiles (mediana) entre la carga y la baja de las mermas cargadas cada día. Tocá una columna para ver cuántas se cargaron y cuántas ya tienen baja.' }),
+      ]);
+      if (!dias.some((x) => x.h != null)) { card.append(el('p', { class: 'vacio', text: 'Ninguna merma cargada en este período tiene baja todavía.' })); }
+      else {
+        const max = Math.max(1, ...dias.map((x) => x.h || 0));
+        const paso = max <= 4 ? 1 : max <= 12 ? 2 : max <= 20 ? 5 : max <= 40 ? 10 : max <= 80 ? 20 : Math.ceil(max / 4 / 10) * 10;
+        const tope = Math.ceil(max / paso) * paso;
+        const cols = el('div', { class: 'cols', role: 'img', 'aria-label': 'Tiempo hasta la baja por día; el detalle está en la tabla de abajo' });
+        for (let y = 0; y <= tope; y += paso) cols.append(el('div', { class: 'cols-grid', style: `bottom:${(y / tope) * 100}%` }, el('span', { text: y + ' h' })));
+        const fila = el('div', { class: 'cols-fila' });
+        dias.forEach((x) => {
+          const c = el('button', { class: 'col', type: 'button', 'aria-label': `${fechaCorta(x.d)}: ${horas(x.h)}` },
+            el('i', { style: `height:${x.h == null ? 0 : (x.h / tope) * 100}%` }));
+          conTip(c, [[horas(x.h), 'hábiles hasta la baja (mediana)'], [n(x.c), 'mermas cargadas'], [n(x.b), 'ya dadas de baja'],
+            [x.d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }), '']]);
+          fila.append(c);
+        });
+        cols.append(fila);
+        const cada = dias.length <= 10 ? 1 : dias.length <= 20 ? 3 : 5;
+        card.append(cols, el('div', { class: 'cols-x', 'aria-hidden': 'true' }, dias.map((x, i) => el('span', { text: (i % cada === 0) ? fechaCorta(x.d) : '' }))));
+      }
+      card.append(el('details', { class: 'tabla' }, [
+        el('summary', { text: 'Ver día por día en tabla' }),
+        el('table', {}, [
+          el('thead', {}, el('tr', {}, [el('th', { text: 'Día' }), el('th', { class: 'n', text: 'Cargadas' }), el('th', { class: 'n', text: 'Dadas de baja' }), el('th', { class: 'n', text: 'Tiempo mediano (hábiles)' })])),
+          el('tbody', {}, dias.map((x) => el('tr', {}, [el('td', { text: fechaCorta(x.d) }), el('td', { class: 'n', text: n(x.c) }), el('td', { class: 'n', text: n(x.b) }), el('td', { class: 'n', text: horas(x.h) })]))),
+        ]),
+      ]));
+      return card;
+    }
+
+    function cardPendientes(lista) {
+      const card = el('section', { class: 'card' }, [
+        el('h2', { text: 'Esperando la baja' }),
+        el('p', { class: 'sub', text: 'Mermas cargadas que todavía no se dieron de baja, de la más vieja a la más nueva, con las horas hábiles que llevan esperando' }),
+      ]);
+      if (!lista.length) { card.append(el('p', { class: 'vacio', text: 'No hay mermas esperando la baja.' })); return card; }
+      const max = Math.max(1, ...lista.map((x) => Number(x.horas) || 0));
+      const ul = el('ol', { class: 'rank' });
+      lista.slice(0, 12).forEach((x, i) => {
+        const li = el('li', { tabindex: '0' }, [
+          el('div', { class: 'rank-top' }, [
+            el('span', { class: 'rank-pos', text: String(i + 1) }),
+            el('div', { class: 'rank-txt' }, [
+              el('div', { class: 'rank-nom', text: x.producto || '(sin producto)' }),
+              el('div', { class: 'rank-det', text: `Evento ${x.evento} · ${n(x.unidades)} u. · cargada ${fechaHora(x.cargado_en)}` }),
+            ]),
+            el('span', { class: 'rank-val', text: horas(x.horas) }),
+          ]),
+          el('div', { class: 'rank-barra', 'aria-hidden': 'true' }, el('i', { style: `width:${Math.max(2, ((Number(x.horas) || 0) / max) * 100)}%` })),
+        ]);
+        conTip(li, [[horas(x.horas), 'hábiles esperando la baja'], [fechaHora(x.cargado_en), 'cargada']]);
+        ul.append(li);
+      });
+      card.append(ul);
+      if (lista.length > 12) card.append(el('p', { class: 'nota', text: `Y ${n(lista.length - 12)} más.` }));
+      return card;
+    }
+
+    function cardDetalle(lista) {
+      const card = el('section', { class: 'card' }, [
+        el('h2', { text: 'Merma por merma' }),
+        el('p', { class: 'sub', text: 'Lo cargado en el período, de lo más nuevo a lo más viejo' }),
+      ]);
+      if (!lista.length) { card.append(el('p', { class: 'vacio', text: 'Todavía no hay mermas cargadas en este período.' })); return card; }
+      card.append(el('div', { class: 'tabla-scroll' }, el('table', {}, [
+        el('thead', {}, el('tr', {}, [el('th', { text: 'Ev.' }), el('th', { text: 'Producto' }), el('th', { class: 'n', text: 'U.' }),
+          el('th', { text: 'Cargada' }), el('th', { text: 'Baja' }), el('th', { class: 'n', text: 'Tiempo hábil' })])),
+        el('tbody', {}, lista.map((x) => el('tr', {}, [
+          el('td', { text: String(x.evento) }),
+          el('td', { class: 't-prod', text: [x.producto, x.causa].filter(Boolean).join(' · ') }),
+          el('td', { class: 'n', text: n(x.unidades) }),
+          el('td', { text: fechaHora(x.cargado_en) }),
+          el('td', { text: x.baja_en ? fechaHora(x.baja_en) : 'Pendiente' }),
+          el('td', { class: 'n' }, x.horas == null ? '—' : [horas(x.horas),
+            x.horas_corridas != null && Math.abs(x.horas_corridas - x.horas) > 0.05 ? el('div', { class: 'rank-det', text: `${corridas(x.horas_corridas)} corridas` }) : null]),
+        ]))),
+      ])));
+      return card;
+    }
+
+    btnSalir.addEventListener('click', () => { try { sessionStorage.removeItem(CLAVE_KEY); } catch {} pantallaClave(); });
+
+    // Arranque: si ya entró en esta pestaña, no se vuelve a pedir la clave.
+    (async () => {
+      let clave = '';
+      try { clave = sessionStorage.getItem(CLAVE_KEY) || ''; } catch {}
+      if (!clave) { pantallaClave(); return; }
+      app.replaceChildren(el('p', { class: 'vacio', text: 'Cargando…' }));
+      const r = await pedir(clave);
+      if (r.claveMal) { pantallaClave(); return; }
+      armarTablero(r);
+    })();
+  </script>
+</body>
+</html>
