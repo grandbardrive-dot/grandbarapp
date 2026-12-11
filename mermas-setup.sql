@@ -127,3 +127,13 @@ insert into public.mermas_listas (lista, nombre, orden, activo, solo_historial) 
  ('causa','Sin dato',99,false,true),('origen','Sin dato',99,false,true),('encargado','Sin dato',99,false,true),
  ('area','Sin dato',99,false,true),('ruta','Sin dato',99,false,true)
 on conflict (lista, nombre) do nothing;
+
+-- ============================================================
+-- FOTOS DE LA ROTURA (12/12/2026)
+-- Iván puede sacar o elegir hasta 3 fotos por fila; Laura las ve en la lista de bajas.
+-- Bucket privado y sin políticas: solo la función mermas (service role) sube y firma links.
+-- ============================================================
+alter table public.mermas add column if not exists fotos text[] not null default '{}';
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('mermas-fotos', 'mermas-fotos', false, 3145728, array['image/jpeg'])
+on conflict (id) do nothing;

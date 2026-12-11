@@ -83,6 +83,17 @@
   .pl td.num,.pl input.num{text-align:right;font-variant-numeric:tabular-nums}
   .pl .na{color:#9a917c;font-style:italic;padding:0 6px}
   .pl td.acc{text-align:right;width:1%}
+  .pl td.w-foto{white-space:nowrap;min-width:118px}
+  .ft{position:relative;display:inline-block;vertical-align:middle;margin-right:4px}
+  .ft img{width:38px;height:38px;object-fit:cover;border-radius:4px;border:1px solid var(--arena);cursor:zoom-in;display:block;background:var(--fondo)}
+  .ft button{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;border:0;background:var(--negro);color:#fff;font-size:12px;line-height:18px;padding:0;cursor:pointer}
+  .btn-foto{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
+  .btn-foto input{display:none}
+  td.subiendo .btn-foto{opacity:.5;pointer-events:none}
+  td.subiendo .btn-foto span::after{content:"…"}
+  #visor{position:fixed;inset:0;background:rgba(9,10,7,.88);display:none;align-items:center;justify-content:center;z-index:90;cursor:zoom-out;padding:20px}
+  #visor.on{display:flex}
+  #visor img{max-width:100%;max-height:100%;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
   .pl td.acc .btn+.btn{margin-left:5px}
   .w-fecha{width:128px}.w-prod{min-width:230px}.w-uni{width:72px}.w-sel{min-width:130px}.w-obs{min-width:150px}
   .chip{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;border:1px solid var(--negro);background:var(--blanco)}
@@ -187,6 +198,7 @@
 <main id="main"><div class="vacio">Cargando…</div></main>
 <div id="sug" role="listbox"></div>
 <div class="toast" id="toast"></div>
+<div id="visor" title="Cerrar" onclick="this.classList.remove('on')"><img alt="Foto de la rotura"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assets/auth-persist.js?v=2"></script>
@@ -261,6 +273,7 @@
     f(M).catch(e => { M.innerHTML = `<div class="vacio">${esc(e.message || 'No se pudo cargar.')}</div>`; });
   }
   window.addEventListener('hashchange', ir);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('visor').classList.remove('on'); });
 
   // ════════════════════════════════════════════════════════════════════════════
   //  1) CARGA EN PLANILLA (Iván)
@@ -268,7 +281,55 @@
   let PROD = null, PROD_N = null;           // [[sku, descripción]] y su versión normalizada
   let SAVED = [], ULT_EV = 0, SOLO_MIRAR = false, DRAFT = [], EDIT = null, KSEQ = 1;
   const kDraft = () => 'gb_mermas_borrador_' + UID;
-  const nuevaFila = ev => ({ k: KSEQ++, ev: ev || ('e' + Date.now().toString(36) + KSEQ), fecha: HOY, sku: '', producto: '', familia: '', unidades: '', causa_id: null, origen_id: null, encargado_id: null, area_id: null, ruta_id: null, obs: '', falta: [] });
+  const nuevaFila = ev => ({ k: KSEQ++, ev: ev || ('e' + Date.now().toString(36) + KSEQ), fecha: HOY, sku: '', producto: '', familia: '', unidades: '', causa_id: null, origen_id: null, encargado_id: null, area_id: null, ruta_id: null, obs: '', falta: [], fotos: [] });
+  // ── Fotos de la rotura: hasta 3 por fila. Se suben al elegirlas (bucket privado) y la fila
+  //    guarda solo la ruta; FURL tiene los links firmados (1 hora) para mostrarlas.
+  const MAX_FOTOS = 3;
+  const FURL = {};
+  const ponerUrls = m => Object.assign(FURL, m || {});
+  function celdaFotos(fotos, editable) {
+    fotos = fotos || [];
+    const th = fotos.map(f => `<span class="ft"><img src="${esc(FURL[f] || '')}" data-ver="${esc(f)}" alt="Foto de la rotura" loading="lazy">${editable ? `<button type="button" data-a="foto-x" data-p="${esc(f)}" tabindex="-1" title="Sacar la foto">×</button>` : ''}</span>`).join('');
+    if (!editable) return th || '<span class="na">—</span>';
+    return th + (fotos.length < MAX_FOTOS ? `<label class="btn btn-foto" title="Sacar o elegir una foto del producto roto"><span>${fotos.length ? '+' : 'Foto'}</span><input type="file" accept="image/*" data-foto multiple></label>` : '');
+  }
+  function comprimir(file) {
+    return new Promise((ok, ko) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        let q = .82, d = cv.toDataURL('image/jpeg', q);
+        while (d.length > 1500000 && q > .4) { q -= .1; d = cv.toDataURL('image/jpeg', q); }
+        ok(d);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('No se pudo leer esa foto.')); };
+      img.src = url;
+    });
+  }
+  const celdaFotoDe = r => r === EDIT ? document.querySelector('#tb tr[data-edit] [data-c="foto"]') : document.querySelector(`#tb tr[data-k="${r.k}"] [data-c="foto"]`);
+  async function onFoto(e) {
+    const inp = e.target; if (!inp.matches || !inp.matches('input[data-foto]')) return;
+    const r = filaDe(inp.closest('tr')), files = [...(inp.files || [])]; inp.value = '';
+    if (!r || !files.length) return;
+    r.fotos = r.fotos || [];
+    let td = celdaFotoDe(r); if (td) td.classList.add('subiendo');
+    for (const f of files) {
+      if (r.fotos.length >= MAX_FOTOS) { toast('Hasta ' + MAX_FOTOS + ' fotos por fila.', true); break; }
+      try { const j = await api(null, { accion: 'foto-subir', foto: await comprimir(f) }); r.fotos.push(j.path); if (j.url) FURL[j.path] = j.url; }
+      catch (err) { toast(err.message, true); }
+    }
+    td = celdaFotoDe(r); if (td) { td.classList.remove('subiendo'); td.innerHTML = celdaFotos(r.fotos, true); }
+    if (r !== EDIT) guardarBorrador();
+  }
+  function quitarFoto(r, f) {
+    r.fotos = (r.fotos || []).filter(x => x !== f);
+    const td = celdaFotoDe(r); if (td) td.innerHTML = celdaFotos(r.fotos, true);
+    if (r !== EDIT) { guardarBorrador(); api(null, { accion: 'foto-quitar', path: f }).catch(() => {}); }
+  }
+  function verFoto(f) { if (!FURL[f]) return; $('visor').querySelector('img').src = FURL[f]; $('visor').classList.add('on'); }
   function guardarBorrador() { try { localStorage.setItem(kDraft(), JSON.stringify(DRAFT.map(r => ({ ...r, falta: [] })))); } catch (e) {} }
   function leerBorrador() {
     try { const d = JSON.parse(localStorage.getItem(kDraft()) || 'null'); if (Array.isArray(d) && d.length) { d.forEach(r => { r.k = KSEQ++; r.falta = []; }); return d; } } catch (e) {}
@@ -285,15 +346,17 @@
   }
   async function verCarga(M) {
     const [j] = await Promise.all([api('vista=carga'), cargarProductos()]);
-    SAVED = j.registros || []; ULT_EV = j.ultimoEvento || 0; SOLO_MIRAR = !!j.soloMirar; EDIT = null;
+    SAVED = j.registros || []; ULT_EV = j.ultimoEvento || 0; SOLO_MIRAR = !!j.soloMirar; EDIT = null; ponerUrls(j.fotosUrl);
     if (!SOLO_MIRAR && !DRAFT.length) DRAFT = leerBorrador() || [nuevaFila()];
+    const sinUrl = SOLO_MIRAR ? [] : [...new Set(DRAFT.flatMap(r => r.fotos || []))].filter(f => !FURL[f]);
+    if (sinUrl.length) { try { ponerUrls((await api(null, { accion: 'fotos-firmar', paths: sinUrl })).fotosUrl); } catch (e) {} }
     M.innerHTML = `
       <div class="tit"><div><h1>Carga en planilla</h1>
         <p class="sub">${SOLO_MIRAR ? 'Lo que cargó el depósito en los últimos 14 días. Solo para mirar: la carga la hace Iván.' : 'Una fila por producto, siempre en unidades. Tab pasa a la celda siguiente; "Duplicar" copia la fila para otro producto del mismo evento.'}</p>
         <p class="sub" style="margin-top:4px"><b>Área</b> = dónde pasó la merma (sector del depósito, Reparto o Mayoristas). El tipo de producto lo da la <b>Familia</b>, que se completa sola.</p></div>
         ${SOLO_MIRAR ? '' : '<span class="pill" id="pendientes"></span>'}</div>
       <div class="hoja"><table class="pl"><thead><tr>
-        <th>Ev.</th><th>Fecha</th><th>Producto</th><th>SKU</th><th>Familia</th><th style="text-align:right">Unid.</th><th>Causa</th><th>Quién o qué</th><th>Encargado</th><th title="Dónde pasó la merma: sector del depósito, Reparto o Mayoristas">Área (dónde)</th><th>Ruta</th><th>Observaciones</th><th></th>
+        <th>Ev.</th><th>Fecha</th><th>Producto</th><th>SKU</th><th>Familia</th><th style="text-align:right">Unid.</th><th>Causa</th><th>Quién o qué</th><th>Encargado</th><th title="Dónde pasó la merma: sector del depósito, Reparto o Mayoristas">Área (dónde)</th><th>Ruta</th><th>Observaciones</th><th title="Foto del producto roto (opcional, hasta 3): le llega a Laura">Foto</th><th></th>
       </tr></thead><tbody id="tb"></tbody></table></div>
       ${SOLO_MIRAR ? '' : `<div class="pie"><button class="btn-nueva" id="nueva" type="button">+ Nueva fila (nuevo evento)</button>
         <button class="btn-ppal" id="guardar" type="button">Guardar</button></div>
@@ -305,6 +368,7 @@
     const tb = $('tb');
     tb.addEventListener('input', onCelda);
     tb.addEventListener('change', onCelda);
+    tb.addEventListener('change', onFoto);
     tb.addEventListener('keydown', onTecla);
     tb.addEventListener('click', onClick);
     tb.addEventListener('focusin', e => { if (!e.target.matches('[data-f="producto"]')) cerrarSug(); });
@@ -329,7 +393,8 @@
       <td class="w-sel${f('encargado')}"><select data-f="encargado_id">${opts('encargado', r.encargado_id)}</select></td>
       <td class="w-sel${f('area')}"><select data-f="area_id">${opts('area', r.area_id)}</select></td>
       ${ruta}
-      <td class="w-obs"><input data-f="obs" value="${esc(r.obs)}" maxlength="500"></td>`;
+      <td class="w-obs"><input data-f="obs" value="${esc(r.obs)}" maxlength="500"></td>
+      <td class="w-foto" data-c="foto">${celdaFotos(r.fotos, true)}</td>`;
   }
   function filaGuardada(g, alt) {
     if (EDIT && EDIT.id === g.id) {
@@ -341,18 +406,18 @@
     const est = g.baja ? `<span class="chip baja" title="La dio de baja ${esc(g.baja_por_nombre || '')} el ${fDH(g.baja_en)}">Dada de baja</span>` : '<span class="chip">Guardada</span>';
     return `<tr class="guardada${alt ? ' alt' : ''}"><td class="ev">${g.evento}</td><td>${fDMY(g.fecha)}</td><td>${esc(g.producto)}</td><td class="sku">${esc(g.sku)}</td><td class="fam">${esc(famNom(g.familia))}</td>
       <td class="num">${n0(g.unidades)}</td><td>${esc(nomL(g.causa_id))}</td><td>${esc(nomL(g.origen_id))}</td><td>${esc(nomL(g.encargado_id))}</td>
-      <td>${esc(nomL(g.area_id))}</td><td>${ruta}</td><td class="obs">${esc(g.obs || '')}</td>
+      <td>${esc(nomL(g.area_id))}</td><td>${ruta}</td><td class="obs">${esc(g.obs || '')}</td><td class="w-foto">${celdaFotos(g.fotos, false)}</td>
       <td class="acc">${est}${puede ? ` <button class="btn" data-a="editar" data-id="${g.id}" tabindex="-1">Editar</button><button class="btn x" data-a="borrar" data-id="${g.id}" tabindex="-1" title="Borrar">×</button>` : ''}${SOLO_MIRAR ? `<div style="font-size:11px;color:var(--oliva);margin-top:3px">${esc(g.cargado_por_nombre || '')}</div>` : ''}</td></tr>`;
   }
   function pintarCarga() {
     const tb = $('tb'); if (!tb) return;
-    let h = `<tr class="banda"><td colspan="13">Ya guardadas · últimos 14 días (${SAVED.length})</td></tr>`;
-    if (!SAVED.length) h += `<tr class="guardada"><td colspan="13" style="color:var(--oliva);padding:12px">${SOLO_MIRAR ? 'Todavía no hay mermas cargadas en los últimos 14 días.' : 'Todavía no guardaste mermas en los últimos 14 días.'}</td></tr>`;
+    let h = `<tr class="banda"><td colspan="14">Ya guardadas · últimos 14 días (${SAVED.length})</td></tr>`;
+    if (!SAVED.length) h += `<tr class="guardada"><td colspan="14" style="color:var(--oliva);padding:12px">${SOLO_MIRAR ? 'Todavía no hay mermas cargadas en los últimos 14 días.' : 'Todavía no guardaste mermas en los últimos 14 días.'}</td></tr>`;
     let evAnt = null, alt = true;
     SAVED.forEach(g => { if (g.evento !== evAnt) { alt = !alt; evAnt = g.evento; } h += filaGuardada(g, alt); });
     if (!SOLO_MIRAR) {
       const nev = numerosEvento();
-      h += `<tr class="banda negra"><td colspan="13">Cargando ahora · sin guardar (${aGuardar().length})</td></tr>`;
+      h += `<tr class="banda negra"><td colspan="14">Cargando ahora · sin guardar (${aGuardar().length})</td></tr>`;
       evAnt = null; alt = true;
       DRAFT.forEach(r => {
         if (r.ev !== evAnt) { alt = !alt; evAnt = r.ev; }
@@ -392,21 +457,25 @@
   }
   function enfocar(k, f) { setTimeout(() => { const el = document.querySelector(`#tb tr[data-k="${k}"] [data-f="${f}"]`); if (el) el.focus(); }, 0); }
   function onClick(e) {
+    const im = e.target.closest('img[data-ver]'); if (im) return verFoto(im.dataset.ver);
     const b = e.target.closest('button[data-a]'); if (!b) return;
     const tr = b.closest('tr'), a = b.dataset.a;
     if (a === 'duplicar') {
       const r = filaDe(tr), i = DRAFT.indexOf(r);
       const c = { ...nuevaFila(r.ev), fecha: r.fecha, causa_id: r.causa_id, origen_id: r.origen_id, encargado_id: r.encargado_id, area_id: r.area_id, ruta_id: r.ruta_id, obs: r.obs };
       DRAFT.splice(i + 1, 0, c); guardarBorrador(); pintarCarga(); enfocar(c.k, 'producto');
+    } else if (a === 'foto-x') {
+      const r = filaDe(tr); if (r) quitarFoto(r, b.dataset.p);
     } else if (a === 'quitar') {
       const r = filaDe(tr);
       if (!filaVacia(r) && !confirm('¿Borrar esta fila sin guardar?')) return;
+      (r.fotos || []).forEach(f => api(null, { accion: 'foto-quitar', path: f }).catch(() => {}));
       DRAFT = DRAFT.filter(x => x !== r);
       if (!DRAFT.length) DRAFT.push(nuevaFila());
       guardarBorrador(); pintarCarga();
     } else if (a === 'editar') {
       const g = SAVED.find(x => x.id === +b.dataset.id); if (!g) return;
-      EDIT = { id: g.id, fecha: g.fecha, sku: g.sku, producto: g.producto, familia: g.familia, unidades: String(g.unidades), causa_id: g.causa_id, origen_id: g.origen_id, encargado_id: g.encargado_id, area_id: g.area_id, ruta_id: g.ruta_id, obs: g.obs || '', falta: [] };
+      EDIT = { id: g.id, fecha: g.fecha, sku: g.sku, producto: g.producto, familia: g.familia, unidades: String(g.unidades), causa_id: g.causa_id, origen_id: g.origen_id, encargado_id: g.encargado_id, area_id: g.area_id, ruta_id: g.ruta_id, obs: g.obs || '', falta: [], fotos: [...(g.fotos || [])] };
       pintarCarga();
       setTimeout(() => { const el = document.querySelector('#tb tr[data-edit] [data-f="unidades"]'); if (el) el.focus(); }, 0);
     } else if (a === 'cancelar') { EDIT = null; pintarCarga(); }
@@ -422,7 +491,7 @@
     if (pideRuta(r.area_id) && !r.ruta_id) f.push('ruta');
     return f;
   }
-  const cuerpo = r => ({ evento: r.ev, evento_real: r.evReal || null, fecha: r.fecha, sku: r.sku, unidades: Number(r.unidades), causa_id: r.causa_id, origen_id: r.origen_id, encargado_id: r.encargado_id, area_id: r.area_id, ruta_id: r.ruta_id, obs: r.obs });
+  const cuerpo = r => ({ evento: r.ev, evento_real: r.evReal || null, fecha: r.fecha, sku: r.sku, unidades: Number(r.unidades), causa_id: r.causa_id, origen_id: r.origen_id, encargado_id: r.encargado_id, area_id: r.area_id, ruta_id: r.ruta_id, obs: r.obs, fotos: r.fotos || [] });
   let guardando = false;
   async function guardarTodo() {
     if (guardando) return;
@@ -459,6 +528,7 @@
     try {
       const j = await api(null, { accion: 'editar', id: EDIT.id, fila: cuerpo(EDIT) });
       if (j.malas) { EDIT.falta = j.malas[0].faltan; pintarCarga(); return toast('Hay datos en falta: están marcados en rojo.', true); }
+      ponerUrls(j.fotosUrl);
       const i = SAVED.findIndex(x => x.id === EDIT.id); if (i >= 0) SAVED[i] = j.registro;
       EDIT = null; pintarCarga(); toast('Cambio guardado.');
     } catch (e) { b.disabled = false; toast(e.message, true); if (/baja/i.test(e.message)) { EDIT = null; verCarga($('main')); } }
@@ -531,13 +601,14 @@
   const diasDesde = iso => Math.floor((Date.parse(HOY) - Date.parse(iso)) / 86400000);
   async function verBajas(M) {
     const j = await api('vista=bajas');
-    BAJ = j.registros || []; BAJ_MIRA = !!j.soloMirar;
+    BAJ = j.registros || []; BAJ_MIRA = !!j.soloMirar; ponerUrls(j.fotosUrl);
     M.innerHTML = `<div class="tit"><div><h1>Lista de bajas</h1>
       <p class="sub">${BAJ_MIRA ? 'Solo para mirar: las bajas las marca Laura.' : 'Dá de baja cada línea en el sistema y tildala. Si te equivocaste, destildala y vuelve a quedar como "Guardada".'}</p></div>
       <div class="filtros" id="bf"></div></div>
       <div id="bres" class="nota" style="margin:-4px 0 12px"></div>
-      <div class="hoja"><table class="pl" style="min-width:1150px"><thead><tr><th>Fecha</th><th>Producto</th><th>SKU</th><th style="text-align:right">Unidades</th><th>Causa</th><th>Quién o qué</th><th>Área</th><th>Observaciones</th><th>Dada de baja</th></tr></thead><tbody id="btb"></tbody></table></div>`;
+      <div class="hoja"><table class="pl" style="min-width:1250px"><thead><tr><th>Fecha</th><th>Producto</th><th>SKU</th><th style="text-align:right">Unidades</th><th>Causa</th><th>Quién o qué</th><th>Área</th><th>Observaciones</th><th>Foto</th><th>Dada de baja</th></tr></thead><tbody id="btb"></tbody></table></div>`;
     pintarBajas();
+    $('btb').addEventListener('click', e => { const im = e.target.closest('img[data-ver]'); if (im) verFoto(im.dataset.ver); });
     $('btb').addEventListener('change', async e => {
       const c = e.target; if (!c.matches('input[data-id]')) return;
       const id = +c.dataset.id; c.disabled = true;
@@ -559,9 +630,9 @@
       const area = esc(nomL(x.area_id)) + (x.ruta_id ? ' · ' + esc(nomL(x.ruta_id)) : '');
       return `<tr class="${x.baja ? 'hecha' : vieja ? 'vieja' : ''}"><td>${fDMY(x.fecha)}${vieja ? `<span class="tag-vieja">${diasDesde(x.fecha)} días</span>` : ''}</td>
         <td>${esc(x.producto)}</td><td class="sku">${esc(x.sku)}</td><td class="num"><b>${n0(x.unidades)}</b></td>
-        <td>${esc(nomL(x.causa_id))}</td><td>${esc(nomL(x.origen_id))}</td><td>${area}</td><td class="obs" style="white-space:normal;max-width:260px">${esc(x.obs || '')}</td>
+        <td>${esc(nomL(x.causa_id))}</td><td>${esc(nomL(x.origen_id))}</td><td>${area}</td><td class="obs" style="white-space:normal;max-width:260px">${esc(x.obs || '')}</td><td class="w-foto">${celdaFotos(x.fotos, false)}</td>
         <td><label class="check"><input type="checkbox" data-id="${x.id}"${x.baja ? ' checked' : ''}${BAJ_MIRA ? ' disabled' : ''}>${x.baja ? `<small>${esc(x.baja_por_nombre || '')}<br>${fDH(x.baja_en)}</small>` : ''}</label></td></tr>`;
-    }).join('') : `<tr><td colspan="9" class="vacio">${BAJ_F === 'hech' ? 'No hay mermas dadas de baja en los últimos 45 días.' : BAJ_F === 'pend' ? 'No hay mermas pendientes de dar de baja.' : 'Todavía no hay mermas cargadas.'}</td></tr>`;
+    }).join('') : `<tr><td colspan="10" class="vacio">${BAJ_F === 'hech' ? 'No hay mermas dadas de baja en los últimos 45 días.' : BAJ_F === 'pend' ? 'No hay mermas pendientes de dar de baja.' : 'Todavía no hay mermas cargadas.'}</td></tr>`;
   }
 
   // ════════════════════════════════════════════════════════════════════════════

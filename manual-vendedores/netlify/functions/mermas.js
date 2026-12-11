@@ -16,6 +16,9 @@
 //  11/12/2026 (AJUSTES-MODULO-MERMAS-1): Familia 1 del ERP en cada registro (tabla mermas_familias
 //  para el nombre); "Sin dato" solo para el historial (solo_historial, nunca se ofrece al cargar);
 //  personas inactivas. Un ítem se desactiva, nunca se borra.
+//  12/12/2026: foto de la rotura (hasta 3 por fila). Iván la saca o la elige al cargar; se sube
+//  al bucket privado mermas-fotos (carpeta = su id) y Laura la ve en la lista de bajas.
+//  POST foto-subir | foto-quitar | fotos-firmar.
 //  Env: HUB_SERVICE_ROLE
 // ============================================================
 const HUB_URL = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
@@ -25,7 +28,9 @@ const MAN_KEY = process.env.MANUAL_ANON_KEY || 'sb_publishable_gvclIOm9A3vCXEDT3
 const { traerTodo } = require('./_paginar');
 
 const LISTAS = ['causa', 'situacion', 'responsable', 'encargado', 'area', 'ruta'];
-const CAMPOS_REG = 'id,evento,fecha,sku,producto,familia,unidades,causa_id,origen_id,origen_grupo,encargado_id,area_id,ruta_id,obs,costo_unit,valor,cargado_por,cargado_por_nombre,cargado_en,modificado_por_nombre,modificado_en,baja,baja_por_nombre,baja_en';
+const BUCKET = 'mermas-fotos';
+const MAX_FOTOS = 3;
+const CAMPOS_REG = 'id,evento,fecha,sku,producto,familia,unidades,causa_id,origen_id,origen_grupo,encargado_id,area_id,ruta_id,obs,costo_unit,valor,cargado_por,cargado_por_nombre,cargado_en,modificado_por_nombre,modificado_en,baja,baja_por_nombre,baja_en,fotos';
 
 const json = (s, b) => ({ statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) });
 const hoyAR = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
@@ -56,6 +61,22 @@ exports.handler = async (event) => {
     const nombre = acc.nombre || perfilU.nombre || email;
     const esCarga = perfil === 'carga', esBajas = perfil === 'bajas', esAdmin = perfil === 'admin', esDash = perfil === 'dashboard';
     const qp = event.queryStringParameters || {};
+
+    // Fotos: bucket privado; se muestran con links firmados de 1 hora.
+    const st = (p, o = {}) => fetch(HUB_URL + '/storage/v1/' + p, { ...o, headers: { apikey: srole, Authorization: 'Bearer ' + srole, ...(o.headers || {}) } });
+    const fotoPropia = f => typeof f === 'string' && f.startsWith(user.id + '/') && /^[\w-]+\/[\w.-]+\.jpg$/.test(f);
+    async function firmar(paths) {
+      const ps = [...new Set((paths || []).filter(Boolean))], url = {};
+      for (let i = 0; i < ps.length; i += 100) {
+        try {
+          const r = await st('object/sign/' + BUCKET, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600, paths: ps.slice(i, i + 100) }) });
+          const l = r.ok ? await r.json() : [];
+          (Array.isArray(l) ? l : []).forEach(x => { if (x && x.signedURL) url[x.path] = HUB_URL + '/storage/v1' + x.signedURL; });
+        } catch (e) { console.error('mermas firmar:', e && e.message); }
+      }
+      return url;
+    }
+    const borrarFotos = ps => ps && ps.length ? st('object/' + BUCKET, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: ps }) }).catch(() => {}) : null;
 
     const traerListas = () => leer('mermas_listas?select=id,lista,nombre,orden,activo,pide_ruta,solo_historial&order=lista,orden,id');
     const traerFamilias = () => leer('mermas_familias?select=codigo,nombre&order=codigo');
@@ -102,7 +123,7 @@ exports.handler = async (event) => {
         const filtro = esCarga ? '&cargado_por=eq.' + encodeURIComponent(user.id) : '&cargado_por=not.is.null';
         const regs = await traerTodo(sb, 'mermas?select=' + CAMPOS_REG + '&cargado_en=gte.' + encodeURIComponent(diasAtras(14)) + filtro + '&order=evento,id');
         const ult = await leer('mermas?select=evento&order=evento.desc&limit=1');
-        return json(200, { registros: regs, ultimoEvento: (ult[0] && ult[0].evento) || 0, soloMirar: !esCarga });
+        return json(200, { registros: regs, ultimoEvento: (ult[0] && ult[0].evento) || 0, soloMirar: !esCarga, fotosUrl: await firmar(regs.flatMap(x => x.fotos || [])) });
       }
 
       if (vista === 'bajas') {
@@ -110,7 +131,8 @@ exports.handler = async (event) => {
         // TODAS las pendientes, sin importar la antigüedad, y las dadas de baja de los últimos 45 días.
         const pend = await traerTodo(sb, 'mermas?select=' + CAMPOS_REG + '&baja=eq.false&order=cargado_en,id');
         const hechas = await traerTodo(sb, 'mermas?select=' + CAMPOS_REG + '&baja=eq.true&baja_en=gte.' + encodeURIComponent(diasAtras(45)) + '&order=baja_en.desc,id');
-        return json(200, { registros: pend.concat(hechas), soloMirar: !esBajas });
+        const todas = pend.concat(hechas);
+        return json(200, { registros: todas, soloMirar: !esBajas, fotosUrl: await firmar(todas.flatMap(x => x.fotos || [])) });
       }
 
       if (vista === 'dashboard') {
@@ -183,6 +205,7 @@ exports.handler = async (event) => {
             fecha, sku, producto: cat.get(sku), familia: familiaDe(mapaFam, sku), unidades: u,
             causa_id: c.it.id, origen_id: o.it.id, origen_grupo: o.it.lista === 'situacion' ? 'llego' : 'persona',
             encargado_id: e.it.id, area_id: a.it.id, ruta_id, obs: txt(f.obs, 500) || null,
+            fotos: [...new Set((Array.isArray(f.fotos) ? f.fotos : []).filter(fotoPropia))].slice(0, MAX_FOTOS),
           },
         };
       });
@@ -197,6 +220,34 @@ exports.handler = async (event) => {
       return m;
     }
     const valor = (u, c) => c == null || !isFinite(c) ? null : Math.round(u * c * 100) / 100;
+
+    // ---------- Fotos de la rotura (solo quien carga) ----------
+    if (b.accion === 'foto-subir') {
+      if (!esCarga) return json(403, { error: 'Solo Iván carga fotos.' });
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.foto || ''));
+      if (!m) return json(400, { error: 'Esa foto no se pudo leer. Probá de nuevo.' });
+      const bytes = Buffer.from(m[1], 'base64');
+      if (bytes.length > 3 * 1024 * 1024) return json(400, { error: 'La foto es demasiado pesada.' });
+      const path = user.id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '.jpg';
+      const r = await st('object/' + BUCKET + '/' + path, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: bytes });
+      if (!r.ok) return json(502, { error: 'No se pudo subir la foto: ' + (await r.text()).slice(0, 120) });
+      const u = await firmar([path]);
+      return json(200, { path, url: u[path] || null });
+    }
+    if (b.accion === 'fotos-firmar') {
+      if (!esCarga) return json(403, { error: 'Solo para la carga.' });
+      return json(200, { fotosUrl: await firmar((Array.isArray(b.paths) ? b.paths : []).filter(fotoPropia).slice(0, 300)) });
+    }
+    if (b.accion === 'foto-quitar') {
+      if (!esCarga) return json(403, { error: 'Solo para la carga.' });
+      const f = String(b.path || '');
+      if (!fotoPropia(f)) return json(400, { error: 'Foto inválida.' });
+      // Solo se borra el archivo si no la usa ningún registro guardado (las de una fila guardada se
+      // sacan al guardar la edición).
+      const usada = await leer('mermas?select=id&fotos=cs.' + encodeURIComponent('{"' + f + '"}') + '&limit=1');
+      if (!usada.length) await borrarFotos([f]);
+      return json(200, { ok: true });
+    }
 
     if (b.accion === 'guardar') {
       if (!esCarga) return json(403, { error: 'Solo Iván carga mermas.' });
@@ -240,6 +291,7 @@ exports.handler = async (event) => {
         const r = await sb('mermas?id=eq.' + id + '&baja=eq.false', { method: 'DELETE', headers: { Prefer: 'return=representation' } });
         if (!r.ok) return json(502, { error: 'No se pudo borrar.' });
         if (!(await r.json()).length) return json(409, { error: 'Laura ya lo dio de baja: no se puede borrar.' });
+        await borrarFotos(reg.fotos || []);
         return json(200, { ok: true });
       }
       const [v] = await validar([{ ...b.fila, _prev: reg }]);
@@ -253,7 +305,8 @@ exports.handler = async (event) => {
       if (!r.ok) return json(502, { error: 'No se pudo guardar el cambio.' });
       const out = await r.json();
       if (!out.length) return json(409, { error: 'Laura ya lo dio de baja: no se puede cambiar.' });
-      return json(200, { registro: out[0] });
+      await borrarFotos((reg.fotos || []).filter(f => !(out[0].fotos || []).includes(f)));
+      return json(200, { registro: out[0], fotosUrl: await firmar(out[0].fotos || []) });
     }
 
     if (b.accion === 'baja') {
