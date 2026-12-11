@@ -1479,23 +1479,26 @@ async function cobPlanillasLista() {
     if (!filas.length) { cq('pla-lista').innerHTML = `<div class="pv-vacio">${q ? 'No hay planillas con "' + cesc(q) + '" en el N° ni en el vendedor.' : 'Todavía no te enviaron ninguna planilla.'}</div>`; return; }
     const lbl = { efectivo: 'Efectivo', cheques: 'Cheques', retenciones: 'Retenc.', transferencia: 'Transf/MP', tarjeta: 'Tarjeta', echeq: 'E-cheq' };
     // Anulada (repetida o por error, 18/11/2026): no cuenta como pendiente.
-    const completa = e => !!e.anulada_at || (e.filas > 0 && (e.procesadas || 0) >= e.filas);   // todas procesadas
+    // Completa SOLO si no queda ninguna fila sin procesar (se usa sinAprobar, que cuenta las
+    // filas reales de planilla_cobranzas, no el conteo guardado e.filas que puede quedar viejo).
+    const completa = e => !!e.anulada_at || (((e.procesadas || 0) + (e.sinAprobar || 0)) > 0 && (e.sinAprobar || 0) === 0);
     const card = e => {
       const t = e.totales || {};
+      const nfil = (e.procesadas || 0) + (e.sinAprobar || 0);   // filas reales (procesadas + sin procesar)
       const tot = Object.keys(lbl).filter(k => Number(t[k]) > 0).map(k => `${lbl[k]}: <b>${cnum(t[k])}</b>`).join(' · ');
       const ok = completa(e), col = e.anulada_at ? '#9a9a9a' : ok ? '#1f8a4c' : '#d0402e';
       const chip = e.anulada_at
         ? `<span class="cb-chip" style="background:#eee;color:#666" title="${cesc('Anulada' + (e.anulada_por ? ' por ' + e.anulada_por : '') + ' el ' + cfec(e.anulada_at))}">🚫 Anulada${e.anulada_motivo ? ' · ' + cesc(e.anulada_motivo) : ''}</span>`
         : ok
         ? `<span class="cb-chip" style="background:#e7f1ea;color:#1f6b3d">✓ Procesada</span>`
-        : `<span class="cb-chip" style="background:#fde8e6;color:#b23120">⏳ ${e.procesadas || 0}/${e.filas} procesadas</span>`;
+        : `<span class="cb-chip" style="background:#fde8e6;color:#b23120">⏳ ${e.procesadas || 0}/${nfil} procesadas</span>`;
       const nro = e.numero
         ? `<span class="cb-chip" style="background:#eef3fb;color:#1f447f">N° ${cesc(e.numero)}</span>`
         : (cobSoloLectura() ? '' : `<span class="cb-chip" style="background:#f1f1f1;color:#777">Sin N°</span>`);
       return `<article class="hh" style="cursor:pointer;border-left:5px solid ${col};${e.anulada_at ? 'opacity:.6' : ''}" onclick="cobPlanillaDet('${cesc(String(e.vendedor))}','${cesc(String(e.fecha_rendicion))}')">
         <div class="hh-top"><span class="hh-ico">📋</span>
           <div class="hh-nom">${cesc(e.vendedor_nombre || ('Vendedor ' + e.vendedor))}</div>${nro}${chip}</div>
-        <div class="hh-desc">${q ? cfec(e.fecha_rendicion) + ' · ' : ''}${e.filas} fila${e.filas === 1 ? '' : 's'} · Importe total: <b>${cnum(t.importe || 0)}</b></div>
+        <div class="hh-desc">${q ? cfec(e.fecha_rendicion) + ' · ' : ''}${nfil} fila${nfil === 1 ? '' : 's'} · Importe total: <b>${cnum(t.importe || 0)}</b></div>
         ${tot ? `<div class="hh-desc">${tot}</div>` : ''}</article>`;
     };
     // Agrupar por FECHA DE RENDICIÓN: la de hoy abierta, las anteriores "archivadas" (colapsadas).
