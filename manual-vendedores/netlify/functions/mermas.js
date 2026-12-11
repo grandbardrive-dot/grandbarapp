@@ -19,6 +19,8 @@
 //  12/12/2026: foto de la rotura (hasta 3 por fila). Iván la saca o la elige al cargar; se sube
 //  al bucket privado mermas-fotos (carpeta = su id) y Laura la ve en la lista de bajas.
 //  POST foto-subir | foto-quitar | fotos-firmar.
+//  12/12/2026: cuando Iván guarda mermas nuevas, a quien da de baja (perfil bajas: Laura) le llega un
+//  aviso en la campanita de su panel (tabla notificaciones) y al celular si activó las notificaciones.
 //  Env: HUB_SERVICE_ROLE
 // ============================================================
 const HUB_URL = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
@@ -26,6 +28,7 @@ const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
 const MAN_URL = 'https://fzaxwuuodseyyinveknn.supabase.co';
 const MAN_KEY = process.env.MANUAL_ANON_KEY || 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
 const { traerTodo } = require('./_paginar');
+const { pushA } = require('./_notificar');
 
 const LISTAS = ['causa', 'situacion', 'responsable', 'encargado', 'area', 'ruta'];
 const BUCKET = 'mermas-fotos';
@@ -249,6 +252,30 @@ exports.handler = async (event) => {
       return json(200, { ok: true });
     }
 
+    // Aviso a quien da de baja (Laura) de las mermas recién guardadas.
+    async function avisarBajas(regs) {
+      try {
+        if (!regs.length) return;
+        const acc = await leer('mermas_acceso?perfil=eq.bajas&select=email');
+        const ids = [];
+        for (const a of acc) {
+          const u = (await leer('usuarios?email=ilike.' + encodeURIComponent(a.email) + '&select=id&limit=1'))[0];
+          if (u && u.id !== user.id) ids.push(u.id);
+        }
+        if (!ids.length) return;
+        const n = regs.length, u = regs.reduce((t, x) => t + (Number(x.unidades) || 0), 0);
+        const conFoto = regs.filter(x => (x.fotos || []).length).length;
+        const titulo = nombre + (n === 1 ? ' cargó una merma nueva' : ' cargó ' + n + ' mermas nuevas');
+        const lista = regs.slice(0, 3).map(x => x.producto + ' (' + x.unidades + ' u.)').join(', ') + (n > 3 ? ' y ' + (n - 3) + ' más' : '');
+        const detalle = lista + ' · ' + u + (u === 1 ? ' unidad' : ' unidades') + (conFoto ? ' · ' + (conFoto === n ? (n === 1 ? 'con foto' : 'todas con foto') : conFoto + ' con foto') : '') + '. Para dar de baja.';
+        const link = 'equipo-panel.html#mermas';
+        for (const id of ids) {
+          try { await sb('notificaciones', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ destinatario_id: id, icono: '📦', titulo, detalle, link }) }); } catch (e) {}
+          try { await pushA(sb, id, { title: titulo, body: detalle, url: '/' + link, tag: 'mermas' }); } catch (e) {}
+        }
+      } catch (e) { console.error('mermas aviso:', e && e.message); }
+    }
+
     if (b.accion === 'guardar') {
       if (!esCarga) return json(403, { error: 'Solo Iván carga mermas.' });
       const filas = (Array.isArray(b.filas) ? b.filas : []).slice(0, 500);
@@ -277,6 +304,7 @@ exports.handler = async (event) => {
       const r = await sb('mermas?select=' + CAMPOS_REG, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(rows) });
       if (!r.ok) return json(502, { error: 'No se pudo guardar: ' + (await r.text()).slice(0, 160) });
       const ins = await r.json();
+      await avisarBajas(ins);
       return json(200, { guardadas: buenas.map((x, k) => ({ i: x.i, registro: ins[k] })), malas });
     }
 
