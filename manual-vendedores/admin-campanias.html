@@ -197,6 +197,12 @@
   .det-v{font-size:14px;color:var(--ink);font-weight:600;flex:1;min-width:0;line-height:1.45}
   .det-v .chips{margin-top:0}
   .det-v .muted{color:var(--ink3);font-weight:500}
+  /* Dónde está cargada (11/12/2026): manual, zona y camino de secciones, como lo ve el vendedor. */
+  .ubics{display:flex;flex-direction:column;gap:8px}
+  .ubic-m{font-weight:700}
+  .ubic-z{font-weight:500;color:var(--ink3)}
+  .ubic-r{font-weight:500;font-size:13px;color:var(--ink2,#4a5563)}
+  .ubic-off{font-size:12px;font-weight:600;color:#b3261e}
   .det-price{font-weight:800}
   .det-price .old{color:var(--ink3);text-decoration:line-through;font-weight:600;margin-right:8px}
   .det-price .new{color:var(--green)}
@@ -463,10 +469,11 @@
       const [rc, rp, rs] = await Promise.all([
         sb.from('acciones_mensuales').select('*').order('created_at',{ascending:false}),
         sb.from('checklist_planes').select('*').order('created_at',{ascending:false}),
-        sb.from('checklist_secciones').select('id,canal'),
+        sb.from('checklist_secciones').select(SEC_COLS),
       ]);
       CAMP=(rc.data||[]).map(conTipo);
       secs=rs.data||[];
+      guardarSecciones(secs);
       const canalDeSeccion={}; secs.forEach(s=>canalDeSeccion[s.id]=s.canal);
       PLANES=(rp.data||[]).map(p=>normalizarPlan(p, canalDeSeccion));
       sinReemplazadas();
@@ -607,6 +614,61 @@
   }
   document.addEventListener('click',()=>document.getElementById('fila-menu').classList.remove('open'));
 
+  // ─── Dónde está cargada (11/12/2026) ─────────────────────────────────────
+  // Pedido del usuario: que la ficha diga en qué manual y en qué sección está cargada la campaña
+  // o el plan. Antes mostraba el código interno ("vt_exhibiciones"). Ahora: "Vinotecas · Mendoza
+  // y San Luis" + "SPIRITS › Acciones de Volumen y Exhibidores › Volumen" (el camino que recorre el
+  // vendedor en la visita, con el grupo de la subsección si tiene).
+  const SEC_COLS='id,canal,zona,codigo,nombre,parent_id,grupo,activa';
+  let SEC={};
+  function guardarSecciones(lista){ SEC={}; (lista||[]).forEach(s=>SEC[s.id]=s); }
+  const ZONA_TXT={mendoza:'Mendoza',sanluis:'San Luis'};
+  const manualTxt=c=>CANAL_LABEL[CANAL_DE_MANUAL[c]]
+    || (String(c||'').startsWith('kaf_') ? 'KAF '+String(c).slice(4).split('_').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ') : (c||'—'));
+  function caminoDe(s){
+    const partes=[]; let x=s, n=0;
+    // El grupo (subsección que junta a otras) va justo antes de la subsección que lo tiene.
+    while(x && n++<6){ partes.unshift(x.nombre||x.codigo||'—'); if(x.grupo) partes.unshift(x.grupo); x=x.parent_id?SEC[x.parent_id]:null; }
+    return partes;
+  }
+  function dondeCargada(a){
+    const ids=(Array.isArray(a.secciones)&&a.secciones.length)?a.secciones:(a.seccion_id?[a.seccion_id]:[]);
+    let secs=ids.map(id=>SEC[id]).filter(Boolean), faltan=ids.length-secs.length, porCodigo=false;
+    // Campañas viejas: guardaban solo los códigos. Se buscan las secciones con ese código en sus canales.
+    if(!ids.length && a.seccion_checklist){
+      const cods=String(a.seccion_checklist).split(',').map(s=>s.trim()).filter(Boolean);
+      const canales=new Set((a.aplica_a||[]).map(grupoCanal));
+      const zs=Array.isArray(a.zonas)&&a.zonas.length?a.zonas:null;
+      secs=Object.values(SEC).filter(s=>cods.includes(s.codigo)
+        && (!canales.size || canales.has(grupoCanal(CANAL_DE_MANUAL[s.canal]||s.canal)))
+        && (!zs || zs.includes(s.zona||'mendoza')));
+      porCodigo=true;
+      if(!secs.length) return `<div class="chips">${cods.map(u=>`<span class="chip">${esc(u)}</span>`).join('')}</div>`;
+    }
+    if(!secs.length){
+      if(faltan) return '<span class="muted">La sección donde estaba cargada ya no existe.</span>';
+      return a._tipo==='plan' ? '<span class="muted">—</span>'
+        : `<span class="muted">Sin ubicación elegida: sale en las secciones de su categoría${a.categoria?' ('+esc(a.categoria)+')':''}.</span>`;
+    }
+    const grupos=new Map();
+    secs.forEach(s=>{
+      const camino=caminoDe(s), k=s.canal+'|'+camino.join(' › ');
+      if(!grupos.has(k)) grupos.set(k,{canal:s.canal,camino,zonas:new Set(),apagada:false});
+      const g=grupos.get(k); g.zonas.add(s.zona||'mendoza');
+      let x=s, n=0; while(x && n++<6){ if(x.activa===false) g.apagada=true; x=x.parent_id?SEC[x.parent_id]:null; }
+    });
+    const filas=[...grupos.values()].sort((p,q)=>manualTxt(p.canal).localeCompare(manualTxt(q.canal))||p.camino.join().localeCompare(q.camino.join()));
+    return '<div class="ubics">'+filas.map(g=>{
+      const z=['mendoza','sanluis'].filter(k=>g.zonas.has(k)).map(k=>ZONA_TXT[k]).join(' y ');
+      return `<div class="ubic"><div class="ubic-m">${esc(manualTxt(g.canal))} <span class="ubic-z">· ${esc(z)}</span></div>`
+        + `<div class="ubic-r">${g.camino.map(esc).join(' › ')}</div>`
+        + (g.apagada?'<div class="ubic-off">Esa sección está apagada: los vendedores no la ven.</div>':'')+'</div>';
+    }).join('')
+    + (faltan?`<div class="ubic-off">${faltan} sección${faltan===1?'':'es'} donde estaba cargada ya no existe${faltan===1?'':'n'}.</div>`:'')
+    + (porCodigo?'<div class="muted" style="font-size:12px">Cargada antes de elegir secciones por zona: se ubica por el código de la sección.</div>':'')
+    + '</div>';
+  }
+
   // ─── Detalle de campaña (modal) ──────────────────────────────────────────
   let _detId=null;
   function filaDet(k,v){ return `<div class="det-row"><div class="det-k">${k}</div><div class="det-v">${v}</div></div>`; }
@@ -627,9 +689,7 @@
     const canales = (a.aplica_a||[]).length
       ? `<div class="chips">${(a.aplica_a||[]).map(c=>`<span class="chip">${esc(CANAL_LABEL[c]||c)}</span>`).join('')}</div>`
       : '<span class="muted">—</span>';
-    const ubic = a.seccion_checklist
-      ? `<div class="chips">${String(a.seccion_checklist).split(',').filter(Boolean).map(u=>`<span class="chip">${esc(u.trim())}</span>`).join('')}</div>`
-      : '<span class="muted">—</span>';
+    const ubic = dondeCargada(a);
     const precios = (a.precio_regular!=null||a.precio_accionado!=null)
       ? `<span class="det-price">${a.precio_regular!=null?`<span class="old">$${esc(a.precio_regular)}</span>`:''}${a.precio_accionado!=null?`<span class="new">$${esc(a.precio_accionado)}</span>`:''}</span>`
       : '<span class="muted">Sin precio cargado</span>';
@@ -646,7 +706,7 @@
     + (a.categoria?filaDet('Categoría', esc(a.categoria)):'')
     + filaDet('Canales', canales)
     + filaDet('Zona', zonaTxt(a))
-    + filaDet('Ubicaciones', ubic)
+    + filaDet('Dónde está cargada', ubic)
     + filaDet('Mecánica', a.accion?`<span style="white-space:pre-line">${esc(a.accion)}</span>`:'<span class="muted">—</span>')
     + filaDet('Precios', precios)
     + filaDet('Vigencia', vig)
@@ -685,6 +745,7 @@
     + ((p.reglas||[]).length ? filaDet('Condiciones', p.reglas.map(r=>esc(r)).join('<br>')) : '')
     + filaDet('Canal', canales)
     + filaDet('Zona', zonaTxt(p))
+    + filaDet('Dónde está cargado', dondeCargada(p))
     + (p.descripcion?filaDet('Descripción', esc(p.descripcion)):'')
     + filaDet('Vigencia', vig)
     + filaDet('PDF', pdf)
@@ -725,9 +786,10 @@
     const [rc, rp, rs] = await Promise.all([
       sb.from('acciones_mensuales').select('*').order('created_at',{ascending:false}),
       sb.from('checklist_planes').select('*').order('created_at',{ascending:false}),
-      sb.from('checklist_secciones').select('id,canal'),
+      sb.from('checklist_secciones').select(SEC_COLS),
     ]);
     CAMP=(rc.data||[]).map(conTipo);
+    guardarSecciones(rs.data||[]);
     const canalDeSeccion={}; (rs.data||[]).forEach(s=>canalDeSeccion[s.id]=s.canal);
     PLANES=(rp.data||[]).map(p=>normalizarPlan(p, canalDeSeccion));
     sinReemplazadas();
