@@ -37,7 +37,7 @@ const ddmm = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
 const ESQUEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['es_comprobante', 'legible', 'monto', 'fecha', 'pagador_nombre', 'pagador_cuit', 'banco', 'nro_operacion', 'destinatario', 'tipo'],
+  required: ['es_comprobante', 'legible', 'monto', 'fecha', 'pagador_nombre', 'pagador_cuit', 'banco', 'nro_operacion', 'destinatario', 'tipo', 'cheques'],
   properties: {
     es_comprobante: { type: 'boolean' },
     legible: { type: 'boolean' },
@@ -49,6 +49,16 @@ const ESQUEMA = {
     nro_operacion: { type: ['string', 'null'] },
     destinatario: { type: ['string', 'null'] },
     tipo: { type: ['string', 'null'] },
+    // Cada cheque / e-cheq por separado (11/12/2026): un PDF de endoso puede traer 35 con
+    // fechas de cobro distintas, y en la planilla tienen que ir uno por uno.
+    cheques: {
+      type: 'array',
+      items: {
+        type: 'object', additionalProperties: false,
+        required: ['monto', 'fecha_pago', 'numero', 'banco', 'emisor'],
+        properties: { monto: { type: ['number', 'null'] }, fecha_pago: { type: ['string', 'null'] }, numero: { type: ['string', 'null'] }, banco: { type: ['string', 'null'] }, emisor: { type: ['string', 'null'] } },
+      },
+    },
   },
 };
 const PROMPT =
@@ -58,8 +68,10 @@ const PROMPT =
   '- monto: el importe pagado, como número (ej. 15000.5), sin símbolos ni separadores de miles.\n' +
   '- fecha: de la operación, en formato YYYY-MM-DD.\n' +
   '- pagador_nombre y pagador_cuit: quien ORIGINA el pago (titular de la cuenta de origen / "De"), no el destinatario. CUIT solo con números.\n' +
+  '- Si es un ENDOSO de cheques/e-cheqs a GrandBar, el pagador es quien ENDOSA (el cliente que nos los pasa), no quien los libró.\n' +
   '- destinatario: a quién va el pago (debería ser GrandBar o su razón social).\n' +
   '- tipo: transferencia | deposito | echeq | cheque | mercadopago | otro.\n' +
+  '- cheques: si son cheques o e-cheqs, CADA UNO por separado (aunque sean muchos, p. ej. un listado de endosos): monto, fecha_pago = la fecha en que se cobra / fecha de pago del cheque (YYYY-MM-DD), numero, banco y emisor (quien lo libró). monto total = la suma de todos. Si no son cheques, lista vacía.\n' +
   'Lo que no se lea, null.';
 
 async function leerConIA(url) {
@@ -76,7 +88,7 @@ async function leerConIA(url) {
     headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
     body: JSON.stringify({
       model: MODEL,
-      max_tokens: 4000,
+      max_tokens: 16000,
       fallbacks: 'default',
       output_config: { effort: 'low', format: { type: 'json_schema', schema: ESQUEMA } },
       messages: [{ role: 'user', content: [source, { type: 'text', text: PROMPT }] }],
@@ -103,7 +115,7 @@ function montosDe(f) {
   return out.filter(x => x > 0);
 }
 
-const { asignar: asignarComp } = require('./_comp-vendedor');
+const { asignar: asignarComp, completarEcheqs } = require('./_comp-vendedor');
 // Fechas (YYYY-MM-DD) que el vendedor ya ENVIÓ entre `desde` y `hasta`.
 async function fechasEnviadas(vend, desde, hasta) {
   const e = await leer('planilla_envios?select=fecha_rendicion&enviada_at=not.is.null&anulada_at=is.null&vendedor=eq.' + encodeURIComponent(vend) + '&fecha_rendicion=gte.' + desde + '&fecha_rendicion=lte.' + hasta);
@@ -164,6 +176,7 @@ async function adjuntar(c, fila, quien) {
   }
   await cob('comprobantes_vendedor?id=eq.' + c.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' },
     body: JSON.stringify({ estado: 'asignado', fila_id: fila.id, asignado_por: quien, asignado_at: new Date().toISOString() }) });
+  await completarEcheqs(cob, fila.id);   // si trae varios e-cheqs, cada uno con su fecha
   return true;
 }
 

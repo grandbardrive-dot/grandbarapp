@@ -56,7 +56,31 @@ async function asignar(cob, compId, filaId, quien, vendedor, permitidos) {
   // re-etiquetado al vendedor de la fila, para que figure bajo ese vendedor.
   if (String(c.vendedor) !== String(f.vendedor)) patchC.vendedor = String(f.vendedor);
   await cob('comprobantes_vendedor?id=eq.' + encodeURIComponent(compId), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patchC) });
+  await completarEcheqs(cob, filaId);
+  if (c.fila_id && c.fila_id !== filaId) await completarEcheqs(cob, c.fila_id);
   return { ok: true, comprobantes: lista };
+}
+
+// E-CHEQS UNO POR UNO (11/12/2026): si a una fila le llegó un comprobante con VARIOS cheques
+// (p. ej. el PDF de endoso de Andina con 35 e-cheqs de fechas distintas), se arma solo el
+// detalle de e-cheqs de la fila: cada importe con su fecha de cobro, ordenados por fecha.
+// Junta los cheques de todos los comprobantes de la fila. Si ninguno trae 2 o más, no toca
+// nada (un e-cheq suelto lo sigue cargando el vendedor como siempre).
+async function completarEcheqs(cob, filaId) {
+  try {
+    const f = ((await (await cob('planilla_cobranzas?select=id,comprobantes&id=eq.' + encodeURIComponent(filaId))).json()) || [])[0];
+    const ids = (f && Array.isArray(f.comprobantes) ? f.comprobantes : []).map(x => x && x.comp_id).filter(Boolean);
+    if (!ids.length) return;
+    const comps = (await (await cob('comprobantes_vendedor?select=id,ia&id=in.(' + ids.join(',') + ')')).json()) || [];
+    const listas = (Array.isArray(comps) ? comps : []).map(c => (c.ia && Array.isArray(c.ia.cheques) ? c.ia.cheques : []).filter(x => x && Number(x.monto) > 0));
+    if (!listas.some(l => l.length >= 2)) return;
+    const ch = listas.flat().sort((a, b) => String(a.fecha_pago || '9999').localeCompare(String(b.fecha_pago || '9999')));
+    const detalle = ch.map(x => Math.round(Number(x.monto) * 100) / 100);
+    const fechas = ch.map(x => (/^\d{4}-\d{2}-\d{2}$/.test(x.fecha_pago || '') ? x.fecha_pago : null));
+    const total = Math.round(detalle.reduce((s, v) => s + v, 0) * 100) / 100;
+    await cob('planilla_cobranzas?id=eq.' + encodeURIComponent(filaId), { method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ echeq: total, echeq_detalle: detalle, echeq_fechas: fechas }) });
+  } catch (_) { /* best-effort: la fila queda como estaba */ }
 }
 
 async function descartar(cob, compId, quien, vendedor, permitidos) {
