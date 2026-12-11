@@ -144,3 +144,7 @@ alter table public.mermas_acceso add constraint mermas_acceso_perfil_check check
 -- Para habilitarlo (cuando tenga cuenta):
 --   update usuarios set rol = 'mermas', nombre = 'Francisco' where email = '<mail de Francisco>';
 --   insert into mermas_acceso values ('<mail de Francisco>', 'lectura', 'Francisco');
+
+-- 11/12/2026: Francisco habilitado ANTES de tener cuenta (mail giuntafrancisco@gmail.com, perfil lectura).
+-- handle_new_user (trigger de auth.users) ahora crea con rol 'mermas' a quien ya figure en mermas_acceso
+-- como carga / lectura / dashboard; al resto, igual que antes (rol por defecto). Ver migración usuario_nuevo_rol_mermas.
