@@ -444,7 +444,7 @@
     const R=window.GBRevision; if(!R) return;
     await R.listo;
     if(!R.esTrade) return;
-    document.querySelector('.page-sub').textContent='Las campañas y los planes que ven los vendedores. Lo que cargues le llega a Luciana para aprobar: recién cuando lo aprueba lo ven los vendedores.';
+    document.querySelector('.page-sub').textContent='Las campañas y los planes que ven los vendedores. Lo que cargues le llega a Luciana para aprobar: recién cuando lo aprueba lo ven los vendedores. Con el menú ⋯ podés pasar a borrador o eliminar cualquiera; si no es tuya, le avisamos a Luciana.';
     // Solo campañas y planes: las otras herramientas del manual son de Luciana.
     document.querySelectorAll('.page-head .btn-new').forEach((b,i)=>{ if(i>1) b.style.display='none'; });
     const rail=document.querySelector('.rail'); if(rail) rail.style.display='none';
@@ -592,12 +592,16 @@
     const pausada = esPlan ? (a.activo===false) : (a.activa===false);
     const verResultados = esPlan ? '' : `<button onclick="location.href='admin-resultados.html'">📊 Ver resultados</button>`;
     const R=window.GBRevision;
-    // Juan Pablo: solo edita o borra lo suyo sin aprobar; el resto lo puede ver.
+    // Juan Pablo: edita lo suyo sin aprobar; el resto lo puede ver. Desde el 11/12/2026 (pedido del
+    // usuario) quita cualquiera igual que Luciana: pasar a borrador o eliminar (función trade-campanias,
+    // que le avisa a Luciana si no es suyo). Volver a publicar sigue siendo de Luciana.
     if(R && R.esTrade){
       m.innerHTML = (R.editable(a)
-        ? `<button onclick="editCamp()">✏️ Editar</button><div class="fm-sep"></div><button class="fm-del" onclick="delCamp()">🗑️ Eliminar</button>`
+        ? `<button onclick="editCamp()">✏️ Editar</button>`
         : `<button onclick="verDetalle(_menuId)">👁 Ver detalle</button>`)
-        + (estadoDe(a).k==='vencida' ? `<button onclick="volverAlta(_menuId)">↻ Volver a dar de alta</button>` : '');
+        + (estadoDe(a).k==='vencida' ? `<button onclick="volverAlta(_menuId)">↻ Volver a dar de alta</button>` : '')
+        + (!pausada && !R.abierta(a) ? `<button onclick="quitarTrade('borrador')">⏸️ Pasar a borrador</button>` : '')
+        + `<div class="fm-sep"></div><button class="fm-del" onclick="quitarTrade('eliminar')">🗑️ Eliminar</button>`;
     } else
     m.innerHTML=`
       <button onclick="editCamp()">✏️ Editar</button>
@@ -825,6 +829,21 @@
       ? await sb.from('checklist_planes').update({activo:a.activo===false}).eq('id',a.id)
       : await sb.from('acciones_mensuales').update({activa:a.activa===false}).eq('id',a.id);
     if(r.error){alert('No se pudo actualizar: '+r.error.message);return;}
+    await refrescar();
+  }
+  // Juan Pablo quita una campaña o un plan (11/12/2026). Pasa por la función para que a Luciana le
+  // llegue el aviso cuando no es suyo.
+  async function quitarTrade(modo){
+    const a=buscar(_menuId), R=window.GBRevision; if(!a||!R)return;
+    const esPlan=a._tipo==='plan', que=esPlan?'el plan':'la campaña', la=esPlan?'lo':'la';
+    const aviso=a.revision_autor!==R.uid ? '\nLe llega el aviso a Luciana.' : '';
+    const msg = modo==='eliminar'
+      ? `¿Eliminar ${que} "${a.producto||a.accion||'sin nombre'}"?\n\nEsta acción no se puede deshacer.${aviso}`
+      : `¿Pasar a borrador ${que} "${a.producto||a.accion||'sin nombre'}"?\n\nLos vendedores dejan de ver${la}. Para volver a publicar${la}, se lo pedís a Luciana.${aviso}`;
+    if(!confirm(msg))return;
+    try{ await R.api({ accion:'quitar', modo, tipo: esPlan?'plan':'campania', id:a.id }); }
+    catch(e){ alert((modo==='eliminar'?'No se pudo eliminar: ':'No se pudo pasar a borrador: ')+e.message); return; }
+    cerrarDetalle();
     await refrescar();
   }
   async function delCamp(){
