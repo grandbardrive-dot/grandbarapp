@@ -444,7 +444,7 @@
     const R=window.GBRevision; if(!R) return;
     await R.listo;
     if(!R.esTrade) return;
-    document.querySelector('.page-sub').textContent='Las campañas y los planes que ven los vendedores. Lo que cargues le llega a Luciana para aprobar: recién cuando lo aprueba lo ven los vendedores. Con el menú ⋯ podés pasar a borrador o eliminar cualquiera; si no es tuya, le avisamos a Luciana.';
+    document.querySelector('.page-sub').textContent='Las campañas y los planes que ven los vendedores. Lo que cargues le llega a Luciana para aprobar: recién cuando lo aprueba lo ven los vendedores. Con el menú ⋯ podés pasar a borrador, volver a publicar o eliminar cualquiera; si no es tuya, le avisamos a Luciana.';
     // Solo campañas y planes: las otras herramientas del manual son de Luciana.
     document.querySelectorAll('.page-head .btn-new').forEach((b,i)=>{ if(i>1) b.style.display='none'; });
     const rail=document.querySelector('.rail'); if(rail) rail.style.display='none';
@@ -594,13 +594,15 @@
     const R=window.GBRevision;
     // Juan Pablo: edita lo suyo sin aprobar; el resto lo puede ver. Desde el 11/12/2026 (pedido del
     // usuario) quita cualquiera igual que Luciana: pasar a borrador o eliminar (función trade-campanias,
-    // que le avisa a Luciana si no es suyo). Volver a publicar sigue siendo de Luciana.
+    // que le avisa a Luciana si no es suyo). Y vuelve a publicar lo que está en borrador, salvo sus
+    // propuestas sin aprobar o no aprobadas (esas las publica Luciana al aprobarlas).
     if(R && R.esTrade){
       m.innerHTML = (R.editable(a)
         ? `<button onclick="editCamp()">✏️ Editar</button>`
         : `<button onclick="verDetalle(_menuId)">👁 Ver detalle</button>`)
         + (estadoDe(a).k==='vencida' ? `<button onclick="volverAlta(_menuId)">↻ Volver a dar de alta</button>` : '')
         + (!pausada && !R.abierta(a) ? `<button onclick="quitarTrade('borrador')">⏸️ Pasar a borrador</button>` : '')
+        + (pausada && (!a.revision || a.revision==='aprobada') ? `<button onclick="quitarTrade('publicar')">▶️ Publicar</button>` : '')
         + `<div class="fm-sep"></div><button class="fm-del" onclick="quitarTrade('eliminar')">🗑️ Eliminar</button>`;
     } else
     m.innerHTML=`
@@ -837,12 +839,15 @@
     const a=buscar(_menuId), R=window.GBRevision; if(!a||!R)return;
     const esPlan=a._tipo==='plan', que=esPlan?'el plan':'la campaña', la=esPlan?'lo':'la';
     const aviso=a.revision_autor!==R.uid ? '\nLe llega el aviso a Luciana.' : '';
+    const nom=a.producto||a.accion||'sin nombre';
     const msg = modo==='eliminar'
-      ? `¿Eliminar ${que} "${a.producto||a.accion||'sin nombre'}"?\n\nEsta acción no se puede deshacer.${aviso}`
-      : `¿Pasar a borrador ${que} "${a.producto||a.accion||'sin nombre'}"?\n\nLos vendedores dejan de ver${la}. Para volver a publicar${la}, se lo pedís a Luciana.${aviso}`;
+      ? `¿Eliminar ${que} "${nom}"?\n\nEsta acción no se puede deshacer.${aviso}`
+      : modo==='publicar'
+      ? `¿Publicar ${que} "${nom}"?\n\nLos vendedores ${la} vuelven a ver en el manual.${aviso}`
+      : `¿Pasar a borrador ${que} "${nom}"?\n\nLos vendedores dejan de ver${la}. Después ${la} podés volver a publicar.${aviso}`;
     if(!confirm(msg))return;
     try{ await R.api({ accion:'quitar', modo, tipo: esPlan?'plan':'campania', id:a.id }); }
-    catch(e){ alert((modo==='eliminar'?'No se pudo eliminar: ':'No se pudo pasar a borrador: ')+e.message); return; }
+    catch(e){ alert(({eliminar:'No se pudo eliminar: ',publicar:'No se pudo publicar: ',borrador:'No se pudo pasar a borrador: '})[modo]+e.message); return; }
     cerrarDetalle();
     await refrescar();
   }

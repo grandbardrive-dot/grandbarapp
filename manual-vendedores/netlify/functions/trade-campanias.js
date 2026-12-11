@@ -8,8 +8,10 @@
 //     pantallas de siempre y acá les hace observaciones (vuelven a Juan Pablo), no
 //     las aprueba, o las aprueba: recién ahí se publican en el manual.
 //   - 11/12/2026 (pedido del usuario): Juan Pablo también quita campañas y planes, los suyos y los
-//     de Luciana, igual que ella: pasar a borrador (dejan de verse; volver a publicarlos sigue siendo
-//     de Luciana) o eliminar (no se puede deshacer). Si no es suyo, a Luciana le llega el aviso.
+//     de Luciana, igual que ella: pasar a borrador (dejan de verse) o eliminar (no se puede deshacer).
+//     Desde el mismo día también vuelve a publicar lo que está en borrador (pedido del usuario), salvo
+//     sus propuestas sin aprobar o no aprobadas: esas las publica Luciana al aprobarlas.
+//     Si no es suyo, a Luciana le llega el aviso.
 //   El estado vive en las columnas revision* de acciones_mensuales y checklist_planes
 //   (manual-vendedores/revision-trade-setup.sql).
 //   Env: HUB_SERVICE_ROLE (avisos)
@@ -112,9 +114,14 @@ exports.handler = async (event) => {
     // Juan Pablo quita una campaña o un plan (11/12/2026): borrador o eliminar.
     if (b.accion === 'quitar') {
       if (!esTrade) return json(403, { error: 'Esto es para Trade Marketing.' });
-      const modo = ['borrador', 'eliminar'].includes(b.modo) ? b.modo : null;
-      if (!modo) return json(400, { error: 'No sé si pasarla a borrador o eliminarla.' });
-      if (modo === 'borrador') {
+      const modo = ['borrador', 'eliminar', 'publicar'].includes(b.modo) ? b.modo : null;
+      if (!modo) return json(400, { error: 'No sé si pasarla a borrador, publicarla o eliminarla.' });
+      if (modo === 'publicar') {
+        if (f[T.activo] !== false) return json(409, { error: 'Ya está publicada.' });
+        if (f.revision && f.revision !== 'aprobada') return json(409, { error: 'Es una propuesta que todavía no aprobó Luciana: se publica cuando ella la aprueba.' });
+        const r = await man(T.tabla + '?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ [T.activo]: true }) });
+        if (!r.ok || !(await r.json()).length) return json(502, { error: 'No se pudo publicar.' });
+      } else if (modo === 'borrador') {
         if (f[T.activo] === false) return json(409, { error: 'Ya está en borrador.' });
         const r = await man(T.tabla + '?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ [T.activo]: false }) });
         if (!r.ok || !(await r.json()).length) return json(502, { error: 'No se pudo pasar a borrador.' });
@@ -130,6 +137,8 @@ exports.handler = async (event) => {
           for (const u of (Array.isArray(dest) ? dest : []).filter((u) => u.activo !== false)) {
             await notificar(u.id, modo === 'eliminar'
               ? { icono: '🗑️', titulo: quien + ' eliminó ' + T.una, detalle: nombre + (f.proveedor ? ' (' + f.proveedor + ')' : '') + ' — ya no está en el manual.', link: '/manual-vendedores/admin-campanias.html' }
+              : modo === 'publicar'
+              ? { icono: '▶️', titulo: quien + ' volvió a publicar ' + T.una, detalle: nombre + (f.proveedor ? ' (' + f.proveedor + ')' : '') + ' — los vendedores ' + (b.tipo === 'plan' ? 'lo' : 'la') + ' ven de nuevo.', link: '/manual-vendedores/admin-campanias.html' }
               : { icono: '⏸️', titulo: quien + ' pasó a borrador ' + T.una, detalle: nombre + (f.proveedor ? ' (' + f.proveedor + ')' : '') + ' — los vendedores dejan de ' + verla + '. Para volver a publicar' + (b.tipo === 'plan' ? 'lo' : 'la') + ', tocá Publicar.', link: '/manual-vendedores/admin-campanias.html?estado=borrador' });
           }
         } catch (e) {}
