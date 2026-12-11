@@ -101,6 +101,55 @@
   .pie{display:flex;justify-content:space-between;align-items:center;margin-top:18px;gap:16px;flex-wrap:wrap}
   .nota{color:var(--oliva);font-size:13px;margin-top:12px}
 
+  /* ── Celular: la planilla de carga pasa a fichas (una por fila), sin cortes ── */
+  @media (max-width: 760px) {
+    header{padding:0 12px;gap:10px}
+    header .marca span{display:none}
+    header .marca b{font-size:21px}
+    main{padding:16px 12px 30px}
+    h1{font-size:26px}
+    .solo-pc{display:none}
+    .hoja-carga{background:transparent;border:0;overflow:visible}
+    table.pl.carga{min-width:0;display:block}
+    .pl.carga thead{display:none}
+    .pl.carga tbody{display:flex;flex-direction:column}
+    .pl.carga tr.banda.negra,.pl.carga tr.nueva{order:-1}
+    .pl.carga tr{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:row dense;gap:10px 10px;padding:12px;margin-bottom:12px;border:1px solid var(--arena);border-radius:10px;background:#fff}
+    .pl.carga tr.alt{background:var(--ev)}
+    .pl.carga tr.guardada{background:var(--gris);gap:6px 10px}
+    .pl.carga tr.guardada.alt{background:#E0DACD}
+    .pl.carga tr.editando{background:#FFF0B3}
+    .pl.carga tr.banda{display:block;padding:0;border:0;border-radius:8px;overflow:hidden;margin:18px 0 10px}
+    .pl.carga tr.banda td{display:block;white-space:normal;font-size:13px;padding:11px 12px}
+    .pl.carga tr.banda:not(.negra) td{background:var(--gris2)!important}
+    .pl.carga tr.banda.negra td{background:var(--negro)!important}
+    .pl.carga td{display:block;padding:0;border:0;background:transparent!important;white-space:normal;min-width:0;width:auto;max-width:none;order:6}
+    .pl.carga td[data-l]::before{content:attr(data-l);display:block;font:700 12px/1.2 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--oliva);margin-bottom:4px}
+    .pl.carga td.ev{grid-column:1/-1;order:0;font:800 18px/1 "Barlow Condensed",sans-serif;padding:0}
+    .pl.carga td.ev::before{display:inline;margin:0 6px 0 0;font-size:18px;color:var(--negro)}
+    .pl.carga td.w-prod{grid-column:1/-1;order:1}
+    .pl.carga td.sku{order:2}.pl.carga td.fam{order:3}
+    .pl.carga td.w-uni{order:4}.pl.carga td.w-fecha{order:5}
+    .pl.carga td.w-org,.pl.carga td.w-obs,.pl.carga td.w-foto,.pl.carga td.acc{grid-column:1/-1}
+    .pl.carga td.w-obs{order:8}.pl.carga td.w-foto{order:9}.pl.carga td.acc{order:10}
+    .pl.carga tr.guardada td.sin,.pl.carga tr.nueva td.sku:empty,.pl.carga tr.nueva td.fam:empty{display:none}
+    .pl.carga tr.guardada td.w-prod{font-weight:700;font-size:16px}
+    .pl.carga td.num{text-align:left}
+    .pl.carga td.falta{border-radius:6px;padding:4px!important;background:var(--rojo-f)!important}
+    .pl.carga input,.pl.carga select{font-size:16px;min-height:46px;border:1px solid var(--arena);background:#fff;padding:8px 10px}
+    .pl.carga input:focus,.pl.carga select:focus{padding:7px 9px}
+    .pl.carga input.num{text-align:left}
+    .pl.carga td.acc{display:flex;gap:8px;justify-content:flex-start;flex-wrap:wrap;align-items:center;text-align:left}
+    .pl.carga td.acc .btn{padding:10px 16px;font-size:15px}
+    .pl.carga td.acc .btn+.btn{margin-left:0}
+    .pl.carga .ft img{width:64px;height:64px}
+    .pl.carga .btn-foto{padding:12px 18px;font-size:15px}
+    .pie{position:sticky;bottom:0;z-index:5;background:var(--fondo);margin:0 -12px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -6px 14px rgba(9,10,7,.08);flex-wrap:nowrap;gap:8px}
+    .pie .btn-nueva{flex:1 1 45%;padding:12px 8px;font-size:14px}
+    .pie .btn-ppal{flex:1 1 55%;padding:13px 8px;font-size:18px}
+    #sug div{padding:12px;font-size:16px}
+  }
+
   /* Sugerencias de producto */
   #sug{position:fixed;z-index:50;background:#fff;border:2px solid var(--negro);border-radius:6px;box-shadow:0 8px 20px rgba(9,10,7,.18);min-width:280px;max-width:460px;max-height:330px;overflow:auto;display:none}
   #sug div{padding:8px 11px;cursor:pointer;border-bottom:1px solid #f0ebdf}
@@ -281,7 +330,10 @@
   let PROD = null, PROD_N = null;           // [[sku, descripción]] y su versión normalizada
   let SAVED = [], ULT_EV = 0, SOLO_MIRAR = false, DRAFT = [], EDIT = null, KSEQ = 1;
   const kDraft = () => 'gb_mermas_borrador_' + UID;
-  const nuevaFila = ev => ({ k: KSEQ++, ev: ev || ('e' + Date.now().toString(36) + KSEQ), fecha: HOY, sku: '', producto: '', familia: '', unidades: '', causa_id: null, origen_id: null, encargado_id: null, area_id: null, ruta_id: null, obs: '', falta: [], fotos: [] });
+  // El encargado casi siempre es el mismo: la fila nueva trae el último que eligió.
+  const kEnc = () => 'gb_mermas_enc_' + UID;
+  const encDefecto = () => { const v = +(localStorage.getItem(kEnc()) || 0); const it = v && LID.get(v); return it && it.activo && !it.solo_historial && it.lista === 'encargado' ? v : null; };
+  const nuevaFila = ev => ({ k: KSEQ++, ev: ev || ('e' + Date.now().toString(36) + KSEQ), fecha: HOY, sku: '', producto: '', familia: '', unidades: '', causa_id: null, origen_id: null, encargado_id: encDefecto(), area_id: null, ruta_id: null, obs: '', falta: [], fotos: [] });
   // ── Fotos de la rotura: hasta 3 por fila. Se suben al elegirlas (bucket privado) y la fila
   //    guarda solo la ruta; FURL tiene los links firmados (1 hora) para mostrarlas.
   const MAX_FOTOS = 3;
@@ -335,7 +387,8 @@
     try { const d = JSON.parse(localStorage.getItem(kDraft()) || 'null'); if (Array.isArray(d) && d.length) { d.forEach(r => { r.k = KSEQ++; r.falta = []; }); return d; } } catch (e) {}
     return null;
   }
-  const filaVacia = r => !r.sku && !String(r.producto).trim() && !r.unidades && !r.causa_id && !r.origen_id && !r.encargado_id && !r.area_id && !r.ruta_id && !String(r.obs).trim();
+  // El encargado viene precargado: solo con eso la fila sigue contando como vacía.
+  const filaVacia = r => !r.sku && !String(r.producto).trim() && !r.unidades && !r.causa_id && !r.origen_id && !r.area_id && !r.ruta_id && !String(r.obs).trim() && !(r.fotos || []).length;
   const aGuardar = () => DRAFT.filter(r => !filaVacia(r));
 
   async function cargarProductos() {
@@ -352,13 +405,13 @@
     if (sinUrl.length) { try { ponerUrls((await api(null, { accion: 'fotos-firmar', paths: sinUrl })).fotosUrl); } catch (e) {} }
     M.innerHTML = `
       <div class="tit"><div><h1>Carga en planilla</h1>
-        <p class="sub">${SOLO_MIRAR ? 'Lo que cargó el depósito en los últimos 14 días. Solo para mirar: la carga la hace Iván.' : 'Una fila por producto, siempre en unidades. Tab pasa a la celda siguiente; "Duplicar" copia la fila para otro producto del mismo evento.'}</p>
+        <p class="sub">${SOLO_MIRAR ? 'Lo que cargó el depósito en los últimos 14 días. Solo para mirar: la carga la hace Iván.' : 'Una fila por producto, siempre en unidades.<span class="solo-pc"> Tab pasa a la celda siguiente;</span> "Duplicar" copia la fila para otro producto del mismo evento.'}</p>
         <p class="sub" style="margin-top:4px"><b>Área</b> = dónde pasó la merma (sector del depósito, Reparto o Mayoristas). El tipo de producto lo da la <b>Familia</b>, que se completa sola.</p></div>
         ${SOLO_MIRAR ? '' : '<span class="pill" id="pendientes"></span>'}</div>
-      <div class="hoja"><table class="pl"><thead><tr>
+      <div class="hoja hoja-carga"><table class="pl carga"><thead><tr>
         <th>Ev.</th><th>Fecha</th><th>Producto</th><th>SKU</th><th>Familia</th><th style="text-align:right">Unid.</th><th>Causa</th><th>Quién o qué</th><th>Encargado</th><th title="Dónde pasó la merma: sector del depósito, Reparto o Mayoristas">Área (dónde)</th><th>Ruta</th><th>Observaciones</th><th title="Foto del producto roto (opcional, hasta 3): le llega a Laura">Foto</th><th></th>
       </tr></thead><tbody id="tb"></tbody></table></div>
-      ${SOLO_MIRAR ? '' : `<div class="pie"><button class="btn-nueva" id="nueva" type="button">+ Nueva fila (nuevo evento)</button>
+      ${SOLO_MIRAR ? '' : `<div class="pie"><button class="btn-nueva" id="nueva" type="button">+ Nueva fila<span class="solo-pc"> (nuevo evento)</span></button>
         <button class="btn-ppal" id="guardar" type="button">Guardar</button></div>
         <p class="nota">Lo que está "Guardada" lo podés corregir o borrar. Cuando Laura lo da de baja queda bloqueado: si hay un error, avisale a ella.</p>`}`;
     pintarCarga();
@@ -381,32 +434,32 @@
   function celdasEditables(r) {
     const f = c => r.falta.includes(c) ? ' falta' : '';
     const ruta = pideRuta(r.area_id)
-      ? `<td class="w-sel${f('ruta')}"><select data-f="ruta_id">${opts('ruta', r.ruta_id)}</select></td>`
-      : '<td class="w-sel"><span class="na">no aplica</span></td>';
-    return `<td class="w-fecha${f('fecha')}"><input type="date" data-f="fecha" value="${esc(r.fecha)}" max="${HOY}"></td>
-      <td class="w-prod${f('producto')}"><input data-f="producto" value="${esc(r.producto)}" autocomplete="off" placeholder="Buscar producto…" spellcheck="false"></td>
-      <td class="sku" data-c="sku">${esc(r.sku)}</td>
-      <td class="fam" data-c="fam">${esc(famNom(r.familia))}</td>
-      <td class="w-uni${f('unidades')}"><input class="num" type="number" min="1" step="1" inputmode="numeric" data-f="unidades" value="${esc(r.unidades)}"></td>
-      <td class="w-sel${f('causa')}"><select data-f="causa_id">${opts('causa', r.causa_id)}</select></td>
-      <td class="w-sel${f('origen')}"><select data-f="origen_id">${optsOrigen(r.origen_id)}</select></td>
-      <td class="w-sel${f('encargado')}"><select data-f="encargado_id">${opts('encargado', r.encargado_id)}</select></td>
-      <td class="w-sel${f('area')}"><select data-f="area_id">${opts('area', r.area_id)}</select></td>
+      ? `<td class="w-sel w-ruta${f('ruta')}" data-l="Ruta"><select data-f="ruta_id">${opts('ruta', r.ruta_id)}</select></td>`
+      : '<td class="w-sel w-ruta sin" data-l="Ruta"><span class="na">no aplica</span></td>';
+    return `<td class="w-fecha${f('fecha')}" data-l="Fecha"><input type="date" data-f="fecha" value="${esc(r.fecha)}" max="${HOY}"></td>
+      <td class="w-prod${f('producto')}" data-l="Producto"><input data-f="producto" value="${esc(r.producto)}" autocomplete="off" placeholder="Buscar producto…" spellcheck="false"></td>
+      <td class="sku" data-c="sku" data-l="SKU">${esc(r.sku)}</td>
+      <td class="fam" data-c="fam" data-l="Familia">${esc(famNom(r.familia))}</td>
+      <td class="w-uni${f('unidades')}" data-l="Unidades"><input class="num" type="number" min="1" step="1" inputmode="numeric" data-f="unidades" value="${esc(r.unidades)}"></td>
+      <td class="w-sel${f('causa')}" data-l="Causa"><select data-f="causa_id">${opts('causa', r.causa_id)}</select></td>
+      <td class="w-sel w-org${f('origen')}" data-l="Quién o qué"><select data-f="origen_id">${optsOrigen(r.origen_id)}</select></td>
+      <td class="w-sel${f('encargado')}" data-l="Encargado"><select data-f="encargado_id">${opts('encargado', r.encargado_id)}</select></td>
+      <td class="w-sel${f('area')}" data-l="Área (dónde pasó)"><select data-f="area_id">${opts('area', r.area_id)}</select></td>
       ${ruta}
-      <td class="w-obs"><input data-f="obs" value="${esc(r.obs)}" maxlength="500"></td>
-      <td class="w-foto" data-c="foto">${celdaFotos(r.fotos, true)}</td>`;
+      <td class="w-obs" data-l="Observaciones"><input data-f="obs" value="${esc(r.obs)}" maxlength="500"></td>
+      <td class="w-foto" data-c="foto" data-l="Foto del producto roto">${celdaFotos(r.fotos, true)}</td>`;
   }
   function filaGuardada(g, alt) {
     if (EDIT && EDIT.id === g.id) {
-      return `<tr class="editando" data-edit="${g.id}"><td class="ev">${g.evento}</td>${celdasEditables(EDIT)}
+      return `<tr class="editando" data-edit="${g.id}"><td class="ev" data-l="Evento">${g.evento}</td>${celdasEditables(EDIT)}
         <td class="acc"><button class="btn" data-a="listo" tabindex="-1">Guardar</button><button class="btn x" data-a="cancelar" tabindex="-1">Cancelar</button></td></tr>`;
     }
     const puede = !SOLO_MIRAR && !g.baja && g.cargado_por === UID;
     const ruta = g.ruta_id ? esc(nomL(g.ruta_id)) : '—';
     const est = g.baja ? `<span class="chip baja" title="La dio de baja ${esc(g.baja_por_nombre || '')} el ${fDH(g.baja_en)}">Dada de baja</span>` : '<span class="chip">Guardada</span>';
-    return `<tr class="guardada${alt ? ' alt' : ''}"><td class="ev">${g.evento}</td><td>${fDMY(g.fecha)}</td><td>${esc(g.producto)}</td><td class="sku">${esc(g.sku)}</td><td class="fam">${esc(famNom(g.familia))}</td>
-      <td class="num">${n0(g.unidades)}</td><td>${esc(nomL(g.causa_id))}</td><td>${esc(nomL(g.origen_id))}</td><td>${esc(nomL(g.encargado_id))}</td>
-      <td>${esc(nomL(g.area_id))}</td><td>${ruta}</td><td class="obs">${esc(g.obs || '')}</td><td class="w-foto">${celdaFotos(g.fotos, false)}</td>
+    return `<tr class="guardada${alt ? ' alt' : ''}"><td class="ev" data-l="Evento">${g.evento}</td><td class="w-fecha" data-l="Fecha">${fDMY(g.fecha)}</td><td class="w-prod" data-l="Producto">${esc(g.producto)}</td><td class="sku" data-l="SKU">${esc(g.sku)}</td><td class="fam" data-l="Familia">${esc(famNom(g.familia))}</td>
+      <td class="num w-uni" data-l="Unidades">${n0(g.unidades)}</td><td data-l="Causa">${esc(nomL(g.causa_id))}</td><td class="w-org" data-l="Quién o qué">${esc(nomL(g.origen_id))}</td><td data-l="Encargado">${esc(nomL(g.encargado_id))}</td>
+      <td data-l="Área">${esc(nomL(g.area_id))}</td><td class="w-ruta${g.ruta_id ? '' : ' sin'}" data-l="Ruta">${ruta}</td><td class="obs w-obs${g.obs ? '' : ' sin'}" data-l="Observaciones">${esc(g.obs || '')}</td><td class="w-foto${(g.fotos || []).length ? '' : ' sin'}" data-l="Foto">${celdaFotos(g.fotos, false)}</td>
       <td class="acc">${est}${puede ? ` <button class="btn" data-a="editar" data-id="${g.id}" tabindex="-1">Editar</button><button class="btn x" data-a="borrar" data-id="${g.id}" tabindex="-1" title="Borrar">×</button>` : ''}${SOLO_MIRAR ? `<div style="font-size:11px;color:var(--oliva);margin-top:3px">${esc(g.cargado_por_nombre || '')}</div>` : ''}</td></tr>`;
   }
   function pintarCarga() {
@@ -421,7 +474,7 @@
       evAnt = null; alt = true;
       DRAFT.forEach(r => {
         if (r.ev !== evAnt) { alt = !alt; evAnt = r.ev; }
-        h += `<tr class="nueva${alt ? ' alt' : ''}" data-k="${r.k}"><td class="ev">${nev.get(r.ev)}</td>${celdasEditables(r)}
+        h += `<tr class="nueva${alt ? ' alt' : ''}" data-k="${r.k}"><td class="ev" data-l="Evento">${nev.get(r.ev)}</td>${celdasEditables(r)}
           <td class="acc"><button class="btn" data-a="duplicar" tabindex="-1">Duplicar</button><button class="btn x" data-a="quitar" tabindex="-1" title="Borrar fila">×</button></td></tr>`;
       });
     }
@@ -444,10 +497,11 @@
       if (e.type === 'input') { r.producto = el.value; if (r.sku) { r.sku = ''; r.familia = ''; tr.querySelector('[data-c="sku"]').textContent = ''; tr.querySelector('[data-c="fam"]').textContent = ''; } abrirSug(el, r); }
     } else if (/_id$/.test(f)) {
       r[f] = el.value ? +el.value : null;
+      if (f === 'encargado_id' && r[f]) try { localStorage.setItem(kEnc(), String(r[f])); } catch (e) {}
       if (f === 'area_id') {   // Ruta: solo con Reparto (se habilita y es obligatoria); en el resto "no aplica"
         if (!pideRuta(r.area_id)) r.ruta_id = null;
         const td = tr.children[10];
-        td.outerHTML = pideRuta(r.area_id) ? `<td class="w-sel"><select data-f="ruta_id">${opts('ruta', r.ruta_id)}</select></td>` : '<td class="w-sel"><span class="na">no aplica</span></td>';
+        td.outerHTML = pideRuta(r.area_id) ? `<td class="w-sel w-ruta" data-l="Ruta"><select data-f="ruta_id">${opts('ruta', r.ruta_id)}</select></td>` : '<td class="w-sel w-ruta sin" data-l="Ruta"><span class="na">no aplica</span></td>';
       }
     } else r[f] = el.value;
     // Al corregir una celda marcada, se le saca la marca.
@@ -566,7 +620,9 @@
     box.style.display = 'block';
     box.style.minWidth = Math.max(280, rc.width) + 'px';
     const abajo = window.innerHeight - rc.bottom;
-    box.style.left = rc.left + 'px';
+    const ancho = Math.min(window.innerWidth - 16, Math.max(280, rc.width));
+    box.style.minWidth = ancho + 'px'; box.style.maxWidth = (window.innerWidth - 16) + 'px';
+    box.style.left = Math.max(8, Math.min(rc.left, window.innerWidth - ancho - 8)) + 'px';
     if (abajo < 240 && rc.top > abajo) { box.style.top = ''; box.style.bottom = (window.innerHeight - rc.top + 2) + 'px'; }
     else { box.style.bottom = ''; box.style.top = (rc.bottom + 2) + 'px'; }
   }
