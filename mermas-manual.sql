@@ -30,3 +30,17 @@ $$;
 
 grant execute on function public.mermas_costos(text[]) to anon, authenticated;
 grant execute on function public.mermas_despachadas(date, date) to anon, authenticated;
+
+-- 11/12/2026: Familia 1 de cada SKU según el ERP (2 primeros dígitos de la familia de ventas_articulos).
+-- Devuelve un solo JSON {sku: "01"} para no chocar con el corte de 1000 filas.
+create or replace function public.mermas_familias()
+returns jsonb
+language sql stable
+as $$
+  select coalesce(jsonb_object_agg(sku, f1), '{}'::jsonb)
+  from (select distinct on (sku) sku, left(familia, 2) f1
+        from public.ventas_articulos
+        where familia is not null and familia <> ''
+        order by sku, fecha desc) t;
+$$;
+grant execute on function public.mermas_familias() to anon, authenticated;

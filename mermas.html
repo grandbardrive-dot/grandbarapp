@@ -60,7 +60,7 @@
 
   /* Planilla */
   .hoja{background:var(--blanco);border:1px solid var(--arena);border-radius:8px;overflow:auto}
-  table.pl{border-collapse:collapse;width:100%;min-width:1340px}
+  table.pl{border-collapse:collapse;width:100%;min-width:1440px}
   .pl th{background:var(--oliva);color:#fff;text-align:left;font:700 14px/1 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.03em;padding:12px 8px;position:sticky;top:0;z-index:2;white-space:nowrap}
   .pl td{padding:5px 6px;border-bottom:1px solid #ebe4d4;vertical-align:middle;white-space:nowrap}
   .pl td.ev{font-weight:700;width:38px;padding-left:10px}
@@ -79,6 +79,7 @@
   .pl .falta input,.pl .falta select,.pl td.falta{border-color:var(--rojo)!important;background:var(--rojo-f)!important}
   .pl .falta input,.pl .falta select{border-width:2px}
   .pl td.sku{color:var(--oliva);font-variant-numeric:tabular-nums;width:82px}
+  .pl td.fam{color:var(--oliva);font-size:13px;min-width:96px}
   .pl td.num,.pl input.num{text-align:right;font-variant-numeric:tabular-nums}
   .pl .na{color:#9a917c;font-style:italic;padding:0 6px}
   .pl td.acc{text-align:right;width:1%}
@@ -226,19 +227,25 @@
   const TABS = { carga: 'Carga', bajas: 'Lista de bajas', listas: 'Listas', dashboard: 'Dashboard' };
   const PERMITE = { carga: ['carga'], bajas: ['bajas'], dashboard: ['dashboard'], admin: ['carga', 'bajas', 'listas', 'dashboard'] };
   function ponerListas(l) { LST = l || []; LID = new Map(LST.map(x => [x.id, x])); }
+  // Familias (Familia 1 del ERP): código → nombre que administra Sebastián. Si un código no está
+  // en la tabla, se muestra el código (y a Sebastián se le avisa en Listas y en el dashboard).
+  let FAM = new Map(), FAM_NUEVAS = [];
+  function ponerFamilias(f, nuevas) { FAM = new Map((f || []).map(x => [x.codigo, x.nombre])); if (nuevas) FAM_NUEVAS = nuevas; }
+  const famNom = c => c ? (FAM.has(c) ? c + ' ' + FAM.get(c) : c) : '';
+  const avisoFam = () => FAM_NUEVAS.length && YO.perfil === 'admin' ? `<div class="aviso">Hay ${FAM_NUEVAS.length === 1 ? 'una familia' : 'familias'} del ERP que no ${FAM_NUEVAS.length === 1 ? 'está' : 'están'} en la tabla de Familias: <b>${FAM_NUEVAS.map(esc).join(', ')}</b>. Mientras tanto se muestra el código; agregale el nombre en Listas › Familias.</div>` : '';
   const nomL = id => (LID.get(id) || {}).nombre || '';
   const deLista = l => LST.filter(x => x.lista === l).sort((a, b) => a.orden - b.orden || a.id - b.id);
   // Opciones de un desplegable: los activos, más el que ya tenía el registro aunque esté desactivado.
   function opts(l, sel) {
-    const it = deLista(l).filter(x => x.activo || x.id === sel);
+    const it = deLista(l).filter(x => (x.activo && !x.solo_historial) || x.id === sel);
     return '<option value=""></option>' + it.map(x => `<option value="${x.id}"${x.id === sel ? ' selected' : ''}>${esc(x.nombre)}${x.activo ? '' : ' (desactivado)'}</option>`).join('');
   }
   function optsOrigen(sel) {
-    const g = (l, t) => { const it = deLista(l).filter(x => x.activo || x.id === sel); return it.length ? `<optgroup label="${t}">` + it.map(x => `<option value="${x.id}"${x.id === sel ? ' selected' : ''}>${esc(x.nombre)}${x.activo ? '' : ' (desactivado)'}</option>`).join('') + '</optgroup>' : ''; };
+    const g = (l, t) => { const it = deLista(l).filter(x => (x.activo && !x.solo_historial) || x.id === sel); return it.length ? `<optgroup label="${t}">` + it.map(x => `<option value="${x.id}"${x.id === sel ? ' selected' : ''}>${esc(x.nombre)}${x.activo ? '' : ' (desactivado)'}</option>`).join('') + '</optgroup>' : ''; };
     return '<option value=""></option>' + g('situacion', 'Llegó así') + g('responsable', 'Persona');
   }
   const pideRuta = areaId => !!(LID.get(areaId) || {}).pide_ruta;
-  const GRUPO = { llego: 'Llegó así', persona: 'Persona' };
+  const GRUPO = { llego: 'Llegó así', persona: 'Persona', sin_dato: 'Sin dato' };
 
   let VISTA = '';
   function ir() {
@@ -261,7 +268,7 @@
   let PROD = null, PROD_N = null;           // [[sku, descripción]] y su versión normalizada
   let SAVED = [], ULT_EV = 0, SOLO_MIRAR = false, DRAFT = [], EDIT = null, KSEQ = 1;
   const kDraft = () => 'gb_mermas_borrador_' + UID;
-  const nuevaFila = ev => ({ k: KSEQ++, ev: ev || ('e' + Date.now().toString(36) + KSEQ), fecha: HOY, sku: '', producto: '', unidades: '', causa_id: null, origen_id: null, encargado_id: null, area_id: null, ruta_id: null, obs: '', falta: [] });
+  const nuevaFila = ev => ({ k: KSEQ++, ev: ev || ('e' + Date.now().toString(36) + KSEQ), fecha: HOY, sku: '', producto: '', familia: '', unidades: '', causa_id: null, origen_id: null, encargado_id: null, area_id: null, ruta_id: null, obs: '', falta: [] });
   function guardarBorrador() { try { localStorage.setItem(kDraft(), JSON.stringify(DRAFT.map(r => ({ ...r, falta: [] })))); } catch (e) {} }
   function leerBorrador() {
     try { const d = JSON.parse(localStorage.getItem(kDraft()) || 'null'); if (Array.isArray(d) && d.length) { d.forEach(r => { r.k = KSEQ++; r.falta = []; }); return d; } } catch (e) {}
@@ -282,10 +289,11 @@
     if (!SOLO_MIRAR && !DRAFT.length) DRAFT = leerBorrador() || [nuevaFila()];
     M.innerHTML = `
       <div class="tit"><div><h1>Carga en planilla</h1>
-        <p class="sub">${SOLO_MIRAR ? 'Lo que cargó el depósito en los últimos 14 días. Solo para mirar: la carga la hace Iván.' : 'Una fila por producto, siempre en unidades. Tab pasa a la celda siguiente; "Duplicar" copia la fila para otro producto del mismo evento.'}</p></div>
+        <p class="sub">${SOLO_MIRAR ? 'Lo que cargó el depósito en los últimos 14 días. Solo para mirar: la carga la hace Iván.' : 'Una fila por producto, siempre en unidades. Tab pasa a la celda siguiente; "Duplicar" copia la fila para otro producto del mismo evento.'}</p>
+        <p class="sub" style="margin-top:4px"><b>Área</b> = dónde pasó la merma (sector del depósito, Reparto o Mayoristas). El tipo de producto lo da la <b>Familia</b>, que se completa sola.</p></div>
         ${SOLO_MIRAR ? '' : '<span class="pill" id="pendientes"></span>'}</div>
       <div class="hoja"><table class="pl"><thead><tr>
-        <th>Ev.</th><th>Fecha</th><th>Producto</th><th>SKU</th><th style="text-align:right">Unid.</th><th>Causa</th><th>Quién o qué</th><th>Encargado</th><th>Área</th><th>Ruta</th><th>Observaciones</th><th></th>
+        <th>Ev.</th><th>Fecha</th><th>Producto</th><th>SKU</th><th>Familia</th><th style="text-align:right">Unid.</th><th>Causa</th><th>Quién o qué</th><th>Encargado</th><th title="Dónde pasó la merma: sector del depósito, Reparto o Mayoristas">Área (dónde)</th><th>Ruta</th><th>Observaciones</th><th></th>
       </tr></thead><tbody id="tb"></tbody></table></div>
       ${SOLO_MIRAR ? '' : `<div class="pie"><button class="btn-nueva" id="nueva" type="button">+ Nueva fila (nuevo evento)</button>
         <button class="btn-ppal" id="guardar" type="button">Guardar</button></div>
@@ -314,6 +322,7 @@
     return `<td class="w-fecha${f('fecha')}"><input type="date" data-f="fecha" value="${esc(r.fecha)}" max="${HOY}"></td>
       <td class="w-prod${f('producto')}"><input data-f="producto" value="${esc(r.producto)}" autocomplete="off" placeholder="Buscar producto…" spellcheck="false"></td>
       <td class="sku" data-c="sku">${esc(r.sku)}</td>
+      <td class="fam" data-c="fam">${esc(famNom(r.familia))}</td>
       <td class="w-uni${f('unidades')}"><input class="num" type="number" min="1" step="1" inputmode="numeric" data-f="unidades" value="${esc(r.unidades)}"></td>
       <td class="w-sel${f('causa')}"><select data-f="causa_id">${opts('causa', r.causa_id)}</select></td>
       <td class="w-sel${f('origen')}"><select data-f="origen_id">${optsOrigen(r.origen_id)}</select></td>
@@ -330,20 +339,20 @@
     const puede = !SOLO_MIRAR && !g.baja && g.cargado_por === UID;
     const ruta = g.ruta_id ? esc(nomL(g.ruta_id)) : '—';
     const est = g.baja ? `<span class="chip baja" title="La dio de baja ${esc(g.baja_por_nombre || '')} el ${fDH(g.baja_en)}">Dada de baja</span>` : '<span class="chip">Guardada</span>';
-    return `<tr class="guardada${alt ? ' alt' : ''}"><td class="ev">${g.evento}</td><td>${fDMY(g.fecha)}</td><td>${esc(g.producto)}</td><td class="sku">${esc(g.sku)}</td>
+    return `<tr class="guardada${alt ? ' alt' : ''}"><td class="ev">${g.evento}</td><td>${fDMY(g.fecha)}</td><td>${esc(g.producto)}</td><td class="sku">${esc(g.sku)}</td><td class="fam">${esc(famNom(g.familia))}</td>
       <td class="num">${n0(g.unidades)}</td><td>${esc(nomL(g.causa_id))}</td><td>${esc(nomL(g.origen_id))}</td><td>${esc(nomL(g.encargado_id))}</td>
       <td>${esc(nomL(g.area_id))}</td><td>${ruta}</td><td class="obs">${esc(g.obs || '')}</td>
       <td class="acc">${est}${puede ? ` <button class="btn" data-a="editar" data-id="${g.id}" tabindex="-1">Editar</button><button class="btn x" data-a="borrar" data-id="${g.id}" tabindex="-1" title="Borrar">×</button>` : ''}${SOLO_MIRAR ? `<div style="font-size:11px;color:var(--oliva);margin-top:3px">${esc(g.cargado_por_nombre || '')}</div>` : ''}</td></tr>`;
   }
   function pintarCarga() {
     const tb = $('tb'); if (!tb) return;
-    let h = `<tr class="banda"><td colspan="12">Ya guardadas · últimos 14 días (${SAVED.length})</td></tr>`;
-    if (!SAVED.length) h += `<tr class="guardada"><td colspan="12" style="color:var(--oliva);padding:12px">${SOLO_MIRAR ? 'Todavía no hay mermas cargadas en los últimos 14 días.' : 'Todavía no guardaste mermas en los últimos 14 días.'}</td></tr>`;
+    let h = `<tr class="banda"><td colspan="13">Ya guardadas · últimos 14 días (${SAVED.length})</td></tr>`;
+    if (!SAVED.length) h += `<tr class="guardada"><td colspan="13" style="color:var(--oliva);padding:12px">${SOLO_MIRAR ? 'Todavía no hay mermas cargadas en los últimos 14 días.' : 'Todavía no guardaste mermas en los últimos 14 días.'}</td></tr>`;
     let evAnt = null, alt = true;
     SAVED.forEach(g => { if (g.evento !== evAnt) { alt = !alt; evAnt = g.evento; } h += filaGuardada(g, alt); });
     if (!SOLO_MIRAR) {
       const nev = numerosEvento();
-      h += `<tr class="banda negra"><td colspan="12">Cargando ahora · sin guardar (${aGuardar().length})</td></tr>`;
+      h += `<tr class="banda negra"><td colspan="13">Cargando ahora · sin guardar (${aGuardar().length})</td></tr>`;
       evAnt = null; alt = true;
       DRAFT.forEach(r => {
         if (r.ev !== evAnt) { alt = !alt; evAnt = r.ev; }
@@ -367,12 +376,12 @@
     const el = e.target, f = el.dataset.f; if (!f) return;
     const tr = el.closest('tr'), r = filaDe(tr); if (!r) return;
     if (f === 'producto') {
-      if (e.type === 'input') { r.producto = el.value; if (r.sku) { r.sku = ''; tr.querySelector('[data-c="sku"]').textContent = ''; } abrirSug(el, r); }
+      if (e.type === 'input') { r.producto = el.value; if (r.sku) { r.sku = ''; r.familia = ''; tr.querySelector('[data-c="sku"]').textContent = ''; tr.querySelector('[data-c="fam"]').textContent = ''; } abrirSug(el, r); }
     } else if (/_id$/.test(f)) {
       r[f] = el.value ? +el.value : null;
       if (f === 'area_id') {   // Ruta: solo con Reparto (se habilita y es obligatoria); en el resto "no aplica"
         if (!pideRuta(r.area_id)) r.ruta_id = null;
-        const td = tr.children[9];
+        const td = tr.children[10];
         td.outerHTML = pideRuta(r.area_id) ? `<td class="w-sel"><select data-f="ruta_id">${opts('ruta', r.ruta_id)}</select></td>` : '<td class="w-sel"><span class="na">no aplica</span></td>';
       }
     } else r[f] = el.value;
@@ -397,7 +406,7 @@
       guardarBorrador(); pintarCarga();
     } else if (a === 'editar') {
       const g = SAVED.find(x => x.id === +b.dataset.id); if (!g) return;
-      EDIT = { id: g.id, fecha: g.fecha, sku: g.sku, producto: g.producto, unidades: String(g.unidades), causa_id: g.causa_id, origen_id: g.origen_id, encargado_id: g.encargado_id, area_id: g.area_id, ruta_id: g.ruta_id, obs: g.obs || '', falta: [] };
+      EDIT = { id: g.id, fecha: g.fecha, sku: g.sku, producto: g.producto, familia: g.familia, unidades: String(g.unidades), causa_id: g.causa_id, origen_id: g.origen_id, encargado_id: g.encargado_id, area_id: g.area_id, ruta_id: g.ruta_id, obs: g.obs || '', falta: [] };
       pintarCarga();
       setTimeout(() => { const el = document.querySelector('#tb tr[data-edit] [data-f="unidades"]'); if (el) el.focus(); }, 0);
     } else if (a === 'cancelar') { EDIT = null; pintarCarga(); }
@@ -495,8 +504,8 @@
   function marcarSug() { $('sug').querySelectorAll('div[data-k]').forEach(d => d.classList.toggle('on', +d.dataset.k === SUG.i)); const on = $('sug').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
   function elegir(k) {
     const p = PROD[SUG.items[k]], r = SUG.r, el = SUG.el; if (!p || !r) return;
-    r.sku = p[0]; r.producto = p[1]; el.value = p[1];
-    const tr = el.closest('tr'); tr.querySelector('[data-c="sku"]').textContent = p[0];
+    r.sku = p[0]; r.producto = p[1]; r.familia = p[2] || ''; el.value = p[1];
+    const tr = el.closest('tr'); tr.querySelector('[data-c="sku"]').textContent = p[0]; tr.querySelector('[data-c="fam"]').textContent = famNom(r.familia);
     if (r.falta.includes('producto')) { r.falta = r.falta.filter(x => x !== 'producto'); el.closest('td').classList.remove('falta'); }
     cerrarSug();
     if (tr.dataset.k) { guardarBorrador(); contar(); }
@@ -564,26 +573,33 @@
     ['area', 'Áreas', 'tildá "Pide ruta" en Reparto'], ['ruta', 'Rutas', 'solo para Reparto'],
   ];
   async function verListas(M) {
-    const j = await api('vista=yo'); ponerListas(j.listas);
+    const j = await api('vista=yo'); ponerListas(j.listas); ponerFamilias(j.familias, j.familiasNuevas);
     M.innerHTML = `<div class="tit"><div><h1>Listas desplegables</h1>
-      <p class="sub">Agregá, renombrá, ordená con las flechas y desactivá ítems. Lo desactivado deja de salir en la carga, pero los registros viejos lo conservan y siguen en el dashboard.</p></div></div>
-      <div class="listas" id="ls"></div>`;
+      <p class="sub">Agregá, renombrá, ordená con las flechas y desactivá ítems. Un ítem nunca se borra: lo desactivado deja de salir en la carga, pero los registros viejos lo conservan y siguen en el dashboard. "Sin dato" es solo del historial y no se muestra acá.</p></div></div>
+      <div id="avfam"></div><div class="listas" id="ls"></div>`;
     pintarListas();
     const ls = $('ls');
     ls.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.mv) {
-        const l = b.closest('.lista').dataset.l, it = deLista(l), i = it.findIndex(x => x.id === +b.dataset.id), j2 = i + (+b.dataset.mv);
+        const l = b.closest('.lista').dataset.l, it = deListaVis(l), i = it.findIndex(x => x.id === +b.dataset.id), j2 = i + (+b.dataset.mv);
         if (j2 < 0 || j2 >= it.length) return;
         [it[i], it[j2]] = [it[j2], it[i]];
         await accionLista({ accion: 'lista-orden', lista: l, ids: it.map(x => x.id) });
+      } else if (b.dataset.famadd != null) {
+        const c = $('fam-cod').value.trim(), n = $('fam-nom').value.trim();
+        if (!/^\d{2}$/.test(c)) { toast('El código son 2 dígitos (ej. 07).', true); return $('fam-cod').focus(); }
+        if (!n) return $('fam-nom').focus();
+        await accionFamilia({ accion: 'familia-agregar', codigo: c, nombre: n });
       } else if (b.dataset.add) {
         const inp = b.previousElementSibling, n = inp.value.trim(); if (!n) return inp.focus();
         if (await accionLista({ accion: 'lista-agregar', lista: b.dataset.add, nombre: n })) { const nuevo = document.querySelector(`.lista[data-l="${b.dataset.add}"] .agregar input`); if (nuevo) nuevo.focus(); }
       }
     });
     ls.addEventListener('change', async e => {
-      const t = e.target, id = +t.dataset.id; if (!id) return;
+      const t = e.target;
+      if (t.dataset.fam) { const prev = FAM.get(t.dataset.fam) || ''; if (t.value.trim() && t.value.trim() !== prev) { if (!(await accionFamilia({ accion: 'familia-editar', codigo: t.dataset.fam, nombre: t.value }))) t.value = prev; } else t.value = prev; return; }
+      const id = +t.dataset.id; if (!id) return;
       if (t.classList.contains('nom')) {
         const it = LID.get(id); if (!it || t.value.trim() === it.nombre) return;
         if (!(await accionLista({ accion: 'lista-editar', id, nombre: t.value }))) t.value = it.nombre;
@@ -592,7 +608,8 @@
     });
     ls.addEventListener('keydown', e => {
       if (e.key !== 'Enter') return;
-      if (e.target.classList.contains('nom')) e.target.blur();
+      if (e.target.classList.contains('nom') || e.target.dataset.fam) e.target.blur();
+      else if (e.target.id === 'fam-cod' || e.target.id === 'fam-nom') document.querySelector('[data-famadd]').click();
       else if (e.target.closest('.agregar')) e.target.nextElementSibling.click();
     });
   }
@@ -600,9 +617,16 @@
     try { const j = await api(null, body); ponerListas(j.listas); pintarListas(); toast('Listo.'); return true; }
     catch (e) { toast(e.message, true); return false; }
   }
+  async function accionFamilia(body) {
+    try { const j = await api(null, body); ponerFamilias(j.familias, j.familiasNuevas); pintarListas(); toast('Listo.'); return true; }
+    catch (e) { toast(e.message, true); return false; }
+  }
+  const deListaVis = l => deLista(l).filter(x => !x.solo_historial);
   function pintarListas() {
+    $('avfam').innerHTML = avisoFam();
+    const fams = [...FAM].sort((a, b) => a[0].localeCompare(b[0]));
     $('ls').innerHTML = LISTAS_DEF.map(([l, t, s]) => {
-      const it = deLista(l);
+      const it = deListaVis(l);
       return `<section class="lista" data-l="${l}"><h3>${t}${s ? `<small>${s}</small>` : ''}</h3>
         ${it.map((x, i) => `<div class="li${x.activo ? '' : ' off'}">
           <button class="mv" type="button" data-mv="-1" data-id="${x.id}" ${i === 0 ? 'disabled' : ''} title="Subir">▲</button>
@@ -611,13 +635,15 @@
           ${l === 'area' ? `<label class="tg"><input type="checkbox" data-id="${x.id}" data-k="ruta"${x.pide_ruta ? ' checked' : ''}> Pide ruta</label>` : ''}
           <label class="tg"><input type="checkbox" data-id="${x.id}" data-k="activo"${x.activo ? ' checked' : ''}> Activo</label></div>`).join('') || '<div class="li" style="color:var(--oliva)">Todavía no hay ítems.</div>'}
         <div class="agregar"><input placeholder="Nuevo ítem…" maxlength="80"><button class="btn" type="button" data-add="${l}">Agregar</button></div></section>`;
-    }).join('');
+    }).join('') + `<section class="lista"><h3>Familias<small>Familia 1 del ERP: código y nombre a mostrar</small></h3>
+        ${fams.map(([c, n]) => `<div class="li"><b style="width:30px;font-variant-numeric:tabular-nums">${esc(c)}</b><input class="nom" data-fam="${esc(c)}" value="${esc(n)}" maxlength="60"></div>`).join('')}
+        <div class="agregar"><input id="fam-cod" placeholder="Código" maxlength="2" inputmode="numeric" style="flex:0 0 74px"><input id="fam-nom" placeholder="Nombre…" maxlength="60"><button class="btn" type="button" data-famadd>Agregar</button></div></section>`;
   }
 
   // ════════════════════════════════════════════════════════════════════════════
   //  4) DASHBOARD (Francisco y Sebastián)
   // ════════════════════════════════════════════════════════════════════════════
-  let D = null, DF = { desde: '', hasta: '', causa: '', origen: '', area: '', encargado: '', ruta: '' }, EVO_PLATA = false;
+  let D = null, DF = { desde: '', hasta: '', causa: '', origen: '', area: '', encargado: '', ruta: '', familia: '' }, EVO_PLATA = false;
   const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   const MES_L = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
   const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -637,7 +663,8 @@
     if (!DF.desde) { DF.desde = HOY.slice(0, 8) + '01'; DF.hasta = HOY; }
     M.innerHTML = '<div class="vacio">Cargando el dashboard…</div>';
     D = await api('vista=dashboard&desde=' + DF.desde + '&hasta=' + DF.hasta);
-    ponerListas(D.listas);
+    ponerListas(D.listas); ponerFamilias(D.familias);
+    const famCods = [...new Set([...FAM.keys(), ...D.registros.map(x => x.familia).filter(Boolean)])].sort();
     const sel = (k, l, t) => `<label>${t}<select data-k="${k}"><option value="">Todas</option>${deLista(l).map(x => `<option value="${x.id}"${String(x.id) === DF[k] ? ' selected' : ''}>${esc(x.nombre)}${x.activo ? '' : ' (desact.)'}</option>`).join('')}</select></label>`;
     const og = l => deLista(l).map(x => `<option value="${x.id}"${String(x.id) === DF.origen ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('');
     M.innerHTML = `<div class="tit"><div><h1>Dashboard de mermas</h1><p class="sub">Las fechas son siempre las de la merma, no las de carga.</p></div>
@@ -645,8 +672,9 @@
       <div class="fbar">
         <label>Desde<input type="date" data-k="desde" value="${DF.desde}" max="${HOY}"></label>
         <label>Hasta<input type="date" data-k="hasta" value="${DF.hasta}"></label>
+        <label>Familia<select data-k="familia"><option value="">Todas</option>${famCods.map(c => `<option value="${esc(c)}"${c === DF.familia ? ' selected' : ''}>${esc(famNom(c))}</option>`).join('')}</select></label>
         ${sel('causa', 'causa', 'Causa')}
-        <label>Quién o qué<select data-k="origen"><option value="">Todos</option><option value="g:llego"${DF.origen === 'g:llego' ? ' selected' : ''}>Todo "Llegó así"</option><option value="g:persona"${DF.origen === 'g:persona' ? ' selected' : ''}>Todo "Persona"</option><optgroup label="Llegó así">${og('situacion')}</optgroup><optgroup label="Persona">${og('responsable')}</optgroup></select></label>
+        <label>Quién o qué<select data-k="origen"><option value="">Todos</option><option value="g:llego"${DF.origen === 'g:llego' ? ' selected' : ''}>Todo "Llegó así"</option><option value="g:persona"${DF.origen === 'g:persona' ? ' selected' : ''}>Todo "Persona"</option><optgroup label="Llegó así">${og('situacion')}</optgroup><optgroup label="Persona">${og('responsable')}</optgroup>${deLista('origen').length ? `<optgroup label="Sin dato">${og('origen')}</optgroup>` : ''}</select></label>
         ${sel('area', 'area', 'Área')}${sel('encargado', 'encargado', 'Encargado')}${sel('ruta', 'ruta', 'Ruta')}
         <button class="btn" id="limpiar" type="button">Limpiar filtros</button>
       </div>
@@ -660,7 +688,7 @@
       }
       pintarDash();
     });
-    $('limpiar').onclick = () => { DF = { desde: HOY.slice(0, 8) + '01', hasta: HOY, causa: '', origen: '', area: '', encargado: '', ruta: '' }; verDash(M).catch(err => toast(err.message, true)); };
+    $('limpiar').onclick = () => { DF = { desde: HOY.slice(0, 8) + '01', hasta: HOY, causa: '', origen: '', area: '', encargado: '', ruta: '', familia: '' }; verDash(M).catch(err => toast(err.message, true)); };
     $('xls').onclick = exportar;
     pintarDash();
   }
@@ -671,6 +699,7 @@
     if (DF.area && x.area_id !== +DF.area) return false;
     if (DF.encargado && x.encargado_id !== +DF.encargado) return false;
     if (DF.ruta && x.ruta_id !== +DF.ruta) return false;
+    if (DF.familia && x.familia !== DF.familia) return false;
     return true;
   }
   const sumU = a => a.reduce((s, x) => s + x.unidades, 0);
@@ -689,9 +718,11 @@
     const sinCosto = P.filter(x => x.valor == null).length;
     const lle = P.filter(x => x.origen_grupo === 'llego'), per = P.filter(x => x.origen_grupo === 'persona');
     const uL = sumU(lle), uP = sumU(per), vL = sumV(lle), vP = sumV(per);
+    const sd = P.filter(x => x.origen_grupo === 'sin_dato'), uS = sumU(sd), vS = sumV(sd);
     const mesActual = ym(HOY);
     let h = '';
     if (D.despErr) h += `<div class="aviso">${esc(D.despErr)}</div>`;
+    h += avisoFam();
     h += `<div class="kpis">
       <div class="kpi"><div class="l">Unidades mermadas</div><div class="v">${n0(U)}</div><div class="d">${P.length} registros · ${fDMY(DF.desde)} al ${fDMY(DF.hasta)}</div></div>
       <div class="kpi"><div class="l">Promedio por día hábil</div><div class="v">${dh ? n1(U / dh) : '—'}</div><div class="d">${dh} días hábiles (lun. a sáb.)${DF.hasta >= HOY && DF.desde <= HOY ? ' transcurridos' : ''}</div></div>
@@ -700,7 +731,8 @@
       <div class="kpi"><div class="l">Origen de la merma</div>
         <div class="d" style="color:#fff;font-size:14px;margin-top:8px"><b style="color:var(--amarillo)">Llegó así ${pct(uL, U)}%</b> u. · ${pct(vL, V)}% $</div>
         <div class="d" style="color:#fff;font-size:14px"><b style="color:var(--arena)">Persona ${pct(uP, U)}%</b> u. · ${pct(vP, V)}% $</div>
-        <div class="barra-or"><i style="width:${pct(uL, U)}%;background:var(--amarillo)"></i><i style="width:${pct(uP, U)}%;background:var(--arena)"></i></div></div>
+        ${uS ? `<div class="d" style="color:#fff;font-size:14px"><b style="color:#9a917c">Sin dato ${pct(uS, U)}%</b> u. · ${pct(vS, V)}% $</div>` : ''}
+        <div class="barra-or"><i style="width:${pct(uL, U)}%;background:var(--amarillo)"></i><i style="width:${pct(uP, U)}%;background:var(--arena)"></i><i style="width:${pct(uS, U)}%;background:#6d6656"></i></div></div>
     </div>`;
     // Últimos 3 meses cerrados
     h += '<div class="meses">' + [1, 2, 3].map(n => {
@@ -721,20 +753,30 @@
     const cd = cuentaDias(DF.desde, hastaEf), ud = [0, 0, 0, 0, 0, 0, 0];
     P.forEach(x => { if (x.fecha <= hastaEf) ud[pD(x.fecha).getUTCDay()] += x.unidades; });
     const dias = [1, 2, 3, 4, 5, 6].map(i => [DIAS[i - 1].slice(0, 3), cd[i] ? ud[i] / cd[i] : 0, cd[i] + ' ' + DIAS[i - 1].toLowerCase() + (cd[i] === 1 ? '' : 's')]);
-    h += `<div class="panel"><div class="cab"><h2>Por día de la semana</h2></div><p class="nota" style="margin:0 0 4px">Promedio de unidades: total del día ÷ cuántas veces apareció ese día en el período.</p>${vbar(dias, v => n1(v))}</div>`;
+    // Domingo: no es día hábil, pero si hay registros se muestra aparte (barra gris).
+    const domingos = P.filter(x => x.fecha <= hastaEf && pD(x.fecha).getUTCDay() === 0);
+    if (domingos.length) dias.push(['Dom', cd[0] ? ud[0] / cd[0] : 0, domingos.length + (domingos.length === 1 ? ' registro' : ' registros'), 1]);
+    h += `<div class="panel"><div class="cab"><h2>Por día de la semana</h2></div><p class="nota" style="margin:0 0 4px">Promedio de unidades: total del día ÷ cuántas veces apareció ese día en el período.${domingos.length ? ' El domingo va aparte: no es día hábil y no entra en el promedio por día hábil.' : ''}</p>${vbar(dias, v => n1(v))}</div>`;
     // 2. Evolución 12 meses
     const meses12 = []; for (let n = 11; n >= 0; n--) meses12.push(mesMenos(mesActual, n));
     const evo = meses12.map(k => { const a = F.filter(x => ym(x.fecha) === k); return [nomMes(k), EVO_PLATA ? sumV(a) : sumU(a)]; });
     h += `<div class="panel ancho"><div class="cab"><h2>Evolución · últimos 12 meses</h2><div class="seg" id="evo"><button class="${EVO_PLATA ? '' : 'on'}" data-p="0">Unidades</button><button class="${EVO_PLATA ? 'on' : ''}" data-p="1">$ a costo</button></div></div>${linea(evo, EVO_PLATA ? plataC : n0)}<p class="nota" style="margin:2px 0 0">${nomMes(mesActual, true)} va hasta hoy.</p></div>`;
     // 4. Por área, apiladas por mes
-    const areas = deLista('area');
+    const areas = deLista('area').filter(a => (a.activo && !a.solo_historial) || F.some(x => x.area_id === a.id));
     const ser = areas.map((a, i) => ({ n: a.nombre, c: PAL[i % PAL.length], v: meses12.map(k => sumU(F.filter(x => ym(x.fecha) === k && x.area_id === a.id))) }));
     h += `<div class="panel ancho"><div class="cab"><h2>Por área · últimos 12 meses</h2></div><div class="leyenda">${ser.map(s => `<span><i style="background:${s.c}"></i>${esc(s.n)}</span>`).join('')}</div>${apiladas(meses12.map(k => nomMes(k)), ser)}</div>`;
     // 5. Por ruta (Reparto)
-    const rr = deLista('ruta').map(r => [r.nombre, sumU(P.filter(x => x.ruta_id === r.id))]);
+    const rr = deLista('ruta').filter(r => (r.activo && !r.solo_historial) || P.some(x => x.ruta_id === r.id)).map(r => [r.nombre, sumU(P.filter(x => x.ruta_id === r.id))]);
     h += `<div class="panel"><div class="cab"><h2>Reparto por ruta</h2></div>${rr.some(x => x[1] > 0) ? hbar(rr.map(([n, u]) => [n, u, ''])) : vacioP('No hay mermas de Reparto en el período.')}</div>`;
     // 6. Matriz causa × área
-    h += `<div class="panel"><div class="cab"><h2>Causa × Área</h2></div>${matriz(P)}</div>`;
+    const areasM = deLista('area').filter(a => (a.activo && !a.solo_historial) || P.some(x => x.area_id === a.id)).map(a => [a.id, a.nombre]);
+    const causasM = deLista('causa').filter(c => (c.activo && !c.solo_historial) || P.some(x => x.causa_id === c.id)).map(c => [c.id, c.nombre]);
+    h += `<div class="panel"><div class="cab"><h2>Causa × Área</h2></div>${matriz(P, 'Causa', causasM, x => x.causa_id, areasM)}</div>`;
+    // Por familia (solo las que tienen mermas en el período) y Familia × Área
+    const fU = agrupar(P, x => x.familia || '—', x => x.unidades), fV = agrupar(P, x => x.familia || '—', x => Number(x.valor) || 0);
+    const fams = [...fU].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    h += `<div class="panel"><div class="cab"><h2>Por familia</h2></div>${fams.length ? `<div class="sub4">Unidades</div>${hbar(fams.map(f => [famNom(f) || 'Sin familia', fU.get(f), pct(fU.get(f), U) + '%']))}<div class="sub4" style="margin-top:12px">$ a costo</div>${hbar([...fV].sort((a, b) => b[1] - a[1]).map(([f, v]) => [famNom(f) || 'Sin familia', v, pct(v, V) + '%']), plataC)}` : vacioP()}</div>`;
+    h += `<div class="panel"><div class="cab"><h2>Familia × Área</h2></div>${fams.length ? matriz(P, 'Familia', fams.slice().sort().map(f => [f, famNom(f) || 'Sin familia']), x => x.familia || '—', areasM) : vacioP()}</div>`;
     // 7. Top 10 productos
     const prodU = new Map(), prodV = new Map();
     P.forEach(x => { const k = x.sku + '|' + x.producto; prodU.set(k, (prodU.get(k) || 0) + x.unidades); prodV.set(k, (prodV.get(k) || 0) + (Number(x.valor) || 0)); });
@@ -752,7 +794,7 @@
   }
   const vacioP = m => `<div class="vacio">${m || 'Todavía no hay mermas en el período.'}</div>`;
   const COLS_DET = [
-    ['Ev.', x => x.evento], ['Fecha', x => fDMY(x.fecha)], ['Producto', x => x.producto], ['SKU', x => x.sku], ['Unidades', (x, t) => t ? n0(x.unidades) : x.unidades, 1],
+    ['Ev.', x => x.evento], ['Fecha', x => fDMY(x.fecha)], ['Producto', x => x.producto], ['SKU', x => x.sku], ['Familia', x => famNom(x.familia)], ['Unidades', (x, t) => t ? n0(x.unidades) : x.unidades, 1],
     ['Causa', x => nomL(x.causa_id)], ['Quién o qué', x => nomL(x.origen_id)], ['Grupo', x => GRUPO[x.origen_grupo] || ''], ['Encargado', x => nomL(x.encargado_id)],
     ['Área', x => nomL(x.area_id)], ['Ruta', x => x.ruta_id ? nomL(x.ruta_id) : ''], ['Observaciones', x => x.obs || ''],
     ['Costo unit.', (x, t) => x.costo_unit == null ? (t ? 'sin costo' : '') : (t ? plata(x.costo_unit) : Number(x.costo_unit)), 1],
@@ -761,21 +803,22 @@
   ];
 
   // ── Gráficos (SVG propio, paleta del depósito) ─────────────────────────────
-  function hbar(rows) {
-    const max = Math.max(1, ...rows.map(r => r[1])), alto = 30, W = 640, L = 150, R = 110;
+  function hbar(rows, fmt) {
+    fmt = fmt || n0;
+    const max = Math.max(1, ...rows.map(r => r[1])), alto = 30, W = 640, L = 190, R = 120;
     const H = rows.length * alto + 6;
     return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${rows.map((r, i) => {
       const y = i * alto + 4, w = (W - L - R) * r[1] / max;
       return `<text x="${L - 10}" y="${y + 17}" text-anchor="end" font-size="14" fill="${COL.n}">${esc(r[0])}</text>
         <rect x="${L}" y="${y + 3}" width="${Math.max(w, r[1] > 0 ? 2 : 0)}" height="20" rx="2" fill="${i === 0 ? COL.a : COL.o}"/>
-        <text x="${L + w + 8}" y="${y + 18}" font-size="14" font-weight="600" fill="${COL.n}">${n0(r[1])}${r[2] ? ` <tspan fill="${COL.o}" font-weight="400">· ${r[2]}</tspan>` : ''}</text>`;
+        <text x="${L + w + 8}" y="${y + 18}" font-size="14" font-weight="600" fill="${COL.n}">${fmt(r[1])}${r[2] ? ` <tspan fill="${COL.o}" font-weight="400">· ${r[2]}</tspan>` : ''}</text>`;
     }).join('')}</svg>`;
   }
   function vbar(rows, fmt) {
     const W = 640, H = 230, B = 34, T = 24, max = Math.max(1, ...rows.map(r => r[1])), bw = (W - 20) / rows.length;
     return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img"><line x1="10" x2="${W - 10}" y1="${H - B}" y2="${H - B}" stroke="${COL.r}"/>${rows.map((r, i) => {
       const h = (H - B - T) * r[1] / max, x = 10 + i * bw + bw * .2, w = bw * .6, y = H - B - h;
-      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${COL.a}" stroke="${COL.m}" stroke-width="1"/>
+      return (r[3] ? `<line x1="${x - bw * .2}" x2="${x - bw * .2}" y1="${T - 10}" y2="${H - B + 30}" stroke="${COL.r}" stroke-dasharray="4 4"/>` : '') + `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${r[3] ? COL.r : COL.a}" stroke="${r[3] ? COL.o : COL.m}" stroke-width="1"/>
         <text x="${x + w / 2}" y="${y - 7}" text-anchor="middle" font-size="14" font-weight="700" fill="${COL.n}">${fmt(r[1])}</text>
         <text x="${x + w / 2}" y="${H - B + 17}" text-anchor="middle" font-size="13" fill="${COL.o}">${esc(r[0])}</text>
         <text x="${x + w / 2}" y="${H - B + 31}" text-anchor="middle" font-size="11" fill="#8d846e">${esc(r[2] || '')}</text>`;
@@ -801,14 +844,14 @@
       return seg + (tot[i] ? `<text x="${x + w / 2}" y="${y - 6}" text-anchor="middle" font-size="13" font-weight="700" fill="${COL.n}">${n0(tot[i])}</text>` : '') + `<text x="${x + w / 2}" y="${H - 10}" text-anchor="middle" font-size="13" fill="${COL.o}">${esc(lb)}</text>`;
     }).join('')}</svg>`;
   }
-  function matriz(P) {
-    const causas = deLista('causa').filter(c => c.activo || P.some(x => x.causa_id === c.id)), areas = deLista('area').filter(a => a.activo || P.some(x => x.area_id === a.id));
-    const m = new Map(); P.forEach(x => { const k = x.causa_id + '|' + x.area_id; m.set(k, (m.get(k) || 0) + x.unidades); });
+  // filas/cols = [[clave, nombre]]; fk = clave de fila de cada registro (las columnas son las áreas).
+  function matriz(P, titulo, causas, fk, areas) {
+    const m = new Map(); P.forEach(x => { const k = fk(x) + '|' + x.area_id; m.set(k, (m.get(k) || 0) + x.unidades); });
     const max = Math.max(1, ...m.values());
     const celda = v => { if (!v) return '<td style="color:#c9c0aa">·</td>'; const a = .12 + .88 * v / max; return `<td style="background:rgba(253,204,0,${a.toFixed(2)});${a > .75 ? 'font-weight:700' : ''}">${n0(v)}</td>`; };
-    return `<div style="overflow:auto"><table class="mz"><thead><tr><th>Causa</th>${areas.map(a => `<th>${esc(a.nombre)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${causas.map(c => {
-      const fila = areas.map(a => m.get(c.id + '|' + a.id) || 0), t = fila.reduce((s, v) => s + v, 0);
-      return `<tr><td>${esc(c.nombre)}</td>${fila.map(celda).join('')}<td class="t">${t ? n0(t) : '·'}</td></tr>`;
+    return `<div style="overflow:auto"><table class="mz"><thead><tr><th>${titulo}</th>${areas.map(a => `<th>${esc(a[1])}</th>`).join('')}<th>Total</th></tr></thead><tbody>${causas.map(c => {
+      const fila = areas.map(a => m.get(c[0] + '|' + a[0]) || 0), t = fila.reduce((s, v) => s + v, 0);
+      return `<tr><td>${esc(c[1])}</td>${fila.map(celda).join('')}<td class="t">${t ? n0(t) : '·'}</td></tr>`;
     }).join('')}</tbody></table></div>`;
   }
 
@@ -836,7 +879,7 @@
     UID = s.user.id;
     try { YO = await api('vista=yo'); }
     catch (e) { $('main').innerHTML = `<div class="vacio">${esc(e.message)}</div>`; $('quien').textContent = s.nombre || ''; return; }
-    HOY = YO.hoy; ponerListas(YO.listas);
+    HOY = YO.hoy; ponerListas(YO.listas); ponerFamilias(YO.familias, YO.familiasNuevas);
     $('quien').textContent = YO.nombre + ' · Salir';
     ir();
   })();

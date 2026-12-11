@@ -11,7 +11,11 @@
 //  Costo y unidades despachadas: base del Manual, ventas_articulos (mermas-manual.sql).
 //
 //  GET  ?vista=yo | productos | carga | bajas | dashboard&desde=&hasta=
-//  POST {accion: guardar | editar | borrar | baja | lista-agregar | lista-editar | lista-orden}
+//  POST {accion: guardar | editar | borrar | baja | lista-agregar | lista-editar | lista-orden |
+//        familia-agregar | familia-editar}
+//  11/12/2026 (AJUSTES-MODULO-MERMAS-1): Familia 1 del ERP en cada registro (tabla mermas_familias
+//  para el nombre); "Sin dato" solo para el historial (solo_historial, nunca se ofrece al cargar);
+//  personas inactivas. Un ítem se desactiva, nunca se borra.
 //  Env: HUB_SERVICE_ROLE
 // ============================================================
 const HUB_URL = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
@@ -21,7 +25,7 @@ const MAN_KEY = process.env.MANUAL_ANON_KEY || 'sb_publishable_gvclIOm9A3vCXEDT3
 const { traerTodo } = require('./_paginar');
 
 const LISTAS = ['causa', 'situacion', 'responsable', 'encargado', 'area', 'ruta'];
-const CAMPOS_REG = 'id,evento,fecha,sku,producto,unidades,causa_id,origen_id,origen_grupo,encargado_id,area_id,ruta_id,obs,costo_unit,valor,cargado_por,cargado_por_nombre,cargado_en,modificado_por_nombre,modificado_en,baja,baja_por_nombre,baja_en';
+const CAMPOS_REG = 'id,evento,fecha,sku,producto,familia,unidades,causa_id,origen_id,origen_grupo,encargado_id,area_id,ruta_id,obs,costo_unit,valor,cargado_por,cargado_por_nombre,cargado_en,modificado_por_nombre,modificado_en,baja,baja_por_nombre,baja_en';
 
 const json = (s, b) => ({ statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) });
 const hoyAR = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
@@ -53,12 +57,33 @@ exports.handler = async (event) => {
     const esCarga = perfil === 'carga', esBajas = perfil === 'bajas', esAdmin = perfil === 'admin', esDash = perfil === 'dashboard';
     const qp = event.queryStringParameters || {};
 
-    const traerListas = () => leer('mermas_listas?select=id,lista,nombre,orden,activo,pide_ruta&order=lista,orden,id');
+    const traerListas = () => leer('mermas_listas?select=id,lista,nombre,orden,activo,pide_ruta,solo_historial&order=lista,orden,id');
+    const traerFamilias = () => leer('mermas_familias?select=codigo,nombre&order=codigo');
+    // Familia 1 de cada SKU según el ERP ({sku: "01"}). Si el ERP no la tiene (producto nunca vendido),
+    // se usa la de los 2 primeros dígitos del SKU, que hoy coincide en el 100% de los casos.
+    let _fam = null;
+    const familiasERP = async () => {
+      if (_fam) return _fam;
+      try { const r = await man('mermas_familias', {}); _fam = r.ok ? (await r.json()) || {} : {}; } catch (e) { _fam = {}; }
+      return _fam;
+    };
+    const familiaDe = (mapa, sku) => mapa[sku] || (/^\d{2}/.test(sku) ? sku.slice(0, 2) : null);
+    // Códigos de familia que aparecen (ERP o registros) y no están en la tabla: se le avisan a Sebastián.
+    async function familiasNuevas(fams) {
+      const conocidas = new Set(fams.map(f => f.codigo));
+      const mapa = await familiasERP();
+      const usadas = new Set(Object.values(mapa));
+      (await traerTodo(sb, 'mermas?select=familia&familia=not.is.null&order=id', 200000)).forEach(x => usadas.add(x.familia));
+      return [...usadas].filter(c => c && !conocidas.has(c)).sort();
+    }
 
     // ════════ LECTURA ════════
     if (event.httpMethod === 'GET') {
       const vista = qp.vista || 'yo';
-      if (vista === 'yo') return json(200, { perfil, nombre, hoy: hoyAR(), listas: await traerListas() });
+      if (vista === 'yo') {
+        const familias = await traerFamilias();
+        return json(200, { perfil, nombre, hoy: hoyAR(), listas: await traerListas(), familias, familiasNuevas: esAdmin ? await familiasNuevas(familias) : [] });
+      }
 
       if (vista === 'productos') {
         if (!esCarga && !esAdmin) return json(403, { error: 'Solo para la carga.' });
@@ -66,13 +91,15 @@ exports.handler = async (event) => {
         const filas = await traerTodo(sb, 'stock_sistema?select=sku,articulo,deposito&articulo=not.is.null&order=sku', 30000);
         const m = new Map();
         filas.forEach(f => { const s = String(f.sku || '').trim(), a = String(f.articulo || '').trim(); if (s && a && (!m.has(s) || f.deposito === 'mendoza')) m.set(s, a); });
-        return json(200, { productos: [...m.entries()] });
+        const mapa = await familiasERP();
+        return json(200, { productos: [...m.entries()].map(([s, a]) => [s, a, familiaDe(mapa, s)]) });
       }
 
       if (vista === 'carga') {
         if (!esCarga && !esAdmin) return json(403, { error: 'Solo para la carga.' });
         // Lo cargado en los últimos 14 días (Iván: lo suyo; Sebastián lo mira todo).
-        const filtro = esCarga ? '&cargado_por=eq.' + encodeURIComponent(user.id) : '';
+        // La carga inicial del historial (sin usuario) no se muestra acá.
+        const filtro = esCarga ? '&cargado_por=eq.' + encodeURIComponent(user.id) : '&cargado_por=not.is.null';
         const regs = await traerTodo(sb, 'mermas?select=' + CAMPOS_REG + '&cargado_en=gte.' + encodeURIComponent(diasAtras(14)) + filtro + '&order=evento,id');
         const ult = await leer('mermas?select=evento&order=evento.desc&limit=1');
         return json(200, { registros: regs, ultimoEvento: (ult[0] && ult[0].evento) || 0, soloMirar: !esCarga });
@@ -102,7 +129,7 @@ exports.handler = async (event) => {
           if (!r.ok) throw new Error((await r.text()).slice(0, 120));
           despachadas = (await r.json()).map(x => [x.fecha, Number(x.unidades) || 0]);
         } catch (e) { despErr = 'No se pudieron leer las unidades despachadas del ERP.'; }
-        return json(200, { registros: regs, despachadas, despErr, listas: await traerListas(), desde, hasta, hoy: h });
+        return json(200, { registros: regs, despachadas, despErr, listas: await traerListas(), familias: await traerFamilias(), desde, hasta, hoy: h });
       }
       return json(400, { error: 'Vista desconocida.' });
     }
@@ -118,7 +145,7 @@ exports.handler = async (event) => {
       const porId = new Map(listas.map(l => [l.id, l]));
       const de = (id, tipos, campo, previo) => {
         const it = porId.get(idOk(id));
-        if (!it || !tipos.includes(it.lista)) return { err: campo };
+        if (!it || !tipos.includes(it.lista) || it.solo_historial) return { err: campo };
         // Un ítem desactivado no se puede elegir de nuevo, pero un registro que ya lo tenía lo conserva.
         if (!it.activo && previo !== it.id) return { err: campo };
         return { it };
@@ -130,6 +157,7 @@ exports.handler = async (event) => {
         (await leer('stock_sistema?select=sku,articulo,deposito&sku=in.(' + encodeURIComponent(lote) + ')')).forEach(p => { if (p.articulo && (!cat.has(p.sku) || p.deposito === 'mendoza')) cat.set(p.sku, p.articulo); });
       }
       const hoy = hoyAR();
+      const mapaFam = await familiasERP();
       return filas.map(f => {
         const prev = f._prev || {};
         const faltan = [];
@@ -152,7 +180,7 @@ exports.handler = async (event) => {
         if (faltan.length) return { faltan };
         return {
           fila: {
-            fecha, sku, producto: cat.get(sku), unidades: u,
+            fecha, sku, producto: cat.get(sku), familia: familiaDe(mapaFam, sku), unidades: u,
             causa_id: c.it.id, origen_id: o.it.id, origen_grupo: o.it.lista === 'situacion' ? 'llego' : 'persona',
             encargado_id: e.it.id, area_id: a.it.id, ruta_id, obs: txt(f.obs, 500) || null,
           },
@@ -219,7 +247,7 @@ exports.handler = async (event) => {
       let cu = reg.costo_unit == null ? null : Number(reg.costo_unit);
       // El costo queda el del momento de la carga; solo se vuelve a buscar si cambió el producto.
       if (v.fila.sku !== reg.sku) { const c = await costos([v.fila.sku]); cu = c.has(v.fila.sku) ? c.get(v.fila.sku) : null; }
-      else v.fila.producto = reg.producto;
+      else { v.fila.producto = reg.producto; v.fila.familia = reg.familia; }
       const cambio = { ...v.fila, costo_unit: cu, valor: valor(v.fila.unidades, cu), modificado_por: user.id, modificado_por_nombre: nombre, modificado_en: ahora };
       const r = await sb('mermas?id=eq.' + id + '&baja=eq.false&select=' + CAMPOS_REG, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(cambio) });
       if (!r.ok) return json(502, { error: 'No se pudo guardar el cambio.' });
@@ -234,7 +262,8 @@ exports.handler = async (event) => {
       if (!id) return json(400, { error: 'Falta el registro.' });
       const si = !!b.valor;
       const cambio = si ? { baja: true, baja_por: user.id, baja_por_nombre: nombre, baja_en: ahora } : { baja: false, baja_por: null, baja_por_nombre: null, baja_en: null };
-      const r = await sb('mermas?id=eq.' + id + '&select=' + CAMPOS_REG, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(cambio) });
+      // La carga inicial del historial (sin usuario) queda dada de baja para siempre.
+      const r = await sb('mermas?id=eq.' + id + '&cargado_por=not.is.null&select=' + CAMPOS_REG, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(cambio) });
       if (!r.ok) return json(502, { error: 'No se pudo guardar.' });
       const out = await r.json();
       if (!out.length) return json(404, { error: 'Ese registro ya no existe.' });
@@ -253,8 +282,9 @@ exports.handler = async (event) => {
         if (!r.ok) return json(502, { error: 'No se pudo agregar.' });
       } else if (b.accion === 'lista-editar') {
         const id = idOk(b.id);
-        const it = id && (await leer('mermas_listas?id=eq.' + id + '&select=id,lista'))[0];
+        const it = id && (await leer('mermas_listas?id=eq.' + id + '&select=id,lista,solo_historial'))[0];
         if (!it) return json(404, { error: 'Ese ítem no existe.' });
+        if (it.solo_historial) return json(400, { error: '"Sin dato" es solo para el historial: no se edita.' });
         const cambio = {};
         if (b.nombre != null) {
           const n = txt(b.nombre, 80);
@@ -279,6 +309,19 @@ exports.handler = async (event) => {
         }
       } else return json(400, { error: 'Acción desconocida.' });
       return json(200, { listas: await traerListas() });
+    }
+
+    if (b.accion === 'familia-agregar' || b.accion === 'familia-editar') {
+      if (!esAdmin) return json(403, { error: 'Las familias las administra Sebastián.' });
+      const codigo = String(b.codigo || '').trim(), n = txt(b.nombre, 60);
+      if (!/^\d{2}$/.test(codigo)) return json(400, { error: 'El código son 2 dígitos (ej. 07).' });
+      if (!n) return json(400, { error: 'Escribí el nombre.' });
+      const r = b.accion === 'familia-agregar'
+        ? await sb('mermas_familias', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ codigo, nombre: n }) })
+        : await sb('mermas_familias?codigo=eq.' + codigo, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ nombre: n }) });
+      if (!r.ok) return json(r.status === 409 ? 400 : 502, { error: r.status === 409 ? 'Ese código ya está.' : 'No se pudo guardar.' });
+      const familias = await traerFamilias();
+      return json(200, { familias, familiasNuevas: await familiasNuevas(familias) });
     }
 
     return json(400, { error: 'Acción desconocida.' });

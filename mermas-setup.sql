@@ -92,3 +92,38 @@ on conflict (lista, nombre) do nothing;
 --  En la base del MANUAL (fzaxwuuodseyyinveknn), donde están las ventas del ERP
 --  (ventas_articulos = facturas − notas de crédito, por SKU y día). Ver mermas-manual.sql.
 -- ============================================================
+
+-- ============================================================
+--  AJUSTES 11/12/2026 (AJUSTES-MODULO-MERMAS-1): Familia, "Sin dato" e inactivos
+-- ============================================================
+-- Familia 1 del ERP (hoy = 2 primeros dígitos del SKU): código → nombre a mostrar. La administra Sebastián.
+create table if not exists public.mermas_familias (
+  codigo text primary key check (codigo ~ '^[0-9]{2}$'),
+  nombre text not null,
+  creado timestamptz not null default now()
+);
+alter table public.mermas_familias enable row level security;
+revoke all on public.mermas_familias from anon, authenticated;
+insert into public.mermas_familias (codigo, nombre) values
+ ('01','Vinos'),('02','Espirituosas'),('03','Alimentos'),('04','Café e infusiones'),('05','Cervezas'),('06','Iluminación'),
+ ('07','Bebidas sin alcohol'),('08','Aguas Danone'),('09','POP'),('10','Promos'),('11','XXX'),('12','Accesorios'),('13','Otros'),('14','Administraciones')
+on conflict (codigo) do nothing;
+
+alter table public.mermas add column if not exists familia text;   -- código de Familia 1 tal como estaba al cargar
+alter table public.mermas_listas add column if not exists solo_historial boolean not null default false;
+alter table public.mermas_listas drop constraint mermas_listas_lista_check;
+alter table public.mermas_listas add constraint mermas_listas_lista_check check (lista in ('causa','situacion','responsable','origen','encargado','area','ruta'));
+alter table public.mermas drop constraint mermas_origen_grupo_check;
+alter table public.mermas add constraint mermas_origen_grupo_check check (origen_grupo in ('llego','persona','sin_dato'));
+
+-- Personas que ya no están: inactivas (quedan en el historial, no salen para cargar). Nunca se borra un ítem.
+insert into public.mermas_listas (lista, nombre, orden, activo) values
+ ('responsable','Lautaro Sebastianelli',15,false),('responsable','Renzo Stagnaro',16,false),
+ ('responsable','Renzo Rosales',17,false),('responsable','Santiago Martínez',18,false)
+on conflict (lista, nombre) do nothing;
+-- "Sin dato": solo para el historial (nunca se ofrece al cargar). Quién o qué "Sin dato" va en la lista 'origen'
+-- (grupo 'sin_dato').
+insert into public.mermas_listas (lista, nombre, orden, activo, solo_historial) values
+ ('causa','Sin dato',99,false,true),('origen','Sin dato',99,false,true),('encargado','Sin dato',99,false,true),
+ ('area','Sin dato',99,false,true),('ruta','Sin dato',99,false,true)
+on conflict (lista, nombre) do nothing;
