@@ -45,6 +45,13 @@ function leerOrdenAcc() {
 
 const app = document.getElementById('app');
 
+// Trade Marketing (11/12/2026): Juan Pablo Sepúlveda carga acciones desde su panel
+// (trade-catalogo-acciones.html) con ?solo=acciones. Ve solo la pestaña Acciones;
+// Proveedores, Banners y Ajustes del catálogo siguen siendo de Luciana. Lo que carga se
+// guarda directo, como cuando lo carga ella (pedido del usuario: "directo, sin aviso").
+const SOLO_ACCIONES = new URLSearchParams(location.search).get('solo') === 'acciones';
+if (SOLO_ACCIONES) state.tab = 'acciones';
+
 // ============================================================
 //  HELPERS
 // ============================================================
@@ -161,7 +168,7 @@ function renderPanel() {
     class: 'tab' + (state.tab === id ? ' active' : ''),
     onclick: () => { state.tab = id; render(); },
   }, label);
-  wrap.appendChild(el('div', { class: 'tabs' }, [
+  if (!SOLO_ACCIONES) wrap.appendChild(el('div', { class: 'tabs' }, [
     mkTab('acciones', 'ACCIONES'),
     mkTab('proveedores', 'PROVEEDORES'),
     mkTab('banners', 'BANNERS'),
