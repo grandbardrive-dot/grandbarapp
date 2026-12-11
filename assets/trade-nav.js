@@ -23,6 +23,7 @@
     presupuestos: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/>',
     incentivos: '<circle cx="12" cy="8" r="5"/><path d="M8.5 12.5L7 22l5-3 5 3-1.5-9.5"/>',
     reporte: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M3 14.5h18"/>',
+    comparativo: '<path d="M3 21h18M6 21V11M10 21V5M15 21v-7M19 21V9"/>',
     ejecuciones: '<circle cx="12" cy="8" r="5"/><path d="M8.5 12.5L7 22l5-3 5 3-1.5-9.5"/><path d="M9.5 8l1.6 1.6L14.5 6.5"/>',
     baja: '<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>'
   };
@@ -48,7 +49,9 @@
       ['presupuestos.html', 'Presupuestos', 'presupuestos'],
       ['supervisor-incentivos.html', 'Incentivos', 'incentivos'],
       // Reporte diario (19/11/2026): el mismo de supervisores y Fernando, embebido.
-      ['trade-reporte.html', 'Reporte diario', 'reporte']
+      ['trade-reporte.html', 'Reporte diario', 'reporte'],
+      // Comparativo (11/12/2026): el mismo de supervisores y Fernando, embebido.
+      ['trade-comparativo.html', 'Comparativo', 'comparativo']
     ] }
   ];
 

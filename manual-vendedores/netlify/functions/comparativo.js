@@ -45,7 +45,8 @@ const FAMILIA2 = require('./_familia2');
 const { guardado, fuente, vendedores, EQUIPOS } = require('./_fuente-comparativo');
 const { norm, cod3 } = OBJ;
 
-const PUEDEN = ['admin', 'direccion', 'duenio', 'desarrollo', 'diseno'];   // + es_supervisor
+// torneo = Trade Marketing (Juan Pablo Sepúlveda), desde el 11/12/2026 (pedido del usuario), en trade-comparativo.html.
+const PUEDEN = ['admin', 'direccion', 'duenio', 'desarrollo', 'diseno', 'torneo'];   // + es_supervisor
 const FAMILIA1 = { '01': 'Vinos', '02': 'Spirits', '05': 'Cervezas', '07': 'Bebidas sin alcohol', '04': 'Café' };
 const MODOS = ['clientes', 'familia3', 'proveedor', 'articulo', 'vendedor', 'equipo'];
 const TIPO_MANUAL = { vinoteca: 'Vinoteca', bar: 'Bares', restaurante: 'Restaurant', autoservicio: 'Autoservicio', disco: 'Disco',
@@ -215,7 +216,7 @@ exports.handler = async (event) => {
     const user = await uRes.json();
     const pRes = await fetch(HUB_URL + '/rest/v1/usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=rol,es_supervisor', { headers: { apikey: HUB_ANON, Authorization: 'Bearer ' + token } });
     const perfil = ((await pRes.json()) || [])[0] || {};
-    if (!perfil.es_supervisor && !PUEDEN.includes(String(perfil.rol || '').toLowerCase()) && !miraDireccion(user.email)) return json(403, { error: 'El Comparativo es para supervisores y Dirección.' });
+    if (!perfil.es_supervisor && !PUEDEN.includes(String(perfil.rol || '').toLowerCase()) && !miraDireccion(user.email)) return json(403, { error: 'El Comparativo es para supervisores, Dirección y Trade Marketing.' });
 
     const q = event.queryStringParameters || {};
     const hoyAR = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
