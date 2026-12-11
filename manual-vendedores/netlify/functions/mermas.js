@@ -5,7 +5,9 @@
 //                edita/borra mientras Laura no lo haya dado de baja.
 //   - bajas     (Laura): lista para dar de baja en el sistema; tilda "dada de baja".
 //   - admin     (Sebastián): administra las listas y ve todo (solo mirar carga y bajas).
-//   - dashboard (Francisco): solo el dashboard.
+//   - dashboard: solo el dashboard.
+//   - lectura   (Francisco, 11/12/2026): ve carga, bajas y dashboard como Sebastián, pero solo mirar
+//                (no tiene ninguna acción de POST: todas piden carga, bajas o admin).
 //  Quién entra lo decide la tabla mermas_acceso (por mail). Nadie más tiene acceso.
 //  Tablas del Portal con RLS sin políticas (mermas-setup.sql): todo pasa por acá.
 //  Costo y unidades despachadas: base del Manual, ventas_articulos (mermas-manual.sql).
@@ -62,7 +64,8 @@ exports.handler = async (event) => {
     if (!acc) return json(403, { error: 'No tenés acceso a Mermas y roturas.' });
     const perfil = acc.perfil;
     const nombre = acc.nombre || perfilU.nombre || email;
-    const esCarga = perfil === 'carga', esBajas = perfil === 'bajas', esAdmin = perfil === 'admin', esDash = perfil === 'dashboard';
+    const esCarga = perfil === 'carga', esBajas = perfil === 'bajas', esAdmin = perfil === 'admin', esDash = perfil === 'dashboard', esLectura = perfil === 'lectura';
+    const veTodo = esAdmin || esLectura;   // mira carga, bajas y dashboard
     const qp = event.queryStringParameters || {};
 
     // Fotos: bucket privado; se muestran con links firmados de 1 hora.
@@ -110,7 +113,7 @@ exports.handler = async (event) => {
       }
 
       if (vista === 'productos') {
-        if (!esCarga && !esAdmin) return json(403, { error: 'Solo para la carga.' });
+        if (!esCarga && !veTodo) return json(403, { error: 'Solo para la carga.' });
         // La lista de productos del ERP (la misma del stock del depósito), sin repetir.
         const filas = await traerTodo(sb, 'stock_sistema?select=sku,articulo,deposito&articulo=not.is.null&order=sku', 30000);
         const m = new Map();
@@ -120,7 +123,7 @@ exports.handler = async (event) => {
       }
 
       if (vista === 'carga') {
-        if (!esCarga && !esAdmin) return json(403, { error: 'Solo para la carga.' });
+        if (!esCarga && !veTodo) return json(403, { error: 'Solo para la carga.' });
         // Lo cargado en los últimos 14 días (Iván: lo suyo; Sebastián lo mira todo).
         // La carga inicial del historial (sin usuario) no se muestra acá.
         const filtro = esCarga ? '&cargado_por=eq.' + encodeURIComponent(user.id) : '&cargado_por=not.is.null';
@@ -130,7 +133,7 @@ exports.handler = async (event) => {
       }
 
       if (vista === 'bajas') {
-        if (!esBajas && !esAdmin) return json(403, { error: 'Solo para la lista de bajas.' });
+        if (!esBajas && !veTodo) return json(403, { error: 'Solo para la lista de bajas.' });
         // TODAS las pendientes, sin importar la antigüedad, y las dadas de baja de los últimos 45 días.
         const pend = await traerTodo(sb, 'mermas?select=' + CAMPOS_REG + '&baja=eq.false&order=cargado_en,id');
         const hechas = await traerTodo(sb, 'mermas?select=' + CAMPOS_REG + '&baja=eq.true&baja_en=gte.' + encodeURIComponent(diasAtras(45)) + '&order=baja_en.desc,id');
@@ -139,7 +142,7 @@ exports.handler = async (event) => {
       }
 
       if (vista === 'dashboard') {
-        if (!esDash && !esAdmin) return json(403, { error: 'Solo para el dashboard.' });
+        if (!esDash && !veTodo) return json(403, { error: 'Solo para el dashboard.' });
         const hasta = fechaOk(qp.hasta) ? qp.hasta : hoyAR();
         let desde = fechaOk(qp.desde) ? qp.desde : hoyAR().slice(0, 8) + '01';
         // Siempre los últimos 12 meses completos (evolución, áreas, meses cerrados) además del rango.

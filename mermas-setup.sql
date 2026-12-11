@@ -137,3 +137,10 @@ alter table public.mermas add column if not exists fotos text[] not null default
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('mermas-fotos', 'mermas-fotos', false, 3145728, array['image/jpeg'])
 on conflict (id) do nothing;
+
+-- PERFIL LECTURA (11/12/2026): Francisco ve todo (dashboard, carga y lista de bajas) pero solo mirar.
+alter table public.mermas_acceso drop constraint mermas_acceso_perfil_check;
+alter table public.mermas_acceso add constraint mermas_acceso_perfil_check check (perfil = any (array['carga','bajas','admin','dashboard','lectura']));
+-- Para habilitarlo (cuando tenga cuenta):
+--   update usuarios set rol = 'mermas', nombre = 'Francisco' where email = '<mail de Francisco>';
+--   insert into mermas_acceso values ('<mail de Francisco>', 'lectura', 'Francisco');
