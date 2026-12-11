@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0d2230">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<title>GrandBar — CRM · Envío masivo</title>
+<style>
+  :root{--navy:#1F447F;--navy-d:#16305a;--navy-dd:#0f2340;--gold:#CBB86A;--gold-d:#B08D2E;
+    --bg:#F4F1EA;--surface:#FFFFFF;--surface2:#FBF9F5;--ink:#1F1B16;--ink2:#5f574c;--ink3:#9a9187;
+    --line:rgba(31,68,127,.12);--line2:rgba(31,68,127,.18);--green:#2D6A4F;--green-bg:#E7F1EC;--red:#C0392B;--amber:#9a6a00;--amber-bg:#FBF0D8}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+  .topbar{background:var(--navy);border-bottom:3px solid var(--gold);height:62px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;position:sticky;top:0;z-index:10}
+  .topbar .tt{color:#fff;font-weight:800;font-size:16px}.topbar .tt small{display:block;font-weight:500;color:rgba(255,255,255,.6);font-size:11.5px}
+  .tabs{display:flex;gap:4px;background:var(--navy-d);padding:0 22px}
+  .tab{padding:11px 16px;color:rgba(255,255,255,.7);cursor:pointer;border:none;background:none;font:inherit;font-size:13.5px;font-weight:700;border-bottom:3px solid transparent}
+  .tab.on{color:#fff;border-bottom-color:var(--gold)}
+  .wrap{max-width:1040px;margin:0 auto;padding:20px 22px 60px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:16px}
+  .card h2{font-size:14px;font-weight:800;margin-bottom:4px}.card .hint{font-size:12.5px;color:var(--ink2);margin-bottom:12px;line-height:1.45}
+  .step{font-size:11px;font-weight:800;color:var(--gold-d);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}
+  label{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:10px 0 5px}
+  input,select,textarea{width:100%;border:1.5px solid var(--line2);border-radius:9px;padding:9px 11px;font:inherit;font-size:13.5px;background:#fff;color:var(--ink)}
+  textarea{resize:vertical;min-height:52px}
+  .chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:4px}
+  .chip{border:1.5px solid var(--line2);background:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer;user-select:none;color:var(--ink2)}
+  .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .chip .n{opacity:.6;font-size:11px;margin-left:3px}
+  .btn{border:1px solid var(--line2);background:#fff;border-radius:9px;padding:10px 15px;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;color:var(--ink)}
+  .btn.navy{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .btn.gold{background:var(--gold);color:#3a2f12;border-color:var(--gold-d);font-weight:800}
+  .btn:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+  .muted{color:var(--ink3);font-size:12px}
+  .big{font-size:26px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
+  .preview{display:flex;gap:14px;flex-wrap:wrap}
+  .wa{max-width:330px;background:#E6DED3;border-radius:14px;padding:10px}
+  .wa .bub{background:#fff;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.4;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+  .wa .bub img{max-width:100%;border-radius:8px;margin-bottom:8px;display:block}
+  .wa .ft{font-size:11px;color:#667;margin-top:7px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{background:var(--navy);color:#eaf0f4;font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;padding:8px 10px;text-align:left;position:sticky;top:0}
+  td{padding:8px 10px;border-bottom:1px solid var(--line)}
+  .tablewrap{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+  .kpis{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+  .kpi{background:var(--surface2);border:1px solid var(--line);border-radius:11px;padding:9px 13px;min-width:92px}
+  .kpi .n{font-size:19px;font-weight:800;color:var(--navy)}.kpi .l{font-size:11px;color:var(--ink2)}
+  .tag{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:2px 8px}
+  .tag.ok{background:var(--green-bg);color:var(--green)}.tag.err{background:#FBE4E0;color:var(--red)}.tag.pend{background:var(--amber-bg);color:var(--amber)}
+  .bar{height:9px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:6px}.bar > div{height:100%;background:var(--green)}
+  .err{background:#FBE4E0;color:var(--red);border:1px solid #f0c9c2;border-radius:9px;padding:9px 12px;font-size:13px;margin:10px 0}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="tt">CRM · WhatsApp<small id="sub">Envío masivo propio</small></div>
+  <a class="btn" href="inicio.html" style="padding:7px 12px">← Portal</a>
+</header>
+<div class="tabs">
+  <button class="tab on" id="t-nuevo" onclick="tab('nuevo')">✉️ Nuevo envío</button>
+  <button class="tab" id="t-camp" onclick="tab('camp')">📊 Campañas</button>
+</div>
+
+<div class="wrap">
+  <div id="gate" class="err hide"></div>
+
+  <!-- NUEVO ENVÍO -->
+  <div id="v-nuevo">
+    <div class="card">
+      <div class="step">Paso 1 · Plantilla</div>
+      <h2>Qué mensaje mandás</h2>
+      <p class="hint">Plantillas aprobadas por Meta. Si tiene placa (imagen), pegás la URL de la placa. <b>{nombre}</b> en el cuerpo se reemplaza por el nombre de cada cliente.</p>
+      <select id="pl" onchange="elegirPlantilla()"><option value="">Cargando plantillas…</option></select>
+      <div id="pl-vars"></div>
+    </div>
+
+    <div class="card">
+      <div class="step">Paso 2 · A quién</div>
+      <h2>Segmento</h2>
+      <p class="hint">Los contactos salen del maestro de WhatsApp. Elegí rubro, vendedor o provincia (vacío = todos).</p>
+      <label>Rubro</label><div class="chips" id="f-rubro"></div>
+      <label>Provincia</label><div class="chips" id="f-zona"></div>
+      <label>Vendedor</label><div class="chips" id="f-vend"></div>
+      <div class="row" style="margin-top:12px">
+        <label style="margin:0;display:flex;align-items:center;gap:7px;font-size:13px"><input type="checkbox" id="f-ok" checked style="width:auto"> Solo teléfonos verificados (OK)</label>
+        <div style="flex:1"></div>
+        <button class="btn navy" onclick="cargarSegmento()">Actualizar lista</button>
+      </div>
+      <div style="margin-top:12px"><span class="big" id="seg-n">—</span> <span class="muted">destinatarios</span> <span class="muted" id="seg-dedup"></span></div>
+      <div class="tablewrap hide" id="seg-wrap" style="margin-top:10px">
+        <table><thead><tr><th>Cliente</th><th>Rubro</th><th>Vendedor</th><th>Teléfono</th></tr></thead><tbody id="seg-tb"></tbody></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="step">Paso 3 · Enviar</div>
+      <div class="row">
+        <div style="flex:1;min-width:220px"><label>Nombre de la campaña</label><input id="camp-nom" placeholder="Ej: Smirnoff Raspberry · Vinotecas Mza"></div>
+        <button class="btn gold" id="btn-enviar" onclick="enviar()" disabled>Enviar</button>
+      </div>
+      <div class="muted" style="margin-top:8px">Se manda por nuestro número de WhatsApp (API oficial). Cada envío queda registrado con su estado.</div>
+    </div>
+
+    <div class="card">
+      <h2>Vista previa</h2>
+      <div class="preview"><div class="wa"><div class="bub" id="prev-bub"><span class="muted">Elegí una plantilla…</span></div></div></div>
+    </div>
+  </div>
+
+  <!-- CAMPAÑAS -->
+  <div id="v-camp" class="hide">
+    <div class="card" id="camp-list"><div class="muted">Cargando campañas…</div></div>
+    <div class="card hide" id="camp-det"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/assets/auth-persist.js?v=2"></script>
+<script>
+const HUB={url:'https://xqhyemccbwmzxqzkrtwa.supabase.co',key:'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=n=>(Number(n)||0).toLocaleString('es-AR');
+let HUBCLI=null; const hub=()=>HUBCLI=HUBCLI||supabase.createClient(HUB.url,HUB.key);
+async function token(){ try{ const {data}=await hub().auth.getSession(); return data&&data.session&&data.session.access_token||null; }catch(e){ return null; } }
+async function api(path,opt={}){ const t=await token(); const r=await fetch('/.netlify/functions/'+path,{...opt,headers:{Authorization:'Bearer '+t,...(opt.headers||{})}}); const j=await r.json().catch(()=>({})); if(!r.ok||j.error) throw new Error(j.error||('Error '+r.status)); return j; }
+
+let PLANTILLAS=[], PL=null, SEG={rubro:new Set(),zona:new Set(),vend:new Set()}, DEST=[], OPC=null;
+
+function tab(x){ $('t-nuevo').classList.toggle('on',x==='nuevo'); $('t-camp').classList.toggle('on',x==='camp');
+  $('v-nuevo').classList.toggle('hide',x!=='nuevo'); $('v-camp').classList.toggle('hide',x!=='camp'); if(x==='camp') cargarCampanias(); }
+
+// ── Paso 1: plantillas ──
+async function cargarPlantillas(){
+  try{ const j=await api('crm-plantillas'); PLANTILLAS=j.plantillas||[];
+    $('pl').innerHTML='<option value="">Elegí una plantilla…</option>'+PLANTILLAS.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+' ('+p.idioma+(p.header==='IMAGE'?' · 🖼 placa':'')+')</option>').join('');
+  }catch(e){ $('pl').innerHTML='<option>'+esc(e.message)+'</option>'; }
+}
+function elegirPlantilla(){
+  const i=$('pl').value; PL=i===''?null:PLANTILLAS[+i]; const box=$('pl-vars'); box.innerHTML='';
+  if(!PL){ pintarPreview(); return; }
+  let h='';
+  if(PL.header==='IMAGE') h+='<label>URL de la placa (imagen)</label><input id="img-url" oninput="pintarPreview()" placeholder="https://…/placa.jpg">';
+  for(let v=1; v<=PL.body_vars; v++) h+='<label>Variable {{'+v+'}} del cuerpo</label><input class="bvar" data-v="'+v+'" oninput="pintarPreview()" placeholder="'+(v===1?'{nombre} para el nombre del cliente':'texto')+'" '+(v===1?'value="{nombre}"':'')+'>';
+  box.innerHTML=h; pintarPreview();
+}
+function bodyParams(){ return [...document.querySelectorAll('.bvar')].sort((a,b)=>a.dataset.v-b.dataset.v).map(x=>x.value); }
+function imgUrl(){ const el=$('img-url'); return el?el.value.trim():''; }
+function pintarPreview(){
+  const b=$('prev-bub'); if(!PL){ b.innerHTML='<span class="muted">Elegí una plantilla…</span>'; return; }
+  let txt=PL.body||''; const ps=bodyParams();
+  txt=txt.replace(/\{\{\s*(\d+)\s*\}\}/g,(m,n)=>{ const val=ps[+n-1]||('{{'+n+'}}'); return esc(val.replace(/\{nombre\}/gi,'Juan')); });
+  let img=(PL.header==='IMAGE'&&imgUrl())?'<img src="'+esc(imgUrl())+'" onerror="this.style.display=\'none\'">':'';
+  const bt=(PL.botones||[]).map(x=>'<div class="ft" style="color:var(--navy);font-weight:700">▸ '+esc(x)+'</div>').join('');
+  b.innerHTML=img+txt.replace(/\n/g,'<br>')+bt;
+}
+
+// ── Paso 2: segmento ──
+function pintarOpciones(){
+  $('f-rubro').innerHTML=OPC.rubros.map(o=>chip('rubro',o.tipo,o.n)).join('');
+  $('f-zona').innerHTML=OPC.zonas.map(o=>chip('zona',o.zona,o.n)).join('');
+  $('f-vend').innerHTML=OPC.vendedores.map(o=>chip('vend',o.nombre,o.n)).join('');
+}
+function chip(setKey,v,n){ return '<div class="chip" data-v="'+esc(v)+'" onclick="toggleChip(\''+setKey+'\',this)">'+esc(v)+'<span class="n">'+nf(n)+'</span></div>'; }
+function toggleChip(setKey,el){ const v=el.dataset.v; const s=SEG[setKey]; if(s.has(v)){s.delete(v);el.classList.remove('on');}else{s.add(v);el.classList.add('on');} }
+
+async function cargarSegmento(){
+  const qp=new URLSearchParams();
+  if(SEG.rubro.size) qp.set('rubro',[...SEG.rubro].join(','));
+  if(SEG.zona.size) qp.set('zona',[...SEG.zona].join(','));
+  if(SEG.vend.size) qp.set('vendedor',[...SEG.vend].join('||'));
+  if($('f-ok').checked) qp.set('solo_ok','1');
+  $('seg-n').textContent='…';
+  try{
+    const j=await api('crm-segmento?'+qp.toString());
+    DEST=j.destinatarios||[]; if(!OPC){ OPC=j; pintarOpciones(); }
+    $('seg-n').textContent=nf(DEST.length);
+    $('seg-wrap').classList.toggle('hide',!DEST.length);
+    $('seg-tb').innerHTML=DEST.slice(0,100).map(d=>'<tr><td>'+esc(d.nombre)+'</td><td>'+esc(d.tipo)+'</td><td>'+esc(d.vendedor)+'</td><td>'+esc(d.telefono)+'</td></tr>').join('');
+    $('seg-dedup').textContent=DEST.length?('· listos para enviar'+(DEST.length>100?' (muestra de 100)':'')):'';
+    verificarEnviar();
+  }catch(e){ $('seg-n').textContent='—'; $('gate').textContent=e.message; $('gate').classList.remove('hide'); }
+}
+function verificarEnviar(){ $('btn-enviar').disabled=!(PL&&DEST.length); }
+
+// ── Paso 3: enviar ──
+async function enviar(){
+  if(!PL||!DEST.length) return;
+  if(PL.header==='IMAGE'&&!imgUrl()){ alert('Esta plantilla lleva placa: pegá la URL de la imagen.'); return; }
+  if(!confirm('Vas a enviar "'+PL.name+'" a '+DEST.length+' contactos. ¿Confirmás?')) return;
+  const id=(crypto.randomUUID&&crypto.randomUUID())||('c'+Date.now()+Math.random().toString(16).slice(2));
+  const body={ campania_id:id, nombre:$('camp-nom').value.trim()||PL.name, plantilla:PL.name, idioma:PL.idioma,
+    header:PL.header, imagen_url:imgUrl()||null, header_params:[], body_params:bodyParams(),
+    destinatarios:DEST, segmento:{rubro:[...SEG.rubro],zona:[...SEG.zona],vendedor:[...SEG.vend]} };
+  $('btn-enviar').disabled=true; $('btn-enviar').textContent='Enviando…';
+  try{
+    const t=await token();
+    await fetch('/.netlify/functions/crm-enviar-background',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    tab('camp'); setTimeout(()=>abrirCampania(id),1200);
+  }catch(e){ alert('No se pudo iniciar: '+e.message); }
+  $('btn-enviar').textContent='Enviar'; verificarEnviar();
+}
+
+// ── Campañas ──
+async function cargarCampanias(){
+  try{ const j=await api('crm-campanias'); const cs=j.campanias||[];
+    $('camp-list').innerHTML='<h2>Campañas</h2>'+(cs.length?('<div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Fecha</th><th>Campaña</th><th>Plantilla</th><th>Total</th><th>Estado</th></tr></thead><tbody>'+
+      cs.map(c=>'<tr style="cursor:pointer" onclick="abrirCampania(\''+c.id+'\')"><td>'+new Date(c.created_at).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</td><td><b>'+esc(c.nombre)+'</b></td><td>'+esc(c.plantilla)+'</td><td>'+nf(c.total)+'</td><td>'+(c.estado==='terminada'?'<span class="tag ok">terminada</span>':'<span class="tag pend">enviando…</span>')+'</td></tr>').join('')+'</tbody></table></div>')
+      :'<p class="muted" style="margin-top:8px">Todavía no hay campañas.</p>');
+  }catch(e){ $('camp-list').innerHTML='<div class="err">'+esc(e.message)+'</div>'; }
+}
+let pollT=null;
+async function abrirCampania(id){
+  tab('camp'); if(pollT) clearInterval(pollT);
+  const det=$('camp-det'); det.classList.remove('hide'); det.innerHTML='<div class="muted">Cargando…</div>';
+  const pintar=async()=>{
+    try{ const j=await api('crm-campanias?id='+encodeURIComponent(id)); const c=j.campania,n=j.conteos;
+      const done=(n.enviado+n.entregado+n.leido+n.error);
+      det.innerHTML='<h2>'+esc(c.nombre)+'</h2><div class="muted">'+esc(c.plantilla)+' · '+(c.estado==='terminada'?'terminada':'enviando…')+'</div>'+
+        '<div class="kpis"><div class="kpi"><div class="n">'+nf(n.total)+'</div><div class="l">total</div></div>'+
+        '<div class="kpi"><div class="n">'+nf(n.entregado)+'</div><div class="l">entregados</div></div>'+
+        '<div class="kpi"><div class="n">'+nf(n.leido)+'</div><div class="l">leídos</div></div>'+
+        '<div class="kpi"><div class="n">'+nf(n.enviado)+'</div><div class="l">enviados</div></div>'+
+        '<div class="kpi"><div class="n">'+nf(n.error)+'</div><div class="l">fallidos</div></div>'+
+        '<div class="kpi"><div class="n">'+nf(n.pendiente)+'</div><div class="l">pendientes</div></div></div>'+
+        '<div class="bar"><div style="width:'+(n.total?Math.round(done/n.total*100):0)+'%"></div></div>'+
+        '<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Cliente</th><th>Teléfono</th><th>Estado</th></tr></thead><tbody>'+
+        (j.envios||[]).slice(0,300).map(e=>'<tr><td>'+esc(e.nombre||'')+'</td><td>'+esc(e.telefono)+'</td><td>'+estadoTag(e.estado)+(e.error?' <span class="muted">'+esc(e.error)+'</span>':'')+'</td></tr>').join('')+'</tbody></table></div>';
+      if(c.estado==='terminada'&&n.pendiente===0&&pollT){ clearInterval(pollT); pollT=null; }
+    }catch(e){ det.innerHTML='<div class="err">'+esc(e.message)+'</div>'; if(pollT){clearInterval(pollT);pollT=null;} }
+  };
+  await pintar(); pollT=setInterval(pintar,4000);
+}
+function estadoTag(s){ if(s==='error') return '<span class="tag err">fallido</span>'; if(s==='leido') return '<span class="tag ok">leído</span>'; if(s==='entregado') return '<span class="tag ok">entregado</span>'; if(s==='enviado') return '<span class="tag pend">enviado</span>'; return '<span class="tag pend">pendiente</span>'; }
+
+(async()=>{
+  const t=await token(); if(!t){ $('gate').textContent='Entrá con tu cuenta de GrandBar (portalgrandbar.com) y volvé a abrir el CRM.'; $('gate').classList.remove('hide'); return; }
+  try{ await cargarPlantillas(); await cargarSegmento(); }
+  catch(e){ $('gate').textContent=e.message; $('gate').classList.remove('hide'); }
+})();
+</script>
+</body>
+</html>
