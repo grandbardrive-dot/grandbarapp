@@ -9,12 +9,12 @@
 // ============================================================
 const { json, soloDig, todo, cob, quienEres } = require('./_crm');
 
+// GrandBar solo opera en Mendoza y San Luis: cualquier otra cosa no genera chip.
 const prov = u => {
-  const parts = String(u || '').split(',');
-  const last = (parts[parts.length - 1] || '').trim().toUpperCase();
-  if (last.includes('SAN LUIS')) return 'San Luis';
-  if (last.includes('MENDOZA')) return 'Mendoza';
-  return last ? (last.charAt(0) + last.slice(1).toLowerCase()) : 'Otra';
+  const s = String(u || '').toUpperCase();
+  if (s.includes('SAN LUIS')) return 'San Luis';
+  if (s.includes('MENDOZA')) return 'Mendoza';
+  return '';   // fuera de zona: queda en "Todos", sin chip propio
 };
 const low = s => String(s || '').trim().toLowerCase();
 
@@ -49,7 +49,7 @@ exports.handler = async (event) => {
       // opciones (sobre contactables)
       rubrosCnt[rubro] = (rubrosCnt[rubro] || 0) + 1;
       vendCnt[vend] = (vendCnt[vend] || 0) + 1;
-      zonaCnt[zona] = (zonaCnt[zona] || 0) + 1;
+      if (zona) zonaCnt[zona] = (zonaCnt[zona] || 0) + 1;
       // filtros
       if (fRubro.length && !fRubro.includes(low(rubro))) continue;
       if (fVend.length && !fVend.includes(low(vend))) continue;
