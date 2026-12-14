@@ -95,7 +95,29 @@
   .nota{font-size:13px;color:var(--gris);margin:8px 0 2px;line-height:1.45}
   .al .eq{font-size:12.5px;color:var(--gris);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
   .al .tx{margin-top:2px}
+  .al .eq .s{color:#a8b2bb;padding:0 2px 0 4px}
   .pie{font-size:13.5px;color:var(--gris);border-top:1px solid var(--linea);padding-top:12px;line-height:1.5}
+  /* Pantallazo del mes */
+  .pz{border-top:3px solid var(--azul)}
+  .pz .bajada{font-size:14px;color:var(--gris);margin:-4px 0 12px}
+  .cal{display:flex;justify-content:space-between;font-size:14px;color:var(--gris);margin-bottom:6px}
+  .cal b{color:var(--tinta)}
+  .barra{height:8px;background:#e8ebef;border-radius:4px;overflow:hidden;margin-bottom:6px}
+  .barra i{display:block;height:100%;background:var(--azul)}
+  .pz h3{margin-top:16px !important}
+  .avq{display:grid;grid-template-columns:minmax(64px,1.2fr) repeat(3,minmax(0,1fr));align-items:center;gap:6px 8px}
+  .avq .h{font-size:12px;color:var(--gris);text-transform:uppercase;letter-spacing:.06em;font-weight:700;text-align:center}
+  .avq .eqn{font-weight:700}
+  .avq .emp{border-top:1px solid var(--linea);padding-top:8px}
+  .chip{text-align:center;font-weight:700;font-variant-numeric:tabular-nums;padding:5px 4px;border-radius:6px;background:#f0f2f5;white-space:nowrap}
+  .chip.baja{background:var(--rojo-f);color:var(--rojo)}
+  .faltan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .faltan div{font-size:13px;color:var(--gris)}
+  .faltan b{display:block;font-family:var(--tit);font-weight:600;font-size:24px;color:var(--tinta);font-variant-numeric:tabular-nums}
+  .ext{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;font-size:14px}
+  .ext .e{color:var(--gris)} .ext .p{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+  .ext .p.baja{color:var(--rojo)}
+  @media(max-width:560px){ .ext{grid-template-columns:1fr auto} .ext .e{grid-column:1/-1;margin-top:4px;font-size:12.5px} .faltan b{font-size:20px} }
   .cargando,.vacio{padding:30px 0;text-align:center;color:var(--gris)}
   .err{background:var(--rojo-f);border:1px solid #e3b8ae;color:var(--rojo);border-radius:8px;padding:14px 16px}
 </style>
@@ -178,6 +200,68 @@
   }
 
   // ── Tarjetas ──────────────────────────────────────────────────────────────
+  // PANTALLAZO DEL MES (pedido del 14/12): columnas U..X de la hoja. Solo filas PLAN y EQUIPO,
+  // y PROVEEDOR para la bodega/proveedor con más y menos avance (sin «Otros»).
+  // ▼ = avance más de 10 puntos por debajo del avance del calendario. Nada se recalcula:
+  // la única cuenta es esa comparación. Sin colores de "bien": el ▼ es la única marca.
+  const fAv = v => esNum(v) ? Math.round(v*100).toLocaleString('es-AR') + ' %' : sinDato(v);
+  function tPantallazo(filas, meta){
+    const fam = (x, f) => String(x.familia || '').toUpperCase() === f;
+    const plan = filas.filter(x => x.bloque === 'PLAN');
+    const eqs = filas.filter(x => x.bloque === 'EQUIPO');
+    if (!plan.concat(eqs).some(x => x.avance != null || x.falta != null)) return '';
+    const pTot = plan.find(x => fam(x, 'TOTAL')) || {};
+    const calFila = [pTot].concat(plan, eqs).find(x => esNum(x.calendario));
+    const cal = calFila ? calFila.calendario : null;
+    const baja = v => esNum(v) && esNum(cal) && (cal - v) > 0.10;
+    const chip = v => `<div class="chip${baja(v) ? ' baja' : ''}">${baja(v) ? '▼ ' : ''}${fAv(v)}</div>`;
+    const mes = String(meta.mes_objetivos || '').replace(/^\s*\d+\s*-\s*/, '');
+
+    // 2) Avance por equipo: ON, OFF, SL, MAYOR (los que haya, en ese orden) y Empresa.
+    const ORDEN = ['ON', 'OFF', 'SL', 'MAYOR'];
+    const nombres = Array.from(new Set(eqs.map(x => x.equipo).filter(Boolean)))
+      .sort((a, b) => { const i = ORDEN.indexOf(String(a).toUpperCase()), j = ORDEN.indexOf(String(b).toUpperCase()); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
+    const fila = (nom, g, cls) => {
+      const c = f => { const x = g.find(y => fam(y, f)); return x ? x.avance : null; };
+      return `<div class="eqn ${cls||''}">${esc(nom)}</div><div class="${cls||''}">${chip(c('VINOS'))}</div><div class="${cls||''}">${chip(c('SPIRITS'))}</div><div class="${cls||''}">${chip(c('TOTAL'))}</div>`;
+    };
+    const grilla = `<div class="avq"><div></div><div class="h">Vinos</div><div class="h">Spirits</div><div class="h">Total</div>
+      ${nombres.map(n => fila(n, eqs.filter(x => x.equipo === n))).join('')}
+      ${plan.length ? fila('Empresa', plan, 'emp') : ''}</div>`;
+
+    // 3) Botellas que faltan (total empresa).
+    const fal = f => { const x = plan.find(y => fam(y, f)); return x ? fBot(x.falta) : ND('sin dato'); };
+
+    // 4) Más y menos avance: bodegas (vinos) y proveedores (spirits), sin «Otros». Empates: el primero de la hoja.
+    const prov = filas.filter(x => x.bloque === 'PROVEEDOR' && !/^otros$/i.test(String(x.clave||'').trim()) && esNum(x.avance));
+    const extremos = (f, et) => {
+      const g = prov.filter(x => fam(x, f));
+      if (!g.length) return '';
+      let mx = g[0], mn = g[0];
+      g.forEach(x => { if (x.avance > mx.avance) mx = x; if (x.avance < mn.avance) mn = x; });
+      const ln = (t, x) => `<div class="e">${t}</div><div class="nom">${esc(x.clave)}</div><div class="p${baja(x.avance) ? ' baja' : ''}">${fAv(x.avance)}</div>`;
+      return ln(et + ' con más avance', mx) + ln(et + ' con menos avance', mn);
+    };
+
+    // 6) Hasta 2 alertas: las de "crecimiento exigido" con el crecimiento más alto. Texto tal cual.
+    const al = plan.concat(eqs).filter(x => typeof x.alerta === 'string' && /crecimiento exigido/i.test(x.alerta))
+      .sort((a, b) => (esNum(b.crecimiento) ? b.crecimiento : -9) - (esNum(a.crecimiento) ? a.crecimiento : -9)).slice(0, 2);
+
+    return `<section class="card pz"><h2>Pantallazo del mes</h2>
+      <div class="bajada">${mes ? esc(mes) : ND('sin dato')}</div>
+      <div class="cal"><span>Día transcurrido: <b>${fAv(cal)}</b></span></div>
+      ${esNum(cal) ? `<div class="barra"><i style="width:${Math.max(0, Math.min(100, cal*100))}%"></i></div>` : ''}
+      <h3>Avance por equipo (vendido / objetivo)</h3>${grilla}
+      <h3>Botellas que faltan</h3>
+      <div class="faltan"><div><b>${fal('VINOS')}</b>Vinos</div><div><b>${fal('SPIRITS')}</b>Spirits</div><div><b>${fal('TOTAL')}</b>Total empresa</div></div>
+      ${prov.length ? `<h3>Dónde hay más y menos avance</h3><div class="ext">${extremos('VINOS', 'Bodega')}${extremos('SPIRITS', 'Proveedor')}</div>` : ''}
+      <h3>Margen de contribución proyectado</h3>
+      <div class="dat">${[pz(fMill(pTot.mc, true)), pz(fPct(pTot.mc_pct, true)), par('sobre fact. esperada de', fMill(pTot.fact, true) + ' (sin «Otros»)')].join(S)}</div>
+      ${al.length ? `<h3>Alertas</h3><ul>${al.map(x => `<li class="al"><div class="eq">${esc(x.equipo || '')}${S}${esc(famNom(x.familia))}</div><div class="tx">${esc(x.alerta)}</div></li>`).join('')}</ul>` : ''}
+      <p class="nota">▼ = más de 10 puntos por debajo del avance del calendario. «Vendido» es lo facturado a la fecha; el calendario cuenta días corridos, no hábiles.</p>
+    </section>`;
+  }
+
   function tPlan(filas){
     const f = filas.filter(x => x.bloque === 'PLAN');
     if (!f.length) return '';
@@ -291,7 +375,7 @@
     }
     const f = d.filas || [];
     if (!f.length) { $('#cont').innerHTML = meta + '<div class="vacio">La hoja Resumen Gerencia todavía no tiene filas cargadas.</div>'; return; }
-    $('#cont').innerHTML = meta + tPlan(f) + tEquipos(f) + tProveedores(f) + tTipos(f) + tAlertas(f)
+    $('#cont').innerHTML = tPantallazo(f, m) + meta + tPlan(f) + tEquipos(f) + tProveedores(f) + tTipos(f) + tAlertas(f)
       + `<p class="pie">El margen de contribución usa precios y márgenes de ${esc(m.mes_margen || 'sin dato')}. «Otros» no tiene detalle de margen, por eso la facturación y el M.C. cubren solo la parte indicada en Cobertura.</p>`;
   }
 

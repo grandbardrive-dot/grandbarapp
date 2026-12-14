@@ -23,15 +23,19 @@
 //  GET                → { archivo, actualizado, fuente_fecha, meta, control_ok, filas }
 //  GET ?descargar=1   → el .xlsx completo (pasa por acá para no dar el link)
 //
-//  Si Administración sube un archivo NUEVO (otro link) en vez de reemplazarlo,
-//  hay que cambiar ARCHIVO_ID. Para que no cambie: en Drive, clic derecho ›
-//  Administrar versiones › Subir nueva versión.
+//  Administración sube el archivo de nuevo cada vez (Drive le da otro ID y el
+//  viejo va a la papelera). Por eso el ID se busca en la carpeta por el nombre
+//  (vista pública de la carpeta); ARCHIVO_ID queda solo de respaldo.
+//
+//  14/12 (tarde): la hoja suma U (vendido del mes), V (% avance vs objetivo),
+//  W (falta, botellas) y X (avance del calendario) para el "Pantallazo del mes".
 // ============================================================
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
 const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
 const { fechaGuardado } = require('./_xlsx-hoja');
 
-const ARCHIVO_ID = '1aare3wNqwtsq9psxUBmbakv1bRt_l5hd';   // Apertura Presupuesto.xlsx (grandbarmdz@)
+const CARPETA_ID = '1MHTM9e2jDC52XibY9UYllvjhniCQc_OR';  // carpeta de Drive de grandbarmdz@ (compartida por link)
+let ARCHIVO_ID = '1fCfYIFTgrFSPdJvi8--cR8w-EPliiGte';     // respaldo: el último conocido (14/12 13:42)
 const NOMBRE = 'Apertura Presupuesto.xlsx';
 const HOJA = 'Resumen Gerencia';
 
@@ -49,9 +53,25 @@ const json = (s, b) => ({ statusCode: s, headers: { 'Content-Type': 'application
 const gviz = () => 'https://docs.google.com/spreadsheets/d/' + ARCHIVO_ID + '/gviz/tq?tqx=out:json&headers=0&sheet=' + encodeURIComponent(HOJA);
 const descarga = () => 'https://drive.usercontent.google.com/download?id=' + ARCHIVO_ID + '&export=download&confirm=t';
 
-// Columnas A..Q de la tabla (R, S y T son auxiliares y no se leen).
+// Columnas A..Q de la tabla (R, S y T son auxiliares y no se leen) y U..X (avance).
 const COLS = ['bloque', 'equipo', 'clave', 'familia', 'objetivo', 'historial', 'crecimiento', 'precio',
   'fact', 'mc_pct', 'mc', 'mc_pct_hist', 'dif_mc_pp', 'cobertura', 'orden', 'pct_equipo', 'alerta'];
+const COLS_AV = { 20: 'vendido', 21: 'avance', 22: 'falta', 23: 'calendario' };
+
+// Busca el ID actual del archivo en la carpeta (por nombre). Si no puede, usa el de respaldo.
+async function idActual() {
+  try {
+    const r = await conTiempo('https://drive.google.com/embeddedfolderview?id=' + CARPETA_ID, {}, 8000);
+    if (!r.ok) return ARCHIVO_ID;
+    const h = await r.text();
+    const re = /file\/d\/([\w-]+)\/view[^"]*"[\s\S]*?flip-entry-title">([^<]*)</g;
+    let m;
+    while ((m = re.exec(h))) {
+      if (m[2].trim().toLowerCase() === NOMBRE.toLowerCase()) { ARCHIVO_ID = m[1]; break; }
+    }
+  } catch (e) {}
+  return ARCHIVO_ID;
+}
 
 const txt = (c) => (c && c.v != null && String(c.v).trim() !== '') ? String(c.v).trim() : null;
 // Valor de una celda: el número tal cual o el texto tal cual ("s/d", "sin detalle"); null si está vacía.
@@ -96,6 +116,7 @@ async function leerHoja() {
     if (!txt(x[2])) return;                         // Clave vacía: se ignora
     const f = {};
     COLS.forEach((k, i) => { f[k] = valor(x[i]); });
+    Object.keys(COLS_AV).forEach(i => { f[COLS_AV[i]] = valor(x[i]); });
     f.bloque = f.bloque ? String(f.bloque).toUpperCase() : null;
     filas.push(f);
   });
@@ -121,6 +142,7 @@ exports.handler = async (event) => {
     const q = await quien(event);
     if (q.error) return q.error;
     const p = event.queryStringParameters || {};
+    await idActual();
 
     if (p.descargar) {
       const r = await conTiempo(descarga(), {}, 20000);
