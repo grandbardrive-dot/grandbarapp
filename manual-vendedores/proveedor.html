@@ -130,6 +130,9 @@
     <h2 id="evidencias">Evidencias de mis acciones</h2>
     <div id="evid"><div class="empty">Cargando…</div></div>
 
+    <h2 id="ejecuciones">Ejecuciones de tu marca en el punto de venta</h2>
+    <div id="ejecProv"><div class="empty">Cargando…</div></div>
+
     <h2 id="materiales">Materiales en GrandBar</h2>
     <div id="mats"><div class="empty">Cargando…</div></div>
 
@@ -340,6 +343,7 @@ async function cargarBanner(){
   cargarIncentivos();
   cargarPropuestas();
   cargarEvidencias();
+  cargarEjecProv();
   cargarMateriales();
   cargarPedidosMateriales();
   cargarReservas();
@@ -399,6 +403,28 @@ async function cargarEvidencias(){
     }
     cont.innerHTML=html;
   }catch(e){ cont.innerHTML='<div class="empty">No se pudieron cargar las evidencias. Probá de nuevo en un rato.</div>'; }
+}
+
+// ── Ejecuciones de la marca en el punto de venta (aprobadas por Trade) ──────
+async function cargarEjecProv(){
+  const cont=$('ejecProv'); if(!cont) return;
+  try{
+    const { data:{ session } }=await hub.auth.getSession();
+    const auth={headers:{Authorization:'Bearer '+(session&&session.access_token)}};
+    const r=await fetch('/.netlify/functions/proveedor-ejecuciones',auth);
+    const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'error');
+    const ejs=d.ejecuciones||[];
+    if(!ejs.length){ cont.innerHTML='<div class="empty">Todavía no hay ejecuciones de tu marca.<br>Cuando un vendedor cargue una exhibición en el punto de venta y Trade la apruebe, aparece acá con su foto.</div>'; return; }
+    const cli=new Set(ejs.map(e=>e.cliente).filter(Boolean)).size;
+    cont.innerHTML=`<div class="evi-res">${ejs.length} ${ejs.length===1?'ejecución':'ejecuciones'}${cli?` · ${cli} ${cli===1?'cliente':'clientes'}`:''}</div>`+ejs.map(e=>`<div class="evi">
+      <div class="ex">
+        <div class="et">${esc(e.tipo||'Ejecución')}</div>
+        <div class="ec">Cliente: <b>${esc(e.cliente||'—')}</b></div>
+        <div class="em">${e.fecha?'Aprobada el <b>'+fFecha(e.fecha)+'</b>':''}${e.vendedor?' · vendedor: '+esc(e.vendedor):''}</div>
+        <div class="efs">${(e.fotos||[]).map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener" title="Ver la foto ${i+1}"><img src="${esc(u)}" alt="Foto ${i+1}" loading="lazy"></a>`).join('')}</div>
+      </div>
+    </div>`).join('');
+  }catch(e){ cont.innerHTML='<div class="empty">No se pudieron cargar las ejecuciones. Probá de nuevo en un rato.</div>'; }
 }
 
 // ── Cargar acciones mensuales (archivo general que revisa Luciana) ──────────
