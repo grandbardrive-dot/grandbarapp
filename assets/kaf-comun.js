@@ -42,13 +42,22 @@ window.KAF = (function () {
 
   function toast(m, err) { const t = $('toast'); if (!t) return alert(m); t.textContent = m; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(t._h); t._h = setTimeout(() => { t.className = 'toast'; }, 3200); }
   async function token() { const { data: { session } } = await supa().auth.getSession(); return session ? session.access_token : null; }
-  async function get(vista, extra) {
+  // Base lenta (14/12/2026): si la función responde 502/503 o se corta la conexión, se
+  // prueba una vez más a los 2,5 s antes de mostrar el error. El 504 (tardó más de 30 s)
+  // no se repite: se avisa con un mensaje claro.
+  async function get(vista, extra, otraVez) {
     const t = await token();
     if (!t) { location.href = 'index.html'; throw new Error('Tu sesión se cerró.'); }
     const qs = new URLSearchParams(Object.assign({ vista }, K.kaf ? { kaf: K.kaf } : {}, extra || {}));
-    const r = await fetch(FN + '?' + qs, { headers: { Authorization: 'Bearer ' + t } });
+    const reintentar = () => new Promise(z => setTimeout(z, 2500)).then(() => get(vista, extra, true));
+    let r;
+    try { r = await fetch(FN + '?' + qs, { headers: { Authorization: 'Bearer ' + t } }); }
+    catch (e) { if (!otraVez) return reintentar(); throw new Error('No hay conexión. Probá de nuevo en un minuto.'); }
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || ('Error ' + r.status));
+    if (!r.ok) {
+      if ((r.status === 502 || r.status === 503) && !otraVez) return reintentar();
+      throw new Error(d.error || (r.status === 504 ? 'La consulta tardó demasiado. Probá de nuevo en un minuto.' : 'Error ' + r.status));
+    }
     return d;
   }
   async function post(body) {

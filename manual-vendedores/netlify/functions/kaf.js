@@ -209,22 +209,51 @@ const { excluidos: vendedoresExcluidos, esExcluido } = require('./_vendedores-ex
 
 // ── Lecturas del Manual ──────────────────────────────────────────────────────
 const manCab = extra => Object.assign({ apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY }, extra || {});
+// Base lenta (14/12/2026). Ese día, de 12:03 a 12:20, la base del Manual tardó más de la
+// cuenta. La clave pública corta cada consulta a los 3 s, así que la ficha y la lista de
+// clientes del KAF fallaban enteras: primero "Manual ventas_cliente: 500" y después 504,
+// cuando la función pasó los 30 s.
+// Ahora cada lectura espera como mucho 7 s y se reintenta 2 veces si la base da error o
+// no contesta, siempre dentro de un tope por pedido (LIMITE, ~21 s), para responder un
+// mensaje claro antes de que Netlify corte.
+const LENTA = 'La base de ventas está lenta en este momento. Probá de nuevo en un minuto.';
+let LIMITE = 0;
+async function manFetch(url, opts) {
+  let ultimo = null;
+  for (let i = 0; i < 3; i++) {
+    if (i) {
+      const espera = 600 * i + Math.round(Math.random() * 500);
+      if (LIMITE && Date.now() + espera + 1500 > LIMITE) break;
+      await new Promise(z => setTimeout(z, espera));
+    }
+    const queda = LIMITE ? LIMITE - Date.now() : 7000;
+    if (queda < 1000) break;
+    try {
+      const r = await fetch(url, Object.assign({}, opts, { signal: AbortSignal.timeout(Math.min(7000, queda)) }));
+      if (r.status < 500) return r;
+      ultimo = r;
+    } catch (e) { ultimo = null; }
+  }
+  if (ultimo) return ultimo;
+  throw new Error(LENTA);
+}
+const manError = (path, r) => new Error(r.status >= 500 ? LENTA + ' (Manual ' + path.split('?')[0] + ': ' + r.status + ')' : 'Manual ' + path.split('?')[0] + ': ' + r.status);
 async function man(path) {
-  const r = await fetch(MAN_URL + '/rest/v1/' + path, { headers: manCab() });
-  if (!r.ok) throw new Error('Manual ' + path.split('?')[0] + ': ' + r.status);
+  const r = await manFetch(MAN_URL + '/rest/v1/' + path, { headers: manCab() });
+  if (!r.ok) throw manError(path, r);
   return r.json();
 }
 // Todas las filas (la base corta en 1000 sin avisar), de a varias páginas a la vez.
 // `path` lleva su order= para que las páginas no se pisen.
 async function manTodo(path, tope = 80000) {
-  const r = await fetch(MAN_URL + '/rest/v1/' + path, { headers: manCab({ Range: '0-999', Prefer: 'count=exact' }) });
-  if (!r.ok) throw new Error('Manual ' + path.split('?')[0] + ': ' + r.status);
+  const r = await manFetch(MAN_URL + '/rest/v1/' + path, { headers: manCab({ Range: '0-999', Prefer: 'count=exact' }) });
+  if (!r.ok) throw manError(path, r);
   const out = await r.json();
   const n = Number(String(r.headers.get('content-range') || '').split('/')[1]);
   if (!isFinite(n)) {                          // sin total: página por página
     for (let d = 1000; out.length === d && d < tope; d += 1000) {
-      const x = await fetch(MAN_URL + '/rest/v1/' + path, { headers: manCab({ Range: d + '-' + (d + 999) }) });
-      if (!x.ok) throw new Error('Manual ' + path.split('?')[0] + ': ' + x.status);
+      const x = await manFetch(MAN_URL + '/rest/v1/' + path, { headers: manCab({ Range: d + '-' + (d + 999) }) });
+      if (!x.ok) throw manError(path, x);
       out.push(...(await x.json()));
     }
     return out;
@@ -234,8 +263,8 @@ async function manTodo(path, tope = 80000) {
   for (let d = 1000; d < total; d += 1000) desde.push(d);
   for (let i = 0; i < desde.length; i += 6) {
     const lotes = await Promise.all(desde.slice(i, i + 6).map(async d => {
-      const x = await fetch(MAN_URL + '/rest/v1/' + path, { headers: manCab({ Range: d + '-' + (d + 999) }) });
-      if (!x.ok) throw new Error('Manual ' + path.split('?')[0] + ': ' + x.status);
+      const x = await manFetch(MAN_URL + '/rest/v1/' + path, { headers: manCab({ Range: d + '-' + (d + 999) }) });
+      if (!x.ok) throw manError(path, x);
       return x.json();
     }));
     lotes.forEach(l => out.push(...l));
@@ -274,6 +303,16 @@ async function datosMarca(P) {
   const clave = JSON.stringify([P.prefijos, P.marcas, P.tipos, P.region, P.planillas_campari]);
   const c = CACHE.get(clave);
   if (c && Date.now() - c.t < 10 * 60000) return c.d;
+  // Base lenta (14/12/2026): si no se pueden traer de nuevo, sirven los que ya había
+  // (de hasta 6 horas; las ventas se actualizan cada 20 minutos). Con esos a mano no se
+  // espera más de 9 s a la base.
+  const sirve = c && Date.now() - c.t < 6 * 3600000, tope = LIMITE;
+  if (sirve) LIMITE = Math.min(LIMITE || Infinity, Date.now() + 9000);
+  try { return await calcularDatosMarca(P, clave); }
+  catch (e) { if (sirve) return c.d; throw e; }
+  finally { LIMITE = tope; }
+}
+async function calcularDatosMarca(P, clave) {
   const prefs = (P.prefijos || []).filter(p => /^\d{2,6}$/.test(p));
   // Todos los clientes de GrandBar (minuta 13/11/2026: "el KAF ve todos los clientes"), no
   // solo los de su canal. Los tipos del perfil quedan como "Mi canal" en la lista.
@@ -315,8 +354,8 @@ async function datosMarca(P) {
     const paginas = async path => {
       const out = [];
       for (let d = 0; d < 50000; d += 1000) {
-        const r = await fetch(MAN_URL + '/rest/v1/' + path, { headers: manCab({ Range: d + '-' + (d + 999) }) });
-        if (!r.ok) throw new Error('Manual ventas_cliente: ' + r.status);
+        const r = await manFetch(MAN_URL + '/rest/v1/' + path, { headers: manCab({ Range: d + '-' + (d + 999) }) });
+        if (!r.ok) throw manError(path, r);
         const l = await r.json();
         out.push(...l);
         if (l.length < 1000) break;
@@ -453,7 +492,7 @@ function accionesCliente(A, P, c, zona) {
 // el KAF ve unidades (los montos son de GrandBar).
 async function comoCompra(P, codigo) {
   try {
-    const r = await fetch(MAN_URL + '/rest/v1/rpc/cliente_inteligencia', { method: 'POST', headers: manCab({ 'Content-Type': 'application/json' }), body: JSON.stringify({ p_codigo: String(codigo) }) });
+    const r = await manFetch(MAN_URL + '/rest/v1/rpc/cliente_inteligencia', { method: 'POST', headers: manCab({ 'Content-Type': 'application/json' }), body: JSON.stringify({ p_codigo: String(codigo) }) });
     if (!r.ok) return null;
     const d = await r.json();
     if (!d) return null;
@@ -498,6 +537,7 @@ async function calcularNuevos(P, mes, conPlata) {
 }
 
 exports.handler = async (event) => {
+  LIMITE = Date.now() + 21000;
   const srole = process.env.HUB_SERVICE_ROLE;
   if (!srole) return json(500, { error: 'Falta HUB_SERVICE_ROLE' });
   const token = (event.headers.authorization || event.headers.Authorization || '').replace(/^Bearer\s+/i, '').trim();
