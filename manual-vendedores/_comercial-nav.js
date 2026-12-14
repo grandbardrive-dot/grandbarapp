@@ -100,6 +100,9 @@
       { h: '/supervisor-incentivos.html', t: 'Incentivos', s: 'Proveedores · toda la empresa', i: 'incentivos' },
       // Reporte diario (19/11/2026): unidades y clientes con compra de cada vendedor (embebido).
       { h: 'admin-reporte-diario.html', t: 'Reporte diario', s: 'Ventas por vendedor y equipo', i: 'reporte' },
+      // Apertura de presupuesto (14/12/2026): hoja "Resumen Gerencia" del Excel de Seba (embebida). Solo
+      // Luciana (compras@): el resto del área no la ve; lo decide la función apertura-resumen.
+      { h: 'admin-apertura.html', t: 'Apertura de presupuesto', s: 'Resumen para gerencia', i: 'reporte', mails: ['compras@grandbar.com.ar'] },
     ]},
     { titulo: 'Ejecuciones', items: [
       // Editor del catálogo de ejecuciones (03/12/2026): cargar/editar nombre, puntos, canal, manual.
@@ -151,7 +154,10 @@
   var ico = function (k) { return '<svg class="sb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">' + (I[k] || '') + '</svg>'; };
   var TIT = 'style="padding:14px 13px 4px;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.45)"';
 
+  // Opciones con mails: solo se muestran a esos mails (MAIL lo carga revisarAcceso).
+  var MAIL = '';
   function item(it) {
+    if (it.mails && it.mails.indexOf(MAIL) < 0) return '';
     return '<a class="sb-item' + (activo(it) ? ' active' : '') + '" href="' + it.h + '">' + ico(it.i)
       + '<div><div class="sb-txt-main">' + it.t + '</div>' + (it.s ? '<div class="sb-txt-sub">' + it.s + '</div>' : '') + '</div></a>';
   }
@@ -194,6 +200,8 @@
       c.auth.getSession().then(function (r) {
         var s = r && r.data && r.data.session;
         if (!s) { location.replace('/index.html'); return; }
+        MAIL = String(s.user.email || '').trim().toLowerCase();
+        if (yaPinte) pintar();
         return c.from('usuarios').select('rol').eq('id', s.user.id).maybeSingle().then(function (q) {
           var rol = String((q && q.data && q.data.rol) || '').toLowerCase();
           if (SOLO) { if (rol === SOLO) { pintar(); campanita(); } return; }

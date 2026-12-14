@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="es">
+<head>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GrandBar">
+<meta name="theme-color" content="#0d2230">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GrandBar Hub — Apertura de presupuesto</title>
+<!-- Apertura de presupuesto (14/12/2026). Muestra la hoja "Resumen Gerencia" del archivo
+     "Apertura Presupuesto.xlsx" de Drive, tal cual: no se recalcula nada (lo arma la función
+     apertura-resumen, que además decide quién lo ve: Fernando, Sebastián, Juan Pablo Mollar,
+     Diego Sebastianelli, Martín Juárez y Luciana).
+     Es distinto de apertura-presupuesto.html (tablero de botellas armado con las ventas de CUBO).
+     Se abre suelta en el panel de supervisores y embebida (?embed=1) en los de Fernando,
+     Sebastián y Luciana. -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --navy:#0d2230; --navy-2:#12303f; --azul:#1f447f; --oro:#b8892b;
+    --fondo:#f5f6f8; --papel:#fff; --tinta:#1b2733; --gris:#5c6b78; --linea:#dfe3e8;
+    --rojo:#a33a2a; --rojo-f:#fbeeeb;
+    --font:'Source Sans 3',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+    --tit:'Oswald','Source Sans 3',sans-serif;
+  }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{font-family:var(--font);color:var(--tinta);background:var(--fondo);-webkit-font-smoothing:antialiased;font-size:15px}
+  a{color:inherit;text-decoration:none}
+  .app{display:flex;min-height:100vh}
+  .sidebar{width:250px;flex:none;background:var(--navy);color:#dfe7ec;display:flex;flex-direction:column;padding:22px 16px;position:sticky;top:0;height:100vh}
+  .sb-logo{padding:4px 10px 12px}.sb-logo img{display:block;width:170px;max-width:100%;height:auto}
+  .sb-hub{color:#e9b44c;font-weight:700;font-size:16px;padding:2px 10px 20px}
+  .sb-nav{display:flex;flex-direction:column;gap:3px;visibility:hidden}
+  .sb-nav a{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:10px;color:#c4d2d9;font-size:14px;font-weight:500}
+  .sb-nav a:hover{background:var(--navy-2);color:#fff}
+  .sb-nav a.active{background:#e9b44c;color:#241a06;font-weight:600}
+  .sb-nav svg{width:19px;height:19px;flex:none;opacity:.9}
+  .sb-foot{margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:16px}
+  .sb-user{display:flex;align-items:center;gap:11px;padding:6px 4px;cursor:pointer}
+  .sb-user .av{width:36px;height:36px;border-radius:50%;background:#e9b44c;display:grid;place-items:center;font-weight:700;color:var(--navy)}
+  .sb-user .t{font-size:13px;font-weight:600}.sb-user .s{font-size:11px;color:#9db0ba}
+  .main{flex:1;min-width:0}
+  .botnav{display:none}
+  .wrap{max-width:860px;margin:0 auto;padding:24px 18px 90px}
+  @media(max-width:820px){
+    .sidebar{display:none}
+    .botnav{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--navy);padding:8px 6px;justify-content:space-around;z-index:30}
+    .botnav a{display:flex;flex-direction:column;align-items:center;gap:3px;color:#9db0ba;font-size:10px;font-weight:600;flex:1}
+    .botnav a.active{color:#e9b44c} .botnav svg{width:21px;height:21px}
+  }
+  .gb-embed .wrap{padding-bottom:30px}
+
+  /* Encabezado */
+  .cab{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;border-bottom:2px solid var(--azul);padding-bottom:12px;margin-bottom:16px}
+  .cab h1{font-family:var(--tit);font-weight:600;font-size:28px;letter-spacing:.01em;margin:0;color:var(--azul);text-transform:uppercase;line-height:1.1}
+  .cab .fecha{font-size:14px;color:var(--gris);margin-top:5px}
+  .cab .fecha b{color:var(--tinta);font-weight:700}
+  .btn{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--azul);background:var(--azul);color:#fff;font:600 14px var(--font);padding:9px 16px;border-radius:8px;cursor:pointer;text-transform:none}
+  .btn:hover{background:#173765}
+  .btn:disabled{opacity:.6;cursor:default}
+  .btn svg{width:17px;height:17px}
+  .msgdes{font-size:13px;color:var(--rojo);margin-top:6px;text-align:right}
+
+  /* Datos de la hoja (B2..B5) */
+  .meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 22px;background:var(--papel);border:1px solid var(--linea);border-radius:8px;padding:12px 16px;margin-bottom:18px}
+  .meta div{padding:4px 0;font-size:14px}
+  .meta span{display:block;font-size:11.5px;color:var(--gris);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+  @media(max-width:560px){.meta{grid-template-columns:1fr}}
+
+  .aviso{background:var(--rojo-f);border:1.5px solid var(--rojo);color:var(--rojo);border-radius:8px;padding:14px 16px;font-size:15px;margin-bottom:18px}
+  .aviso b{display:block;font-family:var(--tit);font-weight:600;font-size:17px;text-transform:uppercase;letter-spacing:.02em;margin-bottom:4px}
+
+  /* Tarjetas */
+  .card{background:var(--papel);border:1px solid var(--linea);border-radius:8px;padding:16px 18px 12px;margin-bottom:16px}
+  .card h2{font-family:var(--tit);font-weight:600;font-size:18px;letter-spacing:.03em;margin:0 0 10px;color:var(--azul);text-transform:uppercase}
+  .card h3{font-size:12.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--gris);margin:14px 0 4px;font-weight:700}
+  .card h3:first-of-type{margin-top:2px}
+  .card ul{list-style:none;margin:0;padding:0}
+  .card li{padding:8px 0 8px 14px;border-top:1px solid #eef0f3;position:relative;line-height:1.45}
+  .card li:first-child{border-top:0}
+  .card li::before{content:'';position:absolute;left:0;top:16px;width:5px;height:5px;border-radius:50%;background:var(--oro)}
+  .nom{font-weight:700}
+  .dat{color:#2c3a46}
+  .dat .s{color:#a8b2bb;padding:0 3px}
+  .v{white-space:nowrap}
+  .sub{font-size:13px;color:var(--gris);margin-top:3px}
+  .sub .s{color:#c2c9cf;padding:0 3px}
+  .nd{color:var(--gris);font-style:italic}
+  .nota{font-size:13px;color:var(--gris);margin:8px 0 2px;line-height:1.45}
+  .al .eq{font-size:12.5px;color:var(--gris);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+  .al .tx{margin-top:2px}
+  .pie{font-size:13.5px;color:var(--gris);border-top:1px solid var(--linea);padding-top:12px;line-height:1.5}
+  .cargando,.vacio{padding:30px 0;text-align:center;color:var(--gris)}
+  .err{background:var(--rojo-f);border:1px solid #e3b8ae;color:var(--rojo);border-radius:8px;padding:14px 16px}
+</style>
+<link rel="stylesheet" href="assets/mobile.css?v=3">
+<script src="assets/embed-panel.js?v=1"></script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="sb-logo"><img src="assets/logo-grandbar-claro.png" alt="GrandBar Distribuciones"></div>
+    <div class="sb-hub">Hub</div>
+    <nav class="sb-nav"></nav>
+    <div class="sb-foot">
+      <div class="sb-user" id="logout" title="Cerrar sesión"><div class="av" id="avSb">S</div><div><div class="t" id="uName">Supervisor</div><div class="s">Supervisor</div></div></div>
+    </div>
+  </aside>
+  <div class="main">
+  <div class="wrap">
+    <div class="cab">
+      <div>
+        <h1>Apertura de presupuesto</h1>
+        <div class="fecha">Fecha de actualización: <b id="fecha">…</b></div>
+      </div>
+      <div>
+        <button class="btn" id="bajar" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Descargar
+        </button>
+        <div class="msgdes" id="msgdes" hidden></div>
+      </div>
+    </div>
+    <div id="cont"><div class="cargando">Leyendo la hoja Resumen Gerencia…</div></div>
+  </div>
+  <nav class="botnav bottomnav"></nav>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="assets/auth-persist.js?v=2"></script>
+<script src="assets/supervisor-nav.js?v=8"></script>
+<script>
+  const HUB = { url:'https://xqhyemccbwmzxqzkrtwa.supabase.co', key:'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc' };
+  const EMBED = /[?&]embed=1(&|$)/.test(location.search);
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let hub, TOKEN=null;
+
+  // ── Formato (reglas del usuario): botellas 96.000 · pesos en millones $457 M ·
+  //    porcentajes con un decimal · crecimiento con signo +24 %.
+  //    Una celda vacía o con texto ("s/d", "sin detalle") no se completa: se muestra el texto
+  //    tal cual o "sin dato de margen". Nada se estima.
+  const esNum = v => typeof v === 'number' && isFinite(v);
+  const ND = t => `<span class="nd">${esc(t)}</span>`;
+  const sinDato = (v, margen) => (typeof v === 'string') ? ND(v) : ND(margen ? 'sin dato de margen' : 'sin dato');
+  const fBot = v => esNum(v) ? Math.round(v).toLocaleString('es-AR') : sinDato(v);
+  const fMill = (v, margen) => {
+    if (!esNum(v)) return sinDato(v, margen);
+    const m = v / 1e6;
+    if (Math.abs(m) >= 10) return '$' + Math.round(m).toLocaleString('es-AR') + ' M';
+    if (Math.abs(m) < 0.05) return 'menos de $0,1 M';
+    return '$' + m.toLocaleString('es-AR', { minimumFractionDigits:1, maximumFractionDigits:1 }) + ' M';
+  };
+  const fPct = (v, margen) => esNum(v) ? (v*100).toLocaleString('es-AR', { minimumFractionDigits:1, maximumFractionDigits:1 }) + ' %' : sinDato(v, margen);
+  const fCrec = v => {
+    if (!esNum(v)) return sinDato(v);
+    const n = Math.round(v*100);
+    return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toLocaleString('es-AR') + ' %';
+  };
+  const S = '<span class="s">·</span> ';
+  const par = (et, val) => '<span class="v">' + esc(et) + ' ' + val + '</span>';
+  const pz = val => '<span class="v">' + val + '</span>';
+  const FAM = { VINOS:'Vinos', SPIRITS:'Spirits', TOTAL:'Total' };
+  const famNom = f => FAM[String(f||'').toUpperCase()] || (f || '');
+
+  function fechaAR(iso){
+    if (!iso) return null;
+    const d = new Date(iso);
+    const p = new Intl.DateTimeFormat('es-AR', { timeZone:'America/Argentina/Buenos_Aires', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(d);
+    const g = t => (p.find(x => x.type === t) || {}).value || '';
+    return g('day') + '/' + g('month') + '/' + g('year') + ' ' + g('hour') + ':' + g('minute') + ' h';
+  }
+
+  // ── Tarjetas ──────────────────────────────────────────────────────────────
+  function tPlan(filas){
+    const f = filas.filter(x => x.bloque === 'PLAN');
+    if (!f.length) return '';
+    return `<section class="card"><h2>Plan del mes</h2><ul>${f.map(x => `<li>
+      <div class="nom">${esc(famNom(x.familia))}</div>
+      <div class="dat">${[par('Objetivo', fBot(x.objetivo)+' bot.'), par('Historial', fBot(x.historial)+' bot.'), par('Crecimiento', fCrec(x.crecimiento))].join(S)}</div>
+      <div class="dat">${[par('Fact. esperada', fMill(x.fact, true)), par('M.C. proyectado', fMill(x.mc, true)), par('M.C.', fPct(x.mc_pct, true)), par('Cobertura', fPct(x.cobertura, true))].join(S)}</div>
+    </li>`).join('')}</ul></section>`;
+  }
+
+  function tEquipos(filas){
+    const f = filas.filter(x => x.bloque === 'EQUIPO');
+    if (!f.length) return '';
+    const orden = []; const por = {};
+    f.forEach(x => { const k = x.equipo || '—'; if (!por[k]) { por[k] = []; orden.push(k); } por[k].push(x); });
+    const linea = x => [par('Objetivo', fBot(x.objetivo)+' bot.'), par('Crecimiento', fCrec(x.crecimiento)), par('Fact. esperada', fMill(x.fact, true)), par('M.C. proyectado', fMill(x.mc, true)), par('M.C.', fPct(x.mc_pct, true))].join(S);
+    const items = orden.map(k => {
+      const g = por[k];
+      const tot = g.find(x => String(x.familia).toUpperCase() === 'TOTAL');
+      const otras = g.filter(x => x !== tot);
+      return `<li><div class="nom">${esc(k)}</div>
+        ${tot ? `<div class="dat">${linea(tot)}</div>` : ''}
+        ${otras.map(x => `<div class="sub">${esc(famNom(x.familia))}: ${[pz(fBot(x.objetivo)+' bot.'), pz(fCrec(x.crecimiento)), par('fact.', fMill(x.fact, true)), par('M.C.', fMill(x.mc, true)), pz(fPct(x.mc_pct, true))].join(S)}</div>`).join('')}
+      </li>`;
+    }).join('');
+    return `<section class="card"><h2>Cada equipo aporta así</h2><ul>${items}</ul></section>`;
+  }
+
+  function tProveedores(filas){
+    const f = filas.filter(x => x.bloque === 'PROVEEDOR');
+    if (!f.length) return '';
+    const esOtros = x => /^otros$/i.test(String(x.clave||'').trim());
+    const lista = (fam, titulo) => {
+      const g = f.filter(x => String(x.familia).toUpperCase() === fam);
+      if (!g.length) return '';
+      const con = g.filter(x => !esOtros(x)).sort((a, b) => (esNum(a.orden) ? a.orden : 1e9) - (esNum(b.orden) ? b.orden : 1e9));
+      const otros = g.filter(esOtros);
+      return `<h3>${esc(titulo)}</h3><ul>${con.concat(otros).map(x => `<li>
+        <div class="nom">${esc(x.clave)}</div>
+        <div class="dat">${[par('Objetivo', fBot(x.objetivo)+' bot.'), par('M.C.', fPct(x.mc_pct, true)), par('M.C. proyectado', fMill(x.mc, true))].join(S)}</div>
+        ${esOtros(x) && x.alerta ? `<div class="sub">${esc(x.alerta)}</div>` : ''}
+      </li>`).join('')}</ul>`;
+    };
+    return `<section class="card"><h2>Dónde está el margen</h2>${lista('VINOS', 'Bodegas (vinos)')}${lista('SPIRITS', 'Proveedores de spirits')}</section>`;
+  }
+
+  // Tipos de cliente: vinos y spirits sumados por tipo (lo pide la tarjeta). El M.C. % no se
+  // calcula: es el de la hoja; si vinos y spirits traen distinto, se muestran los dos.
+  function tTipos(filas){
+    const f = filas.filter(x => x.bloque === 'TIPO_CLIENTE');
+    if (!f.length) return '';
+    const orden = []; const por = {};
+    f.forEach(x => { const k = x.clave; if (!por[k]) { por[k] = []; orden.push(k); } por[k].push(x); });
+    const tipos = orden.map(k => {
+      const g = por[k];
+      const suma = c => g.every(x => esNum(x[c])) ? g.reduce((a, x) => a + x[c], 0) : null;
+      const pcts = g.map(x => x.mc_pct);
+      const iguales = pcts.every(p => esNum(p) && esNum(pcts[0]) && Math.abs(p - pcts[0]) < 1e-9);
+      const pct = iguales ? fPct(pcts[0], true) : g.map(x => esc(famNom(x.familia)).toLowerCase() + ' ' + fPct(x.mc_pct, true)).join(', ');
+      const equipos = Array.from(new Set(g.map(x => x.equipo).filter(Boolean)));
+      return { nombre:k, obj:suma('objetivo'), mc:suma('mc'), pct, equipos };
+    }).sort((a, b) => (esNum(b.mc) ? b.mc : -1) - (esNum(a.mc) ? a.mc : -1));
+    return `<section class="card"><h2>Qué clientes dejan más</h2><ul>${tipos.map(t => `<li>
+        <div class="nom">${esc(t.nombre)}${t.equipos.length === 1 && !/total/i.test(t.equipos[0]) ? ' <span class="sub" style="display:inline">(solo ' + esc(t.equipos[0]) + ')</span>' : ''}</div>
+        <div class="dat">${[par('Objetivo', fBot(t.obj)+' bot.'), par('M.C.', t.pct), par('M.C. proyectado', fMill(t.mc, true))].join(S)}</div>
+      </li>`).join('')}</ul>
+      <p class="nota">Vinos y spirits sumados por tipo de cliente. Estos márgenes incluyen otros productos y son aproximados. «Empresas y Particulares» corresponde solo a MAYOR.</p></section>`;
+  }
+
+  // Alertas: las filas con texto en "Alerta / nota", máximo 5, priorizando (en este orden)
+  // crecimiento exigido alto, concentración en un vendedor, «Otros» alto y vendedores sin
+  // historial. Se toma de a una por tipo, en ese orden, para que entren todos los tipos que haya;
+  // dentro de cada tipo, en el orden de la hoja. El texto va tal cual figura.
+  function tipoAlerta(t){
+    t = String(t||'');
+    if (/crecimiento exigido alto/i.test(t)) return 0;
+    if (/concentra/i.test(t) && !/otros/i.test(t.split(/concentra/i)[0])) return 1;
+    if (/otros/i.test(t) && /concentra/i.test(t)) return 2;
+    if (/sin historial/i.test(t)) return 3;
+    return 4;
+  }
+  function tAlertas(filas){
+    const con = filas.filter(x => typeof x.alerta === 'string' && x.alerta.trim());
+    if (!con.length) return `<section class="card"><h2>Para mirar con atención</h2><p class="vacio">La hoja no tiene alertas cargadas.</p></section>`;
+    const colas = [[], [], [], [], []];
+    con.forEach(x => colas[tipoAlerta(x.alerta)].push(x));
+    const sel = [];
+    while (sel.length < 5 && colas.slice(0, 4).some(c => c.length)) {
+      for (let i = 0; i < 4 && sel.length < 5; i++) if (colas[i].length) sel.push(colas[i].shift());
+    }
+    while (sel.length < 5 && colas[4].length) sel.push(colas[4].shift());
+    return `<section class="card"><h2>Para mirar con atención</h2><ul>${sel.map(x => `<li class="al">
+        <div class="eq">${esc(x.equipo || '')}${S}${esc(x.clave)}${x.familia ? S + esc(famNom(x.familia)) : ''}</div>
+        <div class="tx">${esc(x.alerta)}</div>
+      </li>`).join('')}</ul>
+      ${con.length > 5 ? `<p class="nota">La hoja tiene ${con.length} filas con alerta o nota; se muestran 5.</p>` : ''}</section>`;
+  }
+
+  function render(d){
+    $('#fecha').textContent = fechaAR(d.actualizado) || 'sin fecha en el archivo';
+    const m = d.meta || {};
+    const meta = `<div class="meta">
+      <div><span>Mes de los objetivos</span>${m.mes_objetivos ? esc(m.mes_objetivos) : ND('sin dato')}</div>
+      <div><span>Meses base del historial</span>${m.meses_historial ? esc(m.meses_historial) : ND('sin dato')}</div>
+      <div><span>Mes de la tabla de margen</span>${m.mes_margen ? esc(m.mes_margen) : ND('sin dato')}</div>
+      <div><span>Control de coincidencia</span>${m.control ? esc(m.control) : ND('sin dato')}</div>
+    </div>`;
+    if (!d.control_ok) {
+      $('#cont').innerHTML = `<div class="aviso"><b>El control de coincidencia no da bien</b>La hoja dice: «${esc(m.control || 'sin dato')}». Hasta que coincida, no se muestran los datos.</div>` + meta;
+      return;
+    }
+    const f = d.filas || [];
+    if (!f.length) { $('#cont').innerHTML = meta + '<div class="vacio">La hoja Resumen Gerencia todavía no tiene filas cargadas.</div>'; return; }
+    $('#cont').innerHTML = meta + tPlan(f) + tEquipos(f) + tProveedores(f) + tTipos(f) + tAlertas(f)
+      + `<p class="pie">El margen de contribución usa precios y márgenes de ${esc(m.mes_margen || 'sin dato')}. «Otros» no tiene detalle de margen, por eso la facturación y el M.C. cubren solo la parte indicada en Cobertura.</p>`;
+  }
+
+  async function cargar(){
+    try{
+      const r = await fetch('/.netlify/functions/apertura-resumen', { headers:{ Authorization:'Bearer '+TOKEN } });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 403) { $('#fecha').textContent = '—'; $('#cont').innerHTML = '<div class="err">No tenés acceso a Apertura de presupuesto.</div>'; return; }
+      if (!r.ok) throw new Error(d.error || ('Error ' + r.status));
+      $('#bajar').disabled = false;
+      render(d);
+    }catch(e){
+      $('#fecha').textContent = '—';
+      $('#cont').innerHTML = '<div class="err">No se pudo leer el archivo Apertura Presupuesto.<br>' + esc(e.message || e) + '</div>';
+    }
+  }
+
+  // Descargar: el archivo completo pasa por la función (controla el acceso; el link de Drive no sale).
+  async function bajar(){
+    const b = $('#bajar'), msg = $('#msgdes');
+    b.disabled = true; msg.hidden = true;
+    try{
+      const r = await fetch('/.netlify/functions/apertura-resumen?descargar=1', { headers:{ Authorization:'Bearer '+TOKEN } });
+      if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || ('Error ' + r.status)); }
+      const blob = await r.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'Apertura Presupuesto.xlsx';
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    }catch(e){ msg.textContent = 'No se pudo descargar: ' + (e.message || e); msg.hidden = false; }
+    b.disabled = false;
+  }
+
+  (async ()=>{
+    hub = supabase.createClient(HUB.url, HUB.key);
+    const { data:{ session } } = await hub.auth.getSession();
+    if (!session) { location.href = 'index.html'; return; }
+    TOKEN = session.access_token;
+    $('#bajar').onclick = bajar;
+    // Embebida (?embed=1) no hay menú lateral: no se toca uName/avSb (ver memoria embed-sin-menu-lateral).
+    if (!EMBED) {
+      try{
+        const { data:u } = await hub.from('usuarios').select('nombre').eq('id', session.user.id).maybeSingle();
+        const n = $('#uName'), av = $('#avSb');
+        if (u && u.nombre && n && av) { n.textContent = u.nombre; av.textContent = (u.nombre.trim()[0] || 'S').toUpperCase(); }
+      }catch(e){}
+      const lo = $('#logout'); if (lo) lo.onclick = async () => { if (confirm('¿Cerrar sesión?')) { try{ await hub.auth.signOut(); }catch(e){} location.href = 'index.html'; } };
+    }
+    cargar();
+  })();
+</script>
+<script>
+  // Embebida, la campanita la pone el panel de afuera.
+  if (!/[?&]embed=1(&|$)/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'assets/notif.js?v=6'; document.body.appendChild(sc); }
+</script>
+<script src="assets/user-menu.js?v=1"></script>
+<script src="assets/mobile-nav.js?v=1"></script>
+<script src="/assets/minuta-fab.js?v=3"></script>
+<script src="/assets/cuenta-activa.js?v=1"></script>
+</body>
+</html>
