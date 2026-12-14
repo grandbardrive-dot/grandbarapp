@@ -27,6 +27,13 @@
 //       por el vigente del mismo usuario (y si hace falta, se renueva). Si igual
 //       vuelve "sesión inválida", se renueva y se reintenta una vez.
 //
+//  5. (14/12/2026, Martín Juárez: "sesión expirada, vuelve a ingresar y le sale lo
+//     mismo".) "Cerrar sesión" llamaba a signOut() de Supabase, que por defecto
+//     cierra la cuenta en TODOS los dispositivos. Si alguien entraba con esa cuenta
+//     en otra computadora y después cerraba sesión, al dueño se le caía la suya: todas
+//     las pantallas contestaban "Sesión inválida" hasta que volvía a poner la clave.
+//     → Cerrar sesión ahora cierra solo en este navegador.
+//
 // Se carga justo después del SDK de Supabase y antes del código de cada página.
 (function () {
   var REF = 'xqhyemccbwmzxqzkrtwa';
@@ -151,6 +158,7 @@
     var c = crearOriginal(url, key, Object.assign({}, opts, { auth: auth }));
     clientes[clave] = c;
     tolerante(c);
+    soloEsteNavegador(c);
     if (auth.persistSession && !vigilado) { vigilado = true; vigilar(c); }
     return c;
   };
@@ -166,6 +174,16 @@
           return (rr && rr.data && rr.data.session) ? rr : r;
         }).catch(function () { return r; });
       });
+    };
+  }
+
+  // Cerrar sesión solo acá (punto 5 de arriba). Quien quiera otra cosa puede pedirla
+  // explícitamente con signOut({ scope: 'global' }).
+  function soloEsteNavegador(c) {
+    if (!c.auth || !c.auth.signOut) return;
+    var original = c.auth.signOut.bind(c.auth);
+    c.auth.signOut = function (o) {
+      return original(Object.assign({ scope: 'local' }, o || {}));
     };
   }
 
