@@ -51,6 +51,8 @@
   .tag.ok{background:var(--green-bg);color:var(--green)}.tag.err{background:#FBE4E0;color:var(--red)}.tag.pend{background:var(--amber-bg);color:var(--amber)}
   .bar{height:9px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:6px}.bar > div{height:100%;background:var(--green)}
   .err{background:#FBE4E0;color:var(--red);border:1px solid #f0c9c2;border-radius:9px;padding:9px 12px;font-size:13px;margin:10px 0}
+  .plant-grid{display:grid;grid-template-columns:1.25fr .9fr;gap:16px;align-items:start}
+  @media(max-width:820px){.plant-grid{grid-template-columns:1fr}}
   .hide{display:none}
 </style>
 </head>
@@ -62,6 +64,7 @@
 <div class="tabs">
   <button class="tab on" id="t-nuevo" onclick="tab('nuevo')">✉️ Nuevo envío</button>
   <button class="tab" id="t-camp" onclick="tab('camp')">📊 Campañas</button>
+  <button class="tab" id="t-plant" onclick="tab('plant')">📄 Plantillas</button>
 </div>
 
 <div class="wrap">
@@ -115,6 +118,73 @@
     <div class="card" id="camp-list"><div class="muted">Cargando campañas…</div></div>
     <div class="card hide" id="camp-det"></div>
   </div>
+
+  <!-- PLANTILLAS -->
+  <div id="v-plant" class="hide">
+    <div class="plant-grid">
+      <div>
+        <div class="card">
+          <div class="step">Nueva plantilla</div>
+          <h2>Armá una plantilla y mandala a aprobar</h2>
+          <p class="hint">Meta revisa cada plantilla antes de habilitarla (suele tardar de unos minutos a un par de horas). Cuando la aprueban, aparece sola en "Nuevo envío".</p>
+
+          <label>Nombre (para encontrarla)</label>
+          <input id="np-nombre" oninput="npPreview()" placeholder="Ej: Oferta Navidad vinotecas">
+          <div class="muted" id="np-slug" style="margin-top:4px"></div>
+
+          <label>¿Qué tipo de mensaje es?</label>
+          <div class="chips" id="np-cat">
+            <div class="chip on" data-v="MARKETING" onclick="npPick('cat',this)">🎉 Promoción / Marketing</div>
+            <div class="chip" data-v="UTILITY" onclick="npPick('cat',this)">🔔 Aviso / Utilidad</div>
+          </div>
+
+          <label>Encabezado</label>
+          <div class="chips" id="np-head">
+            <div class="chip on" data-v="NONE" onclick="npPick('head',this)">Sin encabezado</div>
+            <div class="chip" data-v="IMAGE" onclick="npPick('head',this)">🖼 Imagen (placa)</div>
+            <div class="chip" data-v="TEXT" onclick="npPick('head',this)">🔤 Título de texto</div>
+          </div>
+          <div id="np-head-img" class="hide"><label>URL de una placa de ejemplo</label><input id="np-img" oninput="npPreview()" placeholder="https://…/placa.jpg"><div class="muted" style="margin-top:4px">Es solo un ejemplo para que Meta la revise. Después, en cada envío, elegís la placa real.</div></div>
+          <div id="np-head-txt" class="hide"><label>Título</label><input id="np-htxt" oninput="npPreview()" placeholder="Ej: ¡Llegó la promo!"></div>
+
+          <label>Mensaje</label>
+          <textarea id="np-body" rows="4" oninput="npPreview()" placeholder="Hola {{1}}, en GrandBar tenemos…"></textarea>
+          <div class="row" style="margin-top:6px">
+            <button class="btn" type="button" onclick="npInsert('{{1}}')">+ Insertar nombre del cliente</button>
+            <span class="muted" style="flex:1">Donde pongas <b>{{1}}</b> va el nombre de cada cliente.</span>
+          </div>
+
+          <label>Pie (opcional)</label>
+          <input id="np-footer" oninput="npPreview()" placeholder="Ej: GrandBar Distribuciones">
+
+          <label>Botones de respuesta rápida (opcional, hasta 3)</label>
+          <div class="row">
+            <input id="np-b1" oninput="npPreview()" placeholder="Ej: Quiero info" style="flex:1;min-width:130px">
+            <input id="np-b2" oninput="npPreview()" placeholder="Ej: No, gracias" style="flex:1;min-width:130px">
+            <input id="np-b3" oninput="npPreview()" placeholder="(otro)" style="flex:1;min-width:130px">
+          </div>
+
+          <div class="row" style="margin-top:16px;align-items:center">
+            <button class="btn gold" id="np-send" onclick="npCrear()">Mandar a aprobar</button>
+            <span id="np-msg" class="muted" style="flex:1"></span>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card" style="position:sticky;top:78px">
+          <h2>Así la va a ver el cliente</h2>
+          <div class="preview"><div class="wa"><div class="bub" id="np-prev"><span class="muted">Escribí el mensaje…</span></div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Mis plantillas</h2>
+      <p class="hint">Estado de cada plantilla. Solo las <b>aprobadas</b> se pueden enviar.</p>
+      <div id="np-list"><div class="muted">Cargando…</div></div>
+    </div>
+  </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -130,8 +200,12 @@ async function api(path,opt={}){ const t=await token(); const r=await fetch('/.n
 
 let PLANTILLAS=[], PL=null, SEG={rubro:new Set(),zona:new Set(),vend:new Set()}, DEST=[], OPC=null;
 
-function tab(x){ $('t-nuevo').classList.toggle('on',x==='nuevo'); $('t-camp').classList.toggle('on',x==='camp');
-  $('v-nuevo').classList.toggle('hide',x!=='nuevo'); $('v-camp').classList.toggle('hide',x!=='camp'); if(x==='camp') cargarCampanias(); }
+function tab(x){
+  const ks={nuevo:'t-nuevo',camp:'t-camp',plant:'t-plant'};
+  for(const k in ks){ $(ks[k]).classList.toggle('on',x===k); $('v-'+k).classList.toggle('hide',x!==k); }
+  if(x==='camp') cargarCampanias();
+  if(x==='plant') cargarMisPlantillas();
+}
 
 // ── Paso 1: plantillas ──
 async function cargarPlantillas(){
@@ -235,6 +309,54 @@ async function abrirCampania(id){
   await pintar(); pollT=setInterval(pintar,4000);
 }
 function estadoTag(s){ if(s==='error') return '<span class="tag err">fallido</span>'; if(s==='leido') return '<span class="tag ok">leído</span>'; if(s==='entregado') return '<span class="tag ok">entregado</span>'; if(s==='enviado') return '<span class="tag pend">enviado</span>'; return '<span class="tag pend">pendiente</span>'; }
+
+// ── Plantillas (armar + estado) ──
+let NP={cat:'MARKETING',head:'NONE'};
+function npPick(grupo,el){ NP[grupo]=el.dataset.v; [...el.parentNode.children].forEach(c=>c.classList.toggle('on',c===el));
+  if(grupo==='head'){ $('np-head-img').classList.toggle('hide',NP.head!=='IMAGE'); $('np-head-txt').classList.toggle('hide',NP.head!=='TEXT'); } npPreview(); }
+function npSlug(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9_ ]/g,'').trim().replace(/\s+/g,'_').slice(0,60); }
+function npInsert(t){ const ta=$('np-body'); const a=ta.selectionStart??ta.value.length, b=ta.selectionEnd??a; ta.value=ta.value.slice(0,a)+t+ta.value.slice(b); ta.focus(); ta.selectionStart=ta.selectionEnd=a+t.length; npPreview(); }
+function npPreview(){
+  $('np-slug').textContent = $('np-nombre').value.trim()?('Se guardará como: '+npSlug($('np-nombre').value)) : '';
+  const bub=$('np-prev'); const body=$('np-body').value||'';
+  if(!body){ bub.innerHTML='<span class="muted">Escribí el mensaje…</span>'; return; }
+  const img = (NP.head==='IMAGE'&&$('np-img').value.trim())?'<img src="'+esc($('np-img').value.trim())+'" onerror="this.style.display=\'none\'">':'';
+  const htxt = (NP.head==='TEXT'&&$('np-htxt').value.trim())?'<div style="font-weight:800;margin-bottom:5px">'+esc($('np-htxt').value.replace(/\{\{\s*1\s*\}\}/gi,'Juan'))+'</div>':'';
+  const txt = esc(body.replace(/\{\{\s*1\s*\}\}/gi,'Juan')).replace(/\n/g,'<br>');
+  const ft = $('np-footer').value.trim()?'<div class="ft">'+esc($('np-footer').value.trim())+'</div>':'';
+  const btns=[$('np-b1').value,$('np-b2').value,$('np-b3').value].map(x=>x.trim()).filter(Boolean)
+    .map(x=>'<div class="ft" style="color:var(--navy);font-weight:700;text-align:center;border-top:1px solid var(--line);padding-top:6px;margin-top:6px">'+esc(x)+'</div>').join('');
+  bub.innerHTML=img+htxt+txt+ft+btns;
+}
+async function npCrear(){
+  const nombre=$('np-nombre').value.trim(), body=$('np-body').value.trim();
+  if(npSlug(nombre).length<3){ alert('Poné un nombre de al menos 3 letras.'); return; }
+  if(!body){ alert('Escribí el mensaje.'); return; }
+  if(NP.head==='IMAGE'&&!$('np-img').value.trim()){ alert('Pegá la URL de una imagen de ejemplo para la placa.'); return; }
+  const payload={ nombre, categoria:NP.cat, idioma:'es', header_tipo:NP.head,
+    header_imagen_url: NP.head==='IMAGE'?$('np-img').value.trim():'', header_texto: NP.head==='TEXT'?$('np-htxt').value.trim():'',
+    body, footer:$('np-footer').value.trim(), botones:[$('np-b1').value,$('np-b2').value,$('np-b3').value].map(x=>x.trim()).filter(Boolean) };
+  $('np-send').disabled=true; $('np-msg').textContent='Enviando a Meta…';
+  try{
+    const j=await api('crm-crear-plantilla',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    $('np-msg').innerHTML='<span class="tag ok">enviada</span> Quedó como <b>'+esc(j.nombre)+'</b>, en revisión de Meta.';
+    ['np-nombre','np-body','np-htxt','np-img','np-footer','np-b1','np-b2','np-b3'].forEach(k=>$(k).value='');
+    npPreview(); cargarMisPlantillas();
+  }catch(e){ $('np-msg').innerHTML='<span class="tag err">no se pudo</span> '+esc(e.message); }
+  $('np-send').disabled=false;
+}
+async function cargarMisPlantillas(){
+  try{ const j=await api('crm-plantillas?todas=1'); const ps=j.plantillas||[];
+    $('np-list').innerHTML = ps.length ? ('<div class="tablewrap"><table><thead><tr><th>Plantilla</th><th>Tipo</th><th>Encabezado</th><th>Estado</th></tr></thead><tbody>'+
+      ps.map(p=>'<tr><td><b>'+esc(p.name)+'</b></td><td>'+(String(p.categoria).toUpperCase()==='UTILITY'?'Aviso':'Promo')+'</td><td>'+(p.header==='IMAGE'?'🖼 placa':(p.header==='TEXT'?'texto':'—'))+'</td><td>'+estadoPl(p.status)+'</td></tr>').join('')+'</tbody></table></div>')
+      : '<p class="muted">Todavía no armaste ninguna plantilla.</p>';
+  }catch(e){ $('np-list').innerHTML='<div class="err">'+esc(e.message)+'</div>'; }
+}
+function estadoPl(s){ s=String(s||'').toUpperCase();
+  if(s==='APPROVED') return '<span class="tag ok">aprobada</span>';
+  if(s==='REJECTED') return '<span class="tag err">rechazada</span>';
+  if(s==='PAUSED'||s==='DISABLED') return '<span class="tag err">'+esc(s.toLowerCase())+'</span>';
+  return '<span class="tag pend">en revisión</span>'; }
 
 (async()=>{
   const t=await token(); if(!t){ $('gate').textContent='Entrá con tu cuenta de GrandBar (portalgrandbar.com) y volvé a abrir el CRM.'; $('gate').classList.remove('hide'); return; }
