@@ -100,9 +100,9 @@
       { h: '/supervisor-incentivos.html', t: 'Incentivos', s: 'Proveedores · toda la empresa', i: 'incentivos' },
       // Reporte diario (19/11/2026): unidades y clientes con compra de cada vendedor (embebido).
       { h: 'admin-reporte-diario.html', t: 'Reporte diario', s: 'Ventas por vendedor y equipo', i: 'reporte' },
-      // Apertura de presupuesto (14/12/2026): hoja "Resumen Gerencia" del Excel de Seba (embebida). Solo
+      // Resumen apertura (14/12/2026): hoja "Resumen Gerencia" del Excel de Seba (embebida). Solo
       // Luciana (compras@): el resto del área no la ve; lo decide la función apertura-resumen.
-      { h: 'admin-apertura.html', t: 'Apertura de presupuesto', s: 'Resumen para gerencia', i: 'reporte', mails: ['compras@grandbar.com.ar'] },
+      { h: 'admin-apertura.html', t: 'Resumen apertura', s: 'Resumen para gerencia', i: 'reporte', mails: ['compras@grandbar.com.ar'] },
     ]},
     { titulo: 'Ejecuciones', items: [
       // Editor del catálogo de ejecuciones (03/12/2026): cargar/editar nombre, puntos, canal, manual.

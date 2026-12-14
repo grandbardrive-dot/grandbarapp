@@ -32,10 +32,10 @@
       // Reporte "Apertura Presupuesto" automático (reemplaza el Excel de Seba): botellas por
       // equipo/vendedor/tipo de cliente y familia (Vinos/Espirituosas) vs objetivo. (19/11/2026)
       { href: "apertura-presupuesto.html", label: "Apertura Presupuesto", short: "Presupuesto", icon: '<path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="8"/><rect x="12" y="6" width="3" height="12"/><rect x="17" y="13" width="3" height="5"/>' },
-      // Apertura de presupuesto (14/12/2026): la hoja "Resumen Gerencia" del Excel de Seba, tal cual.
+      // Resumen apertura (14/12/2026): la hoja "Resumen Gerencia" del Excel de Seba, tal cual.
       // La ven solo los tres supervisores (más Fernando, Sebastián y Luciana en sus paneles); lo
       // decide la función apertura-resumen por mail. Un supervisor nuevo vería "No tenés acceso".
-      { href: "apertura-gerencia.html", label: "Apertura de presupuesto", short: "Apertura", icon: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>' },
+      { href: "apertura-gerencia.html", label: "Resumen apertura", short: "Resumen", icon: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>' },
       { href: "leads-asignar.html",      label: "Leads",              short: "Leads",   icon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/>' },
       // Prospectos que arma solo el agente "Cazador de clientes" cada mañana.
       { href: "prospectos.html",         label: "Prospectos",         short: "Prospectos", icon: '<path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>' },

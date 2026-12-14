@@ -1,6 +1,6 @@
 // ============================================================
 //  GrandBar Hub · Function · apertura-resumen  (14/12/2026)
-//  "Apertura de presupuesto": la hoja "Resumen Gerencia" del archivo
+//  "Resumen apertura": la hoja "Resumen Gerencia" del archivo
 //  "Apertura Presupuesto.xlsx" que Administración (grandbarmdz@) deja en Drive.
 //  Es OTRA cosa que apertura-presupuesto.js (el tablero de botellas que se arma
 //  con las ventas de CUBO): esto muestra el archivo de Seba tal cual.
@@ -112,7 +112,7 @@ async function quien(event) {
   if (!uRes.ok) return { error: json(401, { error: 'Se venció la sesión.' }) };
   const user = await uRes.json();
   const mail = String(user.email || '').trim().toLowerCase();
-  if (!ACCESO.includes(mail)) return { error: json(403, { error: 'No tenés acceso a Apertura de presupuesto.' }) };
+  if (!ACCESO.includes(mail)) return { error: json(403, { error: 'No tenés acceso a Resumen apertura.' }) };
   return { mail };
 }
 

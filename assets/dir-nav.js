@@ -46,9 +46,9 @@
       {h:'dir-presupuestos.html',l:'Presupuestos'},
       // Incentivos y Calendario CRM se abrían afuera del panel (03/12/2026): ahora van en su marco.
       {h:'dir-incentivos.html',l:'Incentivos'},
-      // Apertura de presupuesto (14/12/2026): hoja "Resumen Gerencia" del Excel de Seba. Solo Fernando
+      // Resumen apertura (14/12/2026): hoja "Resumen Gerencia" del Excel de Seba. Solo Fernando
       // en este menú; lo que decide de verdad es la función apertura-resumen.
-      {h:'dir-apertura.html',l:'Apertura de presupuesto',mails:['fmalanca@grandbar.com.ar']}
+      {h:'dir-apertura.html',l:'Resumen apertura',mails:['fmalanca@grandbar.com.ar']}
     ]},
     {g:'seguimiento',l:'Reportes y seguimiento',i:I.seguimiento,items:[
       {h:'reportes.html',l:'Reportes'},
