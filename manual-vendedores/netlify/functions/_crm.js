@@ -30,14 +30,15 @@ async function todo(fetchFn, path) {
 function cob(service) { return (p, o = {}) => fetch(COB_URL + '/rest/v1/' + p, { ...o, headers: { apikey: service, Authorization: 'Bearer ' + service, ...(o.headers || {}) } }); }
 function man() { return (p, o = {}) => fetch(MAN_URL + '/rest/v1/' + p, { ...o, headers: { apikey: MAN_KEY(), Authorization: 'Bearer ' + MAN_KEY(), ...(o.headers || {}) } }); }
 
-// ID del número de WhatsApp del CRM. Si está WA_PHONE_ID lo usa; si no, lo
-// descubre solo desde la WABA (WA_WABA_ID) y lo cachea. Así alcanza con cargar
-// WA_TOKEN + WA_WABA_ID en Netlify, sin buscar el ID del número a mano.
+// ID del número de WhatsApp del CRM (número propio 639, SEPARADO de cobranzas).
+// Si está WA_CRM_PHONE_ID lo usa; si no, lo descubre solo desde la WABA
+// (WA_CRM_WABA_ID) y lo cachea. Así alcanza con cargar WA_CRM_TOKEN +
+// WA_CRM_WABA_ID en Netlify, sin buscar el ID del número a mano.
 let _phoneIdCache = null;
 async function waPhoneId() {
-  if (process.env.WA_PHONE_ID) return process.env.WA_PHONE_ID;
+  if (process.env.WA_CRM_PHONE_ID) return process.env.WA_CRM_PHONE_ID;
   if (_phoneIdCache) return _phoneIdCache;
-  const waba = process.env.WA_WABA_ID, tok = process.env.WA_TOKEN;
+  const waba = process.env.WA_CRM_WABA_ID, tok = process.env.WA_CRM_TOKEN;
   if (!waba || !tok) return null;
   try {
     const r = await fetch('https://graph.facebook.com/v21.0/' + waba + '/phone_numbers?fields=id,display_phone_number&limit=25', { headers: { Authorization: 'Bearer ' + tok } });

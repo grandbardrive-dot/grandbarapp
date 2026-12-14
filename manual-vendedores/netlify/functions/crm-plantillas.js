@@ -4,17 +4,18 @@
 //  para elegirlas en el envío masivo del CRM propio. Dice si el encabezado es
 //  IMAGEN (placa) y cuántas variables tiene el cuerpo.
 //  GET (sesión del Portal, roles comercial/marketing/dirección).
-//  Env: WA_TOKEN, WA_WABA_ID (def WABA GrandBar).
+//  Env: WA_CRM_TOKEN, WA_CRM_WABA_ID (WABA del número propio 639).
 // ============================================================
 const { json, quienEres } = require('./_crm');
-const WABA_ID = () => process.env.WA_WABA_ID || '1717311672724312';
+const WABA_ID = () => process.env.WA_CRM_WABA_ID || '';
 
 exports.handler = async (event) => {
   try {
     const q = await quienEres(event);
     if (q.error) return q.error;
-    const WA_TOKEN = process.env.WA_TOKEN;
-    if (!WA_TOKEN) return json(500, { error: 'Falta WA_TOKEN en Netlify (CRM).' });
+    const WA_TOKEN = process.env.WA_CRM_TOKEN;
+    if (!WA_TOKEN) return json(500, { error: 'Falta WA_CRM_TOKEN en Netlify (CRM).' });
+    if (!WABA_ID()) return json(500, { error: 'Falta WA_CRM_WABA_ID en Netlify (CRM).' });
 
     const url = 'https://graph.facebook.com/v21.0/' + WABA_ID() + '/message_templates?limit=200&fields=name,language,status,category,components';
     const r = await fetch(url, { headers: { Authorization: 'Bearer ' + WA_TOKEN } });

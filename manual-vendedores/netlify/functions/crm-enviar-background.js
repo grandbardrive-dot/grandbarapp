@@ -9,7 +9,7 @@
 //         header_params[], body_params[], destinatarios:[{codigo,nombre,telefono,vendedor,tipo}],
 //         segmento }
 //  body_params admite el token {nombre} → se reemplaza por el nombre de cada cliente.
-//  Env: WA_TOKEN, WA_PHONE_ID, COBRANZAS_SERVICE_ROLE.
+//  Env: WA_CRM_TOKEN, WA_CRM_WABA_ID (número propio 639), COBRANZAS_SERVICE_ROLE.
 // ============================================================
 const { COB_URL, soloDig, quienEres, waPhoneId } = require('./_crm');
 
@@ -19,10 +19,10 @@ exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return { statusCode: 405, body: 'Method not allowed' };
   const q = await quienEres(event);
   if (q.error) return q.error;   // sin permiso → no hace nada
-  const WA_TOKEN = process.env.WA_TOKEN;
-  const PHONE_ID = await waPhoneId();   // WA_PHONE_ID, o se descubre desde WA_WABA_ID
+  const WA_TOKEN = process.env.WA_CRM_TOKEN;
+  const PHONE_ID = await waPhoneId();   // WA_CRM_PHONE_ID, o se descubre desde WA_CRM_WABA_ID
   const service = process.env.COBRANZAS_SERVICE_ROLE;
-  if (!WA_TOKEN || !PHONE_ID) return { statusCode: 500, body: 'Faltan WA_TOKEN / WA_WABA_ID (no se pudo resolver el número del CRM)' };
+  if (!WA_TOKEN || !PHONE_ID) return { statusCode: 500, body: 'Faltan WA_CRM_TOKEN / WA_CRM_WABA_ID (no se pudo resolver el número del CRM)' };
   if (!service) return { statusCode: 500, body: 'Falta COBRANZAS_SERVICE_ROLE' };
 
   let b; try { b = JSON.parse(event.body || '{}'); } catch { return { statusCode: 400, body: 'JSON inválido' }; }
