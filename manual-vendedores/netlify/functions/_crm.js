@@ -30,6 +30,24 @@ async function todo(fetchFn, path) {
 function cob(service) { return (p, o = {}) => fetch(COB_URL + '/rest/v1/' + p, { ...o, headers: { apikey: service, Authorization: 'Bearer ' + service, ...(o.headers || {}) } }); }
 function man() { return (p, o = {}) => fetch(MAN_URL + '/rest/v1/' + p, { ...o, headers: { apikey: MAN_KEY(), Authorization: 'Bearer ' + MAN_KEY(), ...(o.headers || {}) } }); }
 
+// ID del número de WhatsApp del CRM. Si está WA_PHONE_ID lo usa; si no, lo
+// descubre solo desde la WABA (WA_WABA_ID) y lo cachea. Así alcanza con cargar
+// WA_TOKEN + WA_WABA_ID en Netlify, sin buscar el ID del número a mano.
+let _phoneIdCache = null;
+async function waPhoneId() {
+  if (process.env.WA_PHONE_ID) return process.env.WA_PHONE_ID;
+  if (_phoneIdCache) return _phoneIdCache;
+  const waba = process.env.WA_WABA_ID, tok = process.env.WA_TOKEN;
+  if (!waba || !tok) return null;
+  try {
+    const r = await fetch('https://graph.facebook.com/v21.0/' + waba + '/phone_numbers?fields=id,display_phone_number&limit=25', { headers: { Authorization: 'Bearer ' + tok } });
+    const j = await r.json().catch(() => ({}));
+    const arr = j && Array.isArray(j.data) ? j.data : [];
+    if (arr[0] && arr[0].id) { _phoneIdCache = arr[0].id; return _phoneIdCache; }
+  } catch (e) {}
+  return null;
+}
+
 // Verifica la sesión del Portal y el rol. Devuelve {nombre,rol} o {error:<respuesta>}.
 async function quienEres(event) {
   const token = (event.headers.authorization || event.headers.Authorization || '').replace(/^Bearer\s+/i, '');
@@ -43,4 +61,4 @@ async function quienEres(event) {
   return { nombre: perfil.nombre || user.email, rol };
 }
 
-module.exports = { HUB_URL, HUB_ANON, COB_URL, MAN_URL, MAN_KEY, ROLES_CRM, json, soloDig, normCod, todo, cob, man, quienEres };
+module.exports = { HUB_URL, HUB_ANON, COB_URL, MAN_URL, MAN_KEY, ROLES_CRM, json, soloDig, normCod, todo, cob, man, quienEres, waPhoneId };
