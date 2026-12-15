@@ -59,6 +59,17 @@
   .evi .efs a{width:68px;height:68px;border-radius:8px;overflow:hidden;background:var(--cream);display:block}
   .evi .efs img{width:100%;height:100%;object-fit:cover;display:block}
   .evi .eco{font-size:13px;margin-top:6px;background:var(--cream);border-radius:8px;padding:6px 9px;white-space:pre-wrap}
+  /* Feedback del proveedor al vendedor sobre la evidencia (15/12/2026) */
+  .fbk{margin-top:10px;border-top:1px dashed var(--line2);padding-top:9px}
+  .fbk .fblab{font-size:12px;font-weight:800;color:#1f447f;margin-bottom:6px}
+  .fbk .fbshow{font-size:13px;background:#e9f0fa;border:1px solid #d3e0f3;border-radius:9px;padding:8px 10px;white-space:pre-wrap;line-height:1.4}
+  .fbk .fbshow .fbmeta{display:block;font-size:11px;color:#5b738f;margin-top:4px}
+  .fbk textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit;font-size:13px;min-height:58px;resize:vertical}
+  .fbk .fbrow{display:flex;gap:8px;align-items:center;margin-top:7px;flex-wrap:wrap}
+  .fbk .fbbtn{border:0;border-radius:9px;padding:8px 14px;font:inherit;font-size:13px;font-weight:800;cursor:pointer;background:var(--navy);color:#fff}
+  .fbk .fbbtn[disabled]{opacity:.55;cursor:default}
+  .fbk .fbedit{background:none;border:0;color:#1f447f;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;padding:0;text-decoration:underline}
+  .fbk .fbmsg{font-size:12.5px;color:var(--muted)}
   /* Reservas de beneficios exclusivos (30/11/2026) */
   .resv-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
   .resv-acts button{border:0;border-radius:9px;padding:8px 13px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
@@ -422,10 +433,51 @@ async function cargarEjecProv(){
         <div class="ec">Cliente: <b>${esc(e.cliente||'—')}</b></div>
         <div class="em">${e.fecha?'Aprobada el <b>'+fFecha(e.fecha)+'</b>':''}${e.vendedor?' · vendedor: '+esc(e.vendedor):''}</div>
         <div class="efs">${(e.fotos||[]).map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener" title="Ver la foto ${i+1}"><img src="${esc(u)}" alt="Foto ${i+1}" loading="lazy"></a>`).join('')}</div>
+        ${fbkHTML(e)}
       </div>
     </div>`).join('');
   }catch(e){ cont.innerHTML='<div class="empty">No se pudieron cargar las ejecuciones. Probá de nuevo en un rato.</div>'; }
 }
+// Recuadro de feedback del proveedor al vendedor (15/12/2026).
+function fbkHTML(e){
+  const tiene=!!e.feedback;
+  const meta=e.feedback_at?'Enviado el '+fFecha(e.feedback_at):'';
+  return `<div class="fbk" data-id="${esc(e.id)}" data-fb="${esc(e.feedback||'')}">
+    <div class="fblab">💬 Feedback para el vendedor${e.vendedor?' ('+esc(e.vendedor)+')':''}</div>
+    <div class="fbview" ${tiene?'':'style="display:none"'}>
+      <div class="fbshow">${esc(e.feedback||'')}<span class="fbmeta">${meta}</span></div>
+      <div class="fbrow"><button class="fbedit" type="button" onclick="editarFbk('${esc(e.id)}')">Editar</button></div>
+    </div>
+    <div class="fbeditor" ${tiene?'style="display:none"':''}>
+      <textarea maxlength="600" placeholder="Escribile al vendedor: qué estuvo bien, qué mejorar para la próxima…">${esc(e.feedback||'')}</textarea>
+      <div class="fbrow"><button class="fbbtn" type="button" onclick="enviarFbk('${esc(e.id)}',this)">Enviar al vendedor</button><span class="fbmsg"></span></div>
+    </div>
+  </div>`;
+}
+function editarFbk(id){
+  const box=document.querySelector('.fbk[data-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]'); if(!box) return;
+  box.querySelector('.fbview').style.display='none';
+  const ed=box.querySelector('.fbeditor'); ed.style.display='';
+  const ta=ed.querySelector('textarea'); ta.value=box.getAttribute('data-fb')||''; ta.focus();
+}
+window.editarFbk=editarFbk;
+async function enviarFbk(id, btn){
+  const box=btn.closest('.fbk'); if(!box) return;
+  const ta=box.querySelector('textarea'), msg=box.querySelector('.fbmsg');
+  const texto=(ta.value||'').trim();
+  if(!texto){ msg.textContent='Escribí algo primero.'; msg.style.color='var(--danger)'; return; }
+  btn.disabled=true; msg.style.color='var(--muted)'; msg.textContent='Enviando…';
+  try{
+    const { data:{ session } }=await hub.auth.getSession();
+    const r=await fetch('/.netlify/functions/proveedor-ejecuciones',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(session&&session.access_token)},body:JSON.stringify({id,texto})});
+    const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'No se pudo enviar.');
+    box.setAttribute('data-fb',d.feedback||texto);
+    box.querySelector('.fbshow').innerHTML=esc(d.feedback||texto)+'<span class="fbmeta">'+(d.feedback_at?'Enviado el '+fFecha(d.feedback_at):'Enviado recién')+'</span>';
+    box.querySelector('.fbeditor').style.display='none';
+    box.querySelector('.fbview').style.display='';
+  }catch(err){ msg.style.color='var(--danger)'; msg.textContent=err.message||'No se pudo enviar.'; btn.disabled=false; }
+}
+window.enviarFbk=enviarFbk;
 
 // ── Cargar acciones mensuales (archivo general que revisa Luciana) ──────────
 function abrirAM(){ $('amFecha').textContent=new Date().toLocaleDateString('es-AR',{day:'2-digit',month:'long',year:'numeric'}); $('amMsg').textContent=''; $('amFile').value=''; $('amObs').value=''; $('amSend').disabled=false; $('amModal').style.display='flex'; }

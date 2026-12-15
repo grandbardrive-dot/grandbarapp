@@ -112,6 +112,8 @@
   .st.pe{background:var(--amber-bg);color:var(--amber);border-color:var(--amber)}
   .st.re{background:var(--red);color:#fff;border-color:var(--red)}
   .ev .pp{font-family:'Archivo';font-weight:900;color:var(--red);font-size:22px;line-height:.8}
+  .ev .fbnote{margin-top:7px;font-size:12px;color:#1f447f;background:#e9f0fa;border:1px solid #d3e0f3;border-radius:8px;padding:6px 9px;line-height:1.4}
+  .ev .fbnote b{font-family:inherit;font-size:12px;text-transform:none;letter-spacing:0;font-weight:800}
   /* cómo funciona */
   .steps{background:#fff;border:1px solid #d9d2c3;box-shadow:0 8px 18px rgba(0,0,0,.1)}
   .step{display:flex;gap:14px;padding:15px;border-bottom:2px solid var(--ink)}
@@ -391,7 +393,8 @@ function misHTML(){
     const m0=(e.fotos_url&&e.fotos_url[0])||'';
     const foto=m0?(/\.(mp4|webm|mov|m4v)(\?|$)/i.test(m0)?'<video src="'+esc(m0)+'" muted playsinline></video>':'<img src="'+esc(m0)+'" alt="">'):IC.cam;
     const sub=(e.cliente_nombre?esc(e.cliente_nombre):'Sin cliente')+' · '+fcorta(e.created_at)+(!ESKAF&&e.estado!=='pendiente'&&e.validacion_comentario?' · '+esc(e.validacion_comentario):'');
-    return '<div class="ev"><div class="ph">'+foto+'</div><div class="in"><b>'+esc(e.tipo_nombre||'Ejecución')+'</b><small>'+sub+'</small></div>'+
+    const fb=e.proveedor_feedback?'<div class="fbnote"><b>💬 '+esc(e.proveedor_feedback_por||'La marca')+' te comentó:</b> '+esc(e.proveedor_feedback)+'</div>':'';
+    return '<div class="ev"><div class="ph">'+foto+'</div><div class="in"><b>'+esc(e.tipo_nombre||'Ejecución')+'</b><small>'+sub+'</small>'+fb+'</div>'+
       '<div class="rt"><span class="st '+st[0]+'">'+st[1]+'</span>'+(!ESKAF&&e.estado==='aprobada'?'<span class="pp">+'+(e.puntos||0)+'</span>':'')+'</div></div>';
   }).join('');
 }
