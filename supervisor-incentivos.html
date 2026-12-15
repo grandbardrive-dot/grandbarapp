@@ -795,7 +795,7 @@
     ['san luis',['sl','may']],
     ['mollar',['mza','on']],['laurito',['mza','on']],['cofano',['mza','on']],['garcia',['mza','on']],['heluani',['mza','on']],
     ['sebastianelli',['mza','off']],['ojer',['mza','off']],['franso',['mza','off']],['gimenez',['mza','off']],['lopez',['mza','off']],
-    ['perez',['sl','sl']],['guigue',['sl','sl']],['fernandez',['sl','sl']],['juarez',['sl','sl']],
+    ['perez',['sl','auto']],['guigue',['sl','auto']],['fernandez',['sl','auto']],['juarez',['sl','auto']],
     ['distribu',['mza','may']],['mayorista',['mza','may']],
   ];
   function vzName(name){ const n=stripA(name); for(const [t,zc] of ZC_TOKENS){ if(n.includes(t)) return zc; } return ['','']; }
@@ -814,7 +814,7 @@
       const bar=document.createElement('div'); bar.className='gbfbar';
       bar.innerHTML='<input class="gbfsearch" placeholder="Buscar vendedor…">'
         + (hasZC ? '<div class="gbfchips" data-k="z"><button data-v="" class="on">Zona</button><button data-v="mza">Mza</button><button data-v="sl">SL</button></div>'
-        +'<div class="gbfchips" data-k="c"><button data-v="" class="on">Canal</button><button data-v="on">ON</button><button data-v="off">OFF</button><button data-v="may">May</button></div>' : '');
+        +'<div class="gbfchips" data-k="c"><button data-v="" class="on">Canal</button><button data-v="on">ON</button><button data-v="off">OFF</button><button data-v="auto">Autoservicios</button><button data-v="may">May</button></div>' : '');
       g.anchor.parentNode.insertBefore(bar, g.anchor);
       const st={q:'',z:'',c:''};
       const apply=()=>{ let vis=0; g.rows.forEach(r=>{ const ok=(!st.q||(r.dataset.gbnm||'').includes(st.q))&&(!st.z||r.dataset.gbz===st.z)&&(!st.c||r.dataset.gbc===st.c); r.style.display=ok?'':'none'; if(ok)vis++; });
@@ -822,7 +822,11 @@
         if(!vis){ if(!em){ em=document.createElement('div'); em.className='gbfempty'; em.textContent='Ningún vendedor con ese filtro.'; bar.parentNode.insertBefore(em,bar.nextSibling);} }
         else if(em){ em.remove(); } };
       bar.querySelector('.gbfsearch').addEventListener('input',e=>{ st.q=stripA(e.target.value); apply(); });
-      bar.querySelectorAll('.gbfchips').forEach(grp=>{ grp.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return; grp.querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); st[grp.dataset.k]=b.dataset.v; apply(); }); });
+      bar.querySelectorAll('.gbfchips').forEach(grp=>{ grp.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return; grp.querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); st[grp.dataset.k]=b.dataset.v;
+        // Al cambiar de zona se resetea el canal: los canales de Mza (ON/OFF) no aplican a SL
+        // (que es Autoservicios), así que SL no queda vacío por un canal pegado de antes.
+        if(grp.dataset.k==='z'){ st.c=''; const cg=bar.querySelector('.gbfchips[data-k="c"]'); if(cg){ cg.querySelectorAll('button').forEach(x=>x.classList.remove('on')); const d=cg.querySelector('button[data-v=""]'); if(d) d.classList.add('on'); } }
+        apply(); }); });
     });
   }
   function renderView(){ _renderView(); try{ gbNumbers($('#cont')); }catch(e){} try{ gbInstallFilters($('#cont')); }catch(e){} }
