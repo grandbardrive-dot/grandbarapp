@@ -1504,6 +1504,154 @@ window.KAF = (function () {
     pinta();
   }
 
+  // ── Convivencia y cobertura (15/12/2026) ───────────────────────────────────
+  // Pedido de Facu Llaver: los planes Campari que ven los supervisores en Incentivos.
+  //  · Cobertura: objetivo global de la empresa (clientes con compra y por producto).
+  //  · Convivencia: clientes con 4 o más de las 5 marcas, por vendedor de su región.
+  // Sin premios en pesos ni deuda vencida (el KAF ve clientes y marcas).
+  const EST_PL = { per: '3m', vend: '', q: '', abierto: null };
+  const trimestre = () => { const M = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']; const d = new Date(), q = Math.floor(d.getMonth() / 3); return 'Q' + (q + 1) + ' ' + d.getFullYear() + ' (' + M[q * 3] + ' a ' + M[q * 3 + 2] + ')'; };
+  const barraPct = p => `<div class="prog ${p >= 100 ? 'ok' : ''}"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>`;
+  async function renderPlanes(el) {
+    el.innerHTML = '<div class="vacio">Cargando los planes… (la primera vez tarda unos segundos)</div>';
+    let d;
+    try { d = await get('planes'); } catch (e) { el.innerHTML = `<div class="vacio">${esc(e.message)}</div>`; return; }
+    const S = EST_PL, cob = d.cobertura, cv = d.convivencia;
+    if (!cob && !cv) { el.innerHTML = '<div class="vacio">Todavía no hay datos de Cobertura ni de Convivencia cargados.</div>'; return; }
+    const region = d.region === 'san_luis' ? 'San Luis' : 'Mendoza';
+    const cobHtml = !cob ? '<h2>Cobertura</h2><div class="vacio">Todavía no hay objetivos de Cobertura cargados.</div>'
+      : `<h2>Cobertura <small>objetivo global de la empresa · ${esc(trimestre())}</small></h2>
+        <p class="cu-ayuda">Clientes que compran Campari (alguna de las 5 marcas) en el trimestre, y la cobertura por producto. Es el mismo objetivo que ven los supervisores.</p>
+        <div class="kpis"><div class="kpi"><div class="k">Clientes con compra</div><div class="v">${num(cob.clientesAv)} <small>de ${num(cob.clientesObj)}</small></div><div class="s">${cob.pct}% del objetivo</div>${barraPct(cob.pct)}</div></div>
+        <div class="kpis chicos" style="margin-top:10px">${cob.productos.map(p => `<div class="kpi"><div class="k">${esc(p.nombre)}</div><div class="v">${num(p.avance)} <small>de ${num(p.target)}</small></div><div class="s">${p.pct}%</div>${barraPct(p.pct)}</div>`).join('')}</div>`;
+    el.innerHTML = cobHtml + `<h2>Convivencia <small>${esc(region)} · todos los vendedores</small></h2>
+      <p class="cu-ayuda">El objetivo es que cada cliente tenga al menos 4 de las 5 marcas (Aperol, Campari, Cynar, Skyy Inf y Others). Cuenta a los clientes que compraron alguna en el período.</p>
+      <div id="pl-cv"></div>`;
+    const box = el.querySelector('#pl-cv');
+    if (!cv) { box.innerHTML = '<div class="vacio">Todavía no hay clientes con compras de las 5 marcas en el trimestre.</div>'; return; }
+    const marcas = cv.marcas || [];
+    const pinta = () => {
+      const per = cv.periodos[S.per] || {};
+      const vends = (per.porVendedor || []).slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+      if (S.vend && !vends.some(v => v.codigo === S.vend)) S.vend = '';
+      const q = S.q.trim().toLowerCase();
+      const clis = (per.clientes || []).filter(c => (!S.vend || c.vendedor === S.vend) && (!q || [c.nombre, c.codigo, c.vendedor_nombre].join(' ').toLowerCase().includes(q)));
+      const cliHtml = c => `<div class="fila click" data-c="${esc(c.codigo)}"><div class="cuerpo"><div class="tit">${esc(c.nombre)} <small style="color:var(--muted);font-weight:500">${esc(c.codigo)}</small></div>
+          <div class="sub">Vendedor: ${esc(c.vendedor_nombre || c.vendedor)} · ${c.tiene} de ${marcas.length}${c.tiene >= 4 ? ' · cumple' : ' · le faltan ' + esc(c.faltan.join(', '))}</div>
+          <div class="chips">${marcas.map(m => `<span class="chip ${c.marcas[m.k] ? 'verde' : 'gris'}">${esc(m.n)}</span>`).join('')}</div></div></div>`;
+      box.innerHTML = `<div class="barra"><div class="tabs" id="pl-per"><button type="button" data-p="3m" class="${S.per === '3m' ? 'on' : ''}">${esc(trimestre())}</button><button type="button" data-p="mes" class="${S.per === 'mes' ? 'on' : ''}">Este mes</button></div></div>
+        ${!per.universo ? '<div class="vacio">Ningún cliente compró estas marcas en el período.</div>' : `
+        <div class="kpis"><div class="kpi"><div class="k">Clientes con 4 o más de 5</div><div class="v">${num(per.completos)} <small>de ${num(per.universo)}</small></div><div class="s">${per.pct}% de los que compran Campari</div>${barraPct(per.pct)}</div></div>
+        <h2>Por marca <small>clientes que la compraron</small></h2>
+        <div class="kpis chicos">${(per.porMarca || []).map(m => `<div class="kpi"><div class="k">${esc(m.n)}</div><div class="v">${num(m.si)} <small>de ${num(m.tot)}</small></div><div class="s">${m.pct}%</div>${barraPct(m.pct)}</div>`).join('')}</div>
+        <h2>Por vendedor <small>tocá uno para ver sus clientes</small></h2>
+        <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Vendedor</th><th class="n">Objetivo</th><th class="n">Compradores</th><th class="n">Con 4+ marcas</th><th class="n">Cumplimiento</th></tr></thead><tbody>
+          ${vends.map(v => `<tr class="click" data-v="${esc(v.codigo)}" style="cursor:pointer${S.vend === v.codigo ? ';background:var(--gold-s)' : ''}"><td><b>${esc(v.nombre)}</b></td><td class="n">${num(v.objetivo)}</td><td class="n">${num(v.clientes)}</td><td class="n">${num(v.completos)}</td><td class="n"><b>${v.pct}%</b></td></tr>`).join('')}
+        </tbody></table></div>
+        <h2>Clientes <small>los que compraron alguna de las 5 marcas, de menos a más marcas</small></h2>
+        <div class="barra">
+          <select id="pl-vend" aria-label="Vendedor"><option value="">Todos los vendedores</option>${vends.map(v => `<option value="${esc(v.codigo)}" ${S.vend === v.codigo ? 'selected' : ''}>${esc(v.nombre)}</option>`).join('')}</select>
+          <input type="search" id="pl-q" placeholder="Buscar cliente o código…" autocomplete="off" value="${esc(S.q)}">
+          <button class="btn claro chico" id="pl-csv" type="button">Bajar en Excel</button>
+        </div>
+        <div class="cuenta">${num(clis.length)} ${clis.length === 1 ? 'cliente' : 'clientes'} · ${num(clis.filter(c => c.tiene >= 4).length)} con 4 o más marcas</div>
+        <div id="pl-clis">${clis.length ? clis.slice(0, 300).map(cliHtml).join('') + (clis.length > 300 ? `<div class="cuenta" style="margin-top:10px">Se muestran 300 de ${num(clis.length)}. Elegí un vendedor o buscá para ver el resto, o bajá el Excel.</div>` : '') : '<div class="vacio">No hay clientes con ese filtro.</div>'}</div>`}`;
+      const per0 = box.querySelector('#pl-per');
+      per0.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; S.per = b.dataset.p; pinta(); };
+      if (!per.universo) return;
+      box.querySelector('tbody').onclick = e => { const r = e.target.closest('[data-v]'); if (!r) return; S.vend = S.vend === r.dataset.v ? '' : r.dataset.v; pinta(); box.querySelector('#pl-clis').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+      box.querySelector('#pl-vend').onchange = e => { S.vend = e.target.value; pinta(); };
+      const qi = box.querySelector('#pl-q');
+      qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; pinta(); const n = box.querySelector('#pl-q'); n.focus(); n.setSelectionRange(pos, pos); };
+      box.querySelector('#pl-clis').onclick = e => { const f = e.target.closest('[data-c]'); if (f) abrirFicha(f.dataset.c); };
+      box.querySelector('#pl-csv').onclick = () => csv('convivencia-campari-' + (S.per === 'mes' ? 'mes' : 'trimestre') + '-' + hoy() + '.csv',
+        [['Vendedor', 'Código', 'Cliente'].concat(marcas.map(m => m.n), ['Marcas', 'Cumple (4 o más)', 'Le faltan'])]
+          .concat(clis.map(c => [c.vendedor_nombre || c.vendedor, c.codigo, c.nombre].concat(marcas.map(m => c.marcas[m.k] ? 'Sí' : 'No'), [c.tiene, c.tiene >= 4 ? 'Sí' : 'No', c.faltan.join(', ')]))));
+    };
+    pinta();
+  }
+
+  // ── Histórico de ventas (15/12/2026) ───────────────────────────────────────
+  // Pedido de Facu Llaver: lo que compró cada cliente de la marca en los últimos 24 meses,
+  // de Mendoza y San Luis: vendedor, cliente, código, tipo, año, mes, artículo y unidades, y
+  // a qué marca de la Convivencia (5T) pertenece cada artículo. "Marcas 5T del cliente" = las
+  // que compró en el período elegido (año y mes de los filtros). Unidades netas (con devoluciones).
+  const EST_HI = { reg: '', anio: '', mes: '', vend: '', tipo: '', t5: '', q: '', max: 200 };
+  let HI = null;
+  const MES_NOM = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  async function renderHistorico(el) {
+    el.innerHTML = '<div class="vacio">Armando el histórico con las ventas de CUBO… (la primera vez tarda unos segundos)</div>';
+    let d;
+    try {
+      if (!HI || HI.kaf !== K.kaf) { HI = await get('historico'); HI.kaf = K.kaf; }
+      d = HI;
+    } catch (e) { el.innerHTML = `<div class="vacio">${esc(e.message)}</div>`; return; }
+    K.plata = !!d.plata;
+    const marca = d.marca || 'la marca';
+    if (!d.filas.length) { el.innerHTML = `<div class="vacio">Todavía no hay ventas de ${esc(marca)} en CUBO en los últimos 24 meses.</div>`; return; }
+    const S = EST_HI, M = d.meses, C = d.clientes, A = d.articulos;
+    const anios = [...new Set(M.map(m => m.slice(0, 4)))];
+    const vendedores = [...new Map(C.filter(c => c.vc).map(c => [c.vc, c.v])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'es'));
+    const tipos = [...new Set(C.map(c => c.t))].sort((a, b) => String(TIPO1[a] || a).localeCompare(String(TIPO1[b] || b), 'es'));
+    const marcas5 = [...new Set(A.map(a => a.t5).filter(Boolean))].sort((a, b) => a === 'Others' ? 1 : b === 'Others' ? -1 : a.localeCompare(b, 'es'));
+    const regiones = [...new Set(C.map(c => c.r).filter(Boolean))].sort();
+    el.innerHTML = `${d.con5t ? '' : `<div class="aviso">No se pudo leer qué artículos son de cada marca 5T: la columna "Marca 5T" queda vacía.</div>`}
+      <div class="barra">
+        ${regiones.length > 1 ? `<select id="hi-reg" aria-label="Región"><option value="">Mendoza y San Luis</option>${regiones.map(r => `<option>${esc(r)}</option>`).join('')}</select>` : ''}
+        <select id="hi-anio" aria-label="Año"><option value="">Todos los años</option>${anios.map(a => `<option>${a}</option>`).join('')}</select>
+        <select id="hi-mes" aria-label="Mes"><option value="">Todos los meses</option>${MES_NOM.map((n, i) => `<option value="${String(i + 1).padStart(2, '0')}">${n}</option>`).join('')}</select>
+        <select id="hi-vend" aria-label="Vendedor"><option value="">Todos los vendedores</option>${vendedores.map(([k, n]) => `<option value="${esc(k)}">${esc(n || k)}</option>`).join('')}</select>
+        <select id="hi-tipo" aria-label="Tipo de cliente"><option value="">Todos los tipos</option>${tipos.map(t => `<option value="${esc(t)}">${esc(TIPO1[t] || t)}</option>`).join('')}</select>
+        ${marcas5.length ? `<select id="hi-t5" aria-label="Marca 5T"><option value="">Todas las marcas 5T</option>${marcas5.map(m => `<option>${esc(m)}</option>`).join('')}<option value="-">Fuera de las 5T</option></select>` : ''}
+      </div>
+      <div class="barra">
+        <input type="search" id="hi-q" placeholder="Buscar cliente, código, vendedor o artículo…" autocomplete="off">
+        <button class="btn claro chico" id="hi-csv" type="button">Bajar en Excel</button>
+      </div>
+      <div class="cuenta" id="hi-cuenta"></div><div id="hi-cuerpo"></div>`;
+    const sel = { reg: '#hi-reg', anio: '#hi-anio', mes: '#hi-mes', vend: '#hi-vend', tipo: '#hi-tipo', t5: '#hi-t5', q: '#hi-q' };
+    Object.entries(sel).forEach(([k, s]) => { const i = el.querySelector(s); if (!i) { S[k] = ''; return; } i.value = S[k]; if (i.value !== S[k]) S[k] = ''; });
+    const cuerpo = el.querySelector('#hi-cuerpo');
+    let L = [], cli5 = new Map();
+    const calcular = () => {
+      const q = S.q.trim().toLowerCase();
+      const mesOk = M.map(m => (!S.anio || m.slice(0, 4) === S.anio) && (!S.mes || m.slice(5) === S.mes));
+      const cliOk = C.map(c => (!S.reg || c.r === S.reg) && (!S.vend || c.vc === S.vend) && (!S.tipo || c.t === S.tipo));
+      // Marcas 5T de cada cliente en el período (sin mirar el filtro de marca ni la búsqueda).
+      cli5 = new Map();
+      d.filas.forEach(f => { if (!cliOk[f[0]] || !mesOk[f[1]] || !(f[3] > 0)) return; const t = A[f[2]].t5; if (!t) return; (cli5.get(f[0]) || cli5.set(f[0], new Set()).get(f[0])).add(t); });
+      L = d.filas.filter(f => {
+        if (!cliOk[f[0]] || !mesOk[f[1]]) return false;
+        const a = A[f[2]];
+        if (S.t5 && (S.t5 === '-' ? a.t5 : a.t5 !== S.t5)) return false;
+        if (!q) return true;
+        const c = C[f[0]];
+        return [c.n, c.c, c.v, a.n].join(' ').toLowerCase().includes(q);
+      });
+      L.sort((x, y) => String(C[x[0]].v).localeCompare(String(C[y[0]].v), 'es') || String(C[x[0]].n).localeCompare(String(C[y[0]].n), 'es') || x[0] - y[0] || y[1] - x[1] || String(A[x[2]].n).localeCompare(String(A[y[2]].n), 'es'));
+    };
+    const m5de = ci => { const s = cli5.get(ci); return s ? marcas5.filter(m => s.has(m)) : []; };
+    const pinta = () => {
+      calcular();
+      const u = L.reduce((s, f) => s + f[3], 0), nCli = new Set(L.map(f => f[0])).size;
+      el.querySelector('#hi-cuenta').textContent = L.length ? `${num(L.length)} ${L.length === 1 ? 'fila' : 'filas'} · ${num(nCli)} ${nCli === 1 ? 'cliente' : 'clientes'} · ${num(u)} unidades. Unidades netas (con devoluciones), ventas de CUBO hasta el ${fecha(d.ult)}.` : '';
+      cuerpo.innerHTML = !L.length ? '<div class="vacio">No hay ventas con ese filtro.</div>'
+        : `<div class="tabla-wrap"><table class="tabla cu" style="min-width:1080px"><thead><tr><th>Cliente</th><th>Vendedor</th><th>Tipo</th><th class="n">Año</th><th>Mes</th><th>Artículo</th><th>Marca 5T</th><th class="n">Unidades</th>${K.plata ? '<th class="n">Importe</th>' : ''}<th>Marcas 5T del cliente</th></tr></thead><tbody>
+          ${L.slice(0, S.max).map(f => { const c = C[f[0]], a = A[f[2]], m = M[f[1]], m5 = m5de(f[0]); return `<tr><td><b>${esc(c.n)}</b><div class="cu-v">${esc([c.c, c.r].filter(Boolean).join(' · '))}</div></td><td>${esc(c.v)}</td><td>${esc(TIPO1[c.t] || c.t)}</td><td class="n">${m.slice(0, 4)}</td><td>${MES_NOM[Number(m.slice(5)) - 1]}</td><td>${esc(a.n)}</td><td>${esc(a.t5)}</td><td class="n">${num(f[3])}</td>${K.plata ? `<td class="n">${plata(f[4])}</td>` : ''}<td>${m5.length ? m5.map(x => `<span class="chip verde">${esc(x)}</span>`).join(' ') : '<span style="color:var(--muted)">Ninguna</span>'}</td></tr>`; }).join('')}
+          </tbody></table></div>${L.length > S.max ? `<div style="text-align:center;margin-top:12px"><button class="btn claro" type="button" id="hi-mas">Mostrar ${num(Math.min(500, L.length - S.max))} más</button></div>` : ''}`;
+    };
+    el.querySelector('.barra').onchange = e => { const k = Object.keys(sel).find(x => sel[x] === '#' + e.target.id); if (!k) return; S[k] = e.target.value; S.max = 200; pinta(); };
+    el.querySelector('#hi-q').oninput = e => { S.q = e.target.value; S.max = 200; pinta(); };
+    cuerpo.onclick = e => { if (e.target.closest('#hi-mas')) { S.max += 500; pinta(); } };
+    el.querySelector('#hi-csv').onclick = () => {
+      if (!L.length) { toast('No hay ventas con ese filtro.', true); return; }
+      csv('historico-ventas-' + String(marca).toLowerCase().replace(/\W+/g, '-') + '-' + hoy() + '.csv',
+        [['Vendedor', 'Cliente', 'Código de cliente', 'Tipo de cliente', 'Región', 'Año', 'Mes', 'Artículo', 'Código de artículo', 'Unidades'].concat(K.plata ? ['Importe'] : [], ['Marca 5T del artículo', 'Marcas 5T del cliente'])]
+          .concat(L.map(f => { const c = C[f[0]], a = A[f[2]], m = M[f[1]]; return [c.v, c.n, c.c, TIPO1[c.t] || c.t, c.r, m.slice(0, 4), MES_NOM[Number(m.slice(5)) - 1], a.n, a.s, String(f[3]).replace('.', ',')].concat(K.plata ? [f[4]] : [], [a.t5, m5de(f[0]).join(', ')]); })));
+    };
+    pinta();
+  }
+
   function sinPerfilHtml() {
     return esKaf()
       ? '<div class="vacio">Tu panel todavía no está armado: Juan Pablo Sepúlveda (Trade Marketing) elige tu marca y tus clientes. Cuando lo arme, acá vas a ver todo.</div>'
@@ -1511,7 +1659,7 @@ window.KAF = (function () {
   }
 
   return { K, $, esc, num, plata, fecha, hora, dia, diaLargo, hoy, mesDe, mesNombre, mesMenos, TIPO, TIPO1, REG, ESTADO, ESTADO_OBJ, toast, get, post, secc, csv, ventana, cerrar, clientes, picker, leerArchivo,
-    renderInicio, renderClientes, renderCuadro, abrirFicha, renderVisitas, renderNuevos, renderRegistros, formRegistro, modeloHtml, pedidoHtml, sinPerfilHtml, supa,
+    renderInicio, renderClientes, renderCuadro, renderPlanes, renderHistorico, abrirFicha, renderVisitas, renderNuevos, renderRegistros, formRegistro, modeloHtml, pedidoHtml, sinPerfilHtml, supa,
     renderVisita, fotoRapida, borrador,
     ESP, catalogo, verMaterial, formExhibidor, renderExhibidores, formEspecial, renderEspeciales, formPdv };
 })();

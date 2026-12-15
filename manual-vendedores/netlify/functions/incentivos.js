@@ -71,7 +71,8 @@ async function clientesDelEquipo(codigos) {
 // Plan 5T: cobertura de las 5 marcas Campari por cliente, DIRECTO de las ventas
 // (RPC cobertura_5t del Manual = última compra de cada marca en el trimestre en curso (desde 10/12/2026; antes 3 meses corridos)).
 // Devuelve dos períodos para filtrar en la UI: '3m' (últimos 3 meses) y 'mes' (mes actual).
-async function plan5T(codigos, nombreDeCod, alcance) {
+// op.sinDeuda (15/12/2026): para el KAF (función kaf), sin la deuda vencida de los clientes.
+async function plan5T(codigos, nombreDeCod, alcance, op) {
   if (!codigos.length) return null;
   const man = (p, o) => fetch(MAN_URL + '/rest/v1/' + p, Object.assign({}, o, { headers: Object.assign({ apikey: MAN_ANON, Authorization: 'Bearer ' + MAN_ANON, 'Content-Type': 'application/json' }, (o && o.headers) || {}) }));
   const clientes = await clientesDelEquipo(codigos);
@@ -94,7 +95,7 @@ async function plan5T(codigos, nombreDeCod, alcance) {
   const vencidos = new Set();
   try {
     const svc = process.env.COBRANZAS_SERVICE_ROLE;
-    if (svc) {
+    if (svc && !(op && op.sinDeuda)) {
       const cob = (p, o) => fetch('https://qpaoyfubyaloyhepatlm.supabase.co/rest/v1/' + p, Object.assign({}, o, { headers: Object.assign({ apikey: svc, Authorization: 'Bearer ' + svc }, (o && o.headers) || {}) }));
       const ccc = await traerTodo(cob, 'cuentas_cubo?select=codigo&vencida=gt.0&order=codigo.asc');
       (Array.isArray(ccc) ? ccc : []).forEach(r => vencidos.add(String(r.codigo)));
@@ -453,3 +454,6 @@ exports.handler = async (event) => {
     return json(500, { error: String((e && e.message) || e) });
   }
 };
+
+// La Convivencia la usa también la app del KAF (kaf.js, 15/12/2026).
+exports.plan5T = plan5T;

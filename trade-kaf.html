@@ -40,13 +40,13 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assets/auth-persist.js?v=2"></script>
-<script src="assets/kaf-comun.js?v=6"></script>
+<script src="assets/kaf-comun.js?v=7"></script>
 <script>
   const { K, $, esc, num, fecha, toast, get, post, ventana, cerrar } = KAF;
   K.modo = 'trade';
   const ROLES = ['torneo', 'desarrollo', 'diseno'];
   // Cuadro de oportunidad (20/11/2026): solo para los KAF que lo tienen prendido en el armado.
-  const TABS = [['resumen', 'Resumen'], ['clientes', 'Clientes y oportunidades'], ['cuadro', 'Cuadro de oportunidad'], ['visitas', 'Visitas'], ['nuevos', 'Clientes nuevos'], ['registros', 'Lo que carga'], ['materiales', 'Materiales'], ['objetivos', 'Objetivos'], ['armado', 'Armado del panel'], ['modelos', 'Modelos']];
+  const TABS = [['resumen', 'Resumen'], ['clientes', 'Clientes y oportunidades'], ['cuadro', 'Cuadro de oportunidad'], ['planes', 'Convivencia y cobertura'], ['historico', 'Histórico de ventas'], ['visitas', 'Visitas'], ['nuevos', 'Clientes nuevos'], ['registros', 'Lo que carga'], ['materiales', 'Materiales'], ['objetivos', 'Objetivos'], ['armado', 'Armado del panel'], ['modelos', 'Modelos']];
   let D = null, TAB = 'resumen', SEL = null, MOD_TIPO = 'perfect_serve', REG_TIPO = '', MAT_P = '';
 
   function pintarKafs() {
@@ -68,9 +68,10 @@
     }).join('');
   }
   function pintarTabs() {
-    const conCuadro = !!(SEL && (SEL.secciones || []).some(s => s.k === 'cuadro' && s.on));
-    if (TAB === 'cuadro' && SEL && !conCuadro) TAB = 'resumen';
-    $('tabs').innerHTML = TABS.filter(([k]) => k !== 'cuadro' || conCuadro).map(([k, n]) => `<button data-t="${k}" class="${TAB === k ? 'on' : ''}">${esc(n)}</button>`).join('');
+    // Pestañas que dependen de una sección del armado (cuadro 20/11; planes e histórico 15/12/2026).
+    const OPC = ['cuadro', 'planes', 'historico'], prendida = k => !!(SEL && (SEL.secciones || []).some(s => s.k === k && s.on));
+    if (OPC.includes(TAB) && SEL && !prendida(TAB)) TAB = 'resumen';
+    $('tabs').innerHTML = TABS.filter(([k]) => !OPC.includes(k) || prendida(k)).map(([k, n]) => `<button data-t="${k}" class="${TAB === k ? 'on' : ''}">${esc(n)}</button>`).join('');
   }
   async function elegir(id) {
     SEL = (D.kafs || []).find(k => k.id === id) || null;
@@ -90,6 +91,8 @@
     if (TAB === 'resumen') return KAF.renderInicio(el);
     if (TAB === 'clientes') return KAF.renderClientes(el);
     if (TAB === 'cuadro') return KAF.renderCuadro(el);
+    if (TAB === 'planes') return KAF.renderPlanes(el);
+    if (TAB === 'historico') return KAF.renderHistorico(el);
     if (TAB === 'visitas') return KAF.renderVisitas(el);
     if (TAB === 'nuevos') return KAF.renderNuevos(el);
     if (TAB === 'registros') {

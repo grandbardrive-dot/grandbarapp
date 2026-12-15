@@ -39,7 +39,7 @@ const ARMAN = ['torneo', 'desarrollo', 'diseno'];
 const VEN_PLATA = VEN_TODO;                    // el KAF ve unidades; los montos, solo GrandBar
 
 const { pushA } = require('./_notificar');
-const { SAN_LUIS_CODIGOS } = require('./_equipo');
+const { SAN_LUIS_CODIGOS, regionDe } = require('./_equipo');
 
 const TIPOS_ON = ['restaurante', 'bar', 'disco', 'evento', 'hotel'];
 const TIPOS_OK = TIPOS_ON.concat(['vinoteca', 'autoservicio', 'tienda de bebidas', 'mayorista', 'otros']);
@@ -49,6 +49,10 @@ const SECCIONES = [
   // oportunidad"), calculado con las ventas de CUBO. Juan Pablo: "el de Peña a Maru y el de
   // Campari a Facu; Tomy no tiene". Viene prendido para esas marcas y se cambia en el armado.
   { k: 'cuadro', t: 'Cuadro de oportunidad', marcas: ['campari', 'penaflor'] },
+  // Pedido de Facu Llaver (15/12/2026): los planes Campari de los supervisores (Cobertura y
+  // Convivencia, sin premios ni deuda) y el histórico de ventas de 24 meses por artículo.
+  { k: 'planes', t: 'Convivencia y cobertura', marcas: ['campari'] },
+  { k: 'historico', t: 'Histórico de ventas', marcas: ['campari'] },
   { k: 'visitas', t: 'Mis visitas', fija: true },
   { k: 'nuevos', t: 'Clientes nuevos' },
   { k: 'evidencia', t: 'Evidencia en PDV' },
@@ -839,6 +843,93 @@ exports.handler = async (event) => {
           clientes.push({ c: c.codigo_cliente, n: c.nombre, t: c.tipo, v: vd.nombre || '', vc: vd.codigo || '', d: c.direccion || '', acu: (D.acuerdos.get(normCod(c.codigo_cliente)) || []).length });
         }
         return json(200, { marca: P.marca, tipos: P.tipos || [], meses, ult, articulos, clientes, filas, plata, hayAcuerdos: D.hayAcuerdos, generado: D.generado });
+      }
+
+      // Convivencia y cobertura (15/12/2026, pedido de Facu Llaver): los mismos planes Campari
+      // que ven los supervisores en Incentivos (función incentivos), con todos los vendedores de
+      // la región del KAF. Sin los premios en pesos ni la deuda vencida: el KAF ve clientes y marcas.
+      if (v === 'planes') {
+        if (esKaf && !secciones.some(s => s.k === 'planes' && s.on)) return json(403, { error: 'Convivencia y cobertura no está habilitado en tu panel.' });
+        const region = P.region || 'mendoza';
+        const [usus, cob, cfg, excl] = await Promise.all([
+          hub('usuarios?rol=eq.ventas&select=nombre,codigo_vendedor,canal,region'),
+          hub('cobertura_productos?select=producto,orden,target,avance&order=orden.asc').catch(() => []),
+          hub('club_campari_config?select=k,v').catch(() => []),
+          vendedoresExcluidos(),
+        ]);
+        const equipo = usus.filter(u => u.codigo_vendedor && !esExcluido(excl, u.codigo_vendedor) && regionDe(u) === region);
+        const nombreDeCod = {};
+        equipo.forEach(u => { nombreDeCod[String(u.codigo_vendedor)] = u.nombre; });
+        const n0 = x => Number(x) || 0, pc = (a, t) => (t > 0 ? Math.round(100 * a / t) : 0);
+        let cobertura = null;
+        if (cob.length) {
+          const C = {};
+          cfg.forEach(r => { C[r.k] = r.v; });
+          cobertura = {
+            productos: cob.map(r => ({ nombre: r.producto, target: n0(r.target), avance: n0(r.avance), pct: pc(n0(r.avance), n0(r.target)) })),
+            clientesObj: n0(C.objetivo_clientes), clientesAv: n0(C.avance_clientes), pct: pc(n0(C.avance_clientes), n0(C.objetivo_clientes)),
+          };
+        }
+        let convivencia = null;
+        const p5 = equipo.length ? await require('./incentivos.js').plan5T(equipo.map(u => String(u.codigo_vendedor)), nombreDeCod, 'todo', { sinDeuda: true }) : null;
+        if (p5) {
+          Object.values(p5.periodos).forEach(per => per.porVendedor.forEach(x => { delete x.noComprVencida; }));
+          convivencia = { marcas: p5.marcas, periodos: p5.periodos };
+        }
+        return json(200, { region, cobertura, convivencia, generado: new Date().toISOString() });
+      }
+
+      // Histórico de ventas (15/12/2026, pedido de Facu Llaver): lo que compró cada cliente de la
+      // marca en los últimos 24 meses, por mes y por artículo, de Mendoza y San Luis (no solo la
+      // región del KAF). Cada artículo dice a qué marca de la Convivencia (5T) pertenece, según la
+      // tabla club_campari_marcas del Manual (la misma de la RPC cobertura_5t). Unidades netas
+      // (con devoluciones); el importe, solo GrandBar. Sin las carteras excluidas, como el cuadro.
+      if (v === 'historico') {
+        if (esKaf && !secciones.some(s => s.k === 'historico' && s.on)) return json(403, { error: 'El histórico de ventas no está habilitado en tu panel.' });
+        const [D, excl, m5] = await Promise.all([
+          datosMarca(Object.assign({}, P, { region: null })),
+          vendedoresExcluidos(),
+          slug(P.marca) === 'campari' ? manTodo('club_campari_marcas?select=sku,marca&order=sku').catch(() => null) : null,
+        ]);
+        const marca5 = new Map((m5 || []).map(r => [String(r.sku).padStart(8, '0'), r.marca]));
+        const meses = [];
+        for (let i = 23; i >= 0; i--) { const d = new Date(hoyAR() + 'T12:00:00Z'); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - i); meses.push(d.toISOString().slice(0, 7)); }
+        const mIdx = new Map(meses.map((m, i) => [m, i])), desde = meses[0] + '-01';
+        const articulos = [], aIdx = new Map(), clientes = [], filas = [];
+        let ult = null;
+        for (const c of D.visibles) {
+          const ventas = D.porCli.get(c.codigo_cliente);
+          if (!ventas || !ventas.length) continue;
+          const vd = D.vend.get(c.vendedor_id) || {}, vdTodos = (D.vendTodos || D.vend).get(c.vendedor_id) || {};
+          if (vdTodos.codigo && esExcluido(excl, vdTodos.codigo)) continue;
+          const acc = new Map();
+          for (const [sku, fecha, u, imp] of ventas) {
+            if (fecha < desde) continue;
+            const mi = mIdx.get(fecha.slice(0, 7));
+            if (mi == null) continue;
+            if (!ult || fecha > ult) ult = fecha;
+            let ai = aIdx.get(sku);
+            if (ai == null) {
+              ai = articulos.length; aIdx.set(sku, ai);
+              const n = D.desc.get(sku) || sku;
+              articulos.push({ s: sku, n, m: marcaDe(n, D.marcas), t5: marca5.get(String(sku).padStart(8, '0')) || '' });
+            }
+            const k = mi * 100000 + ai, x = acc.get(k) || [0, 0];
+            x[0] += u; x[1] += imp; acc.set(k, x);
+          }
+          const ci = clientes.length;
+          let alguna = false;
+          for (const [k, [u, imp]] of acc) {
+            if (!u && !imp) continue;
+            const f = [ci, Math.floor(k / 100000), k % 100000, Math.round(u * 100) / 100];
+            if (plata) f.push(Math.round(imp));
+            filas.push(f); alguna = true;
+          }
+          if (!alguna) continue;
+          const reg = vdTodos.codigo ? (SAN_LUIS_CODIGOS.has(String(vdTodos.codigo).trim()) ? 'San Luis' : 'Mendoza') : '';
+          clientes.push({ c: c.codigo_cliente, n: c.nombre, t: c.tipo, v: vd.nombre || '', vc: vd.codigo || '', r: reg });
+        }
+        return json(200, { marca: P.marca, meses, ult, articulos, clientes, filas, plata, con5t: marca5.size > 0, generado: D.generado });
       }
 
       if (v === 'clientes') {
