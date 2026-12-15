@@ -5234,11 +5234,14 @@ body { background:transparent !important; }
     let lineas = [];
     try {
       const { data } = await sb.from('penaflor_11t_reporte').select('data').eq('mes', mes).maybeSingle();
-      lineas = ((data && data.data && data.data.lineas) || [])
-        .filter(l => l.canal === canal && String(l.tipo || '11t') === '11t' && Number(l.objetivo) > 0)
-        .map(l => l.linea);
+      // Regla del 11T: la línea se ofrece como 1+1 si el cliente NO la compró en los últimos 6
+      // meses. NO depende del objetivo del mes (antes filtraba por objetivo>0 y en los meses sin
+      // objetivos cargados no mostraba nada). Son las líneas 11T del canal del cliente.
+      lineas = [...new Set(((data && data.data && data.data.lineas) || [])
+        .filter(l => l.canal === canal && String(l.tipo || '11t') === '11t')
+        .map(l => l.linea))];
     } catch (e) {}
-    if (!lineas.length) { el.innerHTML = `<div class="prop-loading">Todavía no están cargados los objetivos 11T de ${esc(mesTx)}.</div>`; return; }
+    if (!lineas.length) { el.innerHTML = `<div class="prop-loading">Todavía no hay líneas 11T cargadas para este canal.</div>`; return; }
     const skusDe = {};
     try {
       const { data } = await sb.from('penaflor_11t_skus').select('sku,linea').in('linea', lineas);
@@ -5251,7 +5254,7 @@ body { background:transparent !important; }
     el.innerHTML = `<div class="prop-head">🎯 Líneas 11T de ${esc(_CANAL_11T_TX[canal] || canal)} que no compró en los últimos 6 meses:</div>`
       + (faltan.length ? faltan.map((l, i) => {
           const ya = !!cartFind(label, l);
-          return `<div class="cmp-li"><div class="t"><b>${esc(l)}</b><span>Línea 11T con objetivo en ${esc(mesTx)}</span></div>`
+          return `<div class="cmp-li"><div class="t"><b>${esc(l)}</b><span>No la compró en los últimos 6 meses · se ofrece 1+1</span></div>`
             + `<button type="button" class="cmp-btn" ${ya ? 'disabled' : ''} onclick="p11tOfrecer(this,'${escJs(l)}')">${ya ? '✓ En el carrito' : '+ Ofrecer'}</button></div>`;
         }).join('') : `<div class="prop-loading">Ya compró todas las líneas 11T de su canal en los últimos 6 meses.</div>`)
       + (compradas.size ? `<div class="cmp-nota">Compró en los últimos 6 meses: ${[...compradas].map(esc).join(', ')}.</div>` : '');
