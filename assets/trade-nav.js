@@ -28,7 +28,9 @@
     ejecuciones: '<circle cx="12" cy="8" r="5"/><path d="M8.5 12.5L7 22l5-3 5 3-1.5-9.5"/><path d="M9.5 8l1.6 1.6L14.5 6.5"/>',
     baja: '<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>',
     aperitivo: '<path d="M6 4h12l-6 8zM12 12v7M8 20h8"/>',
-    frigobar: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6v2M9 13v3"/>'
+    frigobar: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6v2M9 13v3"/>',
+    apertura: '<path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="8"/><rect x="12" y="6" width="3" height="12"/><rect x="17" y="13" width="3" height="5"/>',
+    resumen: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'
   };
   var GRUPOS = [
     { items: [
@@ -59,7 +61,10 @@
       // Reporte diario (19/11/2026): el mismo de supervisores y Fernando, embebido.
       ['trade-reporte.html', 'Reporte diario', 'reporte'],
       // Comparativo (11/12/2026): el mismo de supervisores y Fernando, embebido.
-      ['trade-comparativo.html', 'Comparativo', 'comparativo']
+      ['trade-comparativo.html', 'Comparativo', 'comparativo'],
+      // Apertura Presupuesto y Resumen apertura (15/12/2026): las de supervisores, embebidas.
+      ['trade-apertura-presupuesto.html', 'Apertura Presupuesto', 'apertura'],
+      ['trade-resumen-apertura.html', 'Resumen apertura', 'resumen']
     ] }
   ];
 

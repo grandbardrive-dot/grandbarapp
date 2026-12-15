@@ -17,7 +17,7 @@
 //   · "Fecha de actualización": la fecha en que se guardó el archivo (está adentro
 //     del .xlsx, docProps/core.xml). Si no la tuviera, la de Drive.
 //
-//  Acceso: solo seis personas, por mail (pedido del usuario). Se valida acá; el
+//  Acceso: solo siete personas, por mail (pedido del usuario; Juan Pablo desde el 15/12/2026). Se valida acá; el
 //  menú de cada panel solo lo muestra a ellos.
 //
 //  GET                → { archivo, actualizado, fuente_fecha, meta, control_ok, filas }
@@ -47,6 +47,7 @@ const ACCESO = [
   'dsebastianelli@grandbar.com.ar',  // Diego Sebastianelli (supervisor OFF)
   'mjuarez@grandbar.com.ar',         // Martín Juárez (supervisor San Luis)
   'compras@grandbar.com.ar',         // Luciana Buenanueva
+  'jpsepulveda@grandbar.com.ar',     // Juan Pablo Sepúlveda (Trade Marketing, 15/12/2026)
 ];
 
 const json = (s, b) => ({ statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) });

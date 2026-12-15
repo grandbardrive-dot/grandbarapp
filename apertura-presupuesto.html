@@ -163,6 +163,8 @@
   }
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<!-- Embebida (?embed=1) en el panel de Trade (trade-apertura-presupuesto.html, 15/12/2026): sin el menú propio. -->
+<script src="assets/embed-panel.js?v=1"></script>
 </head>
 <body>
 <div class="app">
@@ -388,6 +390,7 @@
   $('#btnCancel').onclick=()=>setEdit(false);
   $('#btnSave').onclick=guardar;
 
+  const EMBED = /[?&]embed=1(&|$)/.test(location.search);   // en el marco de otro panel: sin menú lateral
   (async ()=>{
     hub = supabase.createClient(HUB.url, HUB.key);
     const { data:{ session } } = await hub.auth.getSession();
@@ -395,13 +398,13 @@
     TOKEN = session.access_token;
     try{
       const { data:u } = await hub.from('usuarios').select('nombre,rol,es_supervisor').eq('id',session.user.id).maybeSingle();
-      if(u&&u.nombre){ $('#uName').textContent=u.nombre; $('#avSb').textContent=(u.nombre.trim()[0]||'S').toUpperCase(); }
+      if(!EMBED && u&&u.nombre){ $('#uName').textContent=u.nombre; $('#avSb').textContent=(u.nombre.trim()[0]||'S').toUpperCase(); }
     }catch(e){}
-    const lo=$('#logout'); if(lo) lo.onclick=async()=>{ if(confirm('¿Cerrar sesión?')){ try{await hub.auth.signOut();}catch(e){} location.href='index.html'; } };
+    if(!EMBED){ const lo=$('#logout'); if(lo) lo.onclick=async()=>{ if(confirm('¿Cerrar sesión?')){ try{await hub.auth.signOut();}catch(e){} location.href='index.html'; } }; }
     cargar();
   })();
 </script>
-<script src="assets/notif.js?v=6"></script>
+<script>/* campanita solo suelta: embebida la pone el panel de afuera */ if (!/[?&]embed=1(&|$)/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'assets/notif.js?v=6'; document.body.appendChild(sc); }</script>
 <script src="assets/user-menu.js?v=1"></script>
 <script src="assets/mobile-nav.js?v=1"></script>
 </body>
