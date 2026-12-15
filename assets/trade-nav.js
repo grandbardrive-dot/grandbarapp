@@ -26,7 +26,9 @@
     reporte: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M3 14.5h18"/>',
     comparativo: '<path d="M3 21h18M6 21V11M10 21V5M15 21v-7M19 21V9"/>',
     ejecuciones: '<circle cx="12" cy="8" r="5"/><path d="M8.5 12.5L7 22l5-3 5 3-1.5-9.5"/><path d="M9.5 8l1.6 1.6L14.5 6.5"/>',
-    baja: '<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>'
+    baja: '<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>',
+    aperitivo: '<path d="M6 4h12l-6 8zM12 12v7M8 20h8"/>',
+    frigobar: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6v2M9 13v3"/>'
   };
   var GRUPOS = [
     { items: [
@@ -36,6 +38,9 @@
       ['trade-productos.html', 'Proveedores y productos', 'productos'],
       // Catálogo de acciones (11/12/2026): el catálogo de clientes de Luciana, solo Acciones.
       ['trade-catalogo-acciones.html', 'Catálogo de acciones', 'catalogo'],
+      // Aperitivos y Frigobar (15/12/2026): las herramientas de Luciana, directo (discos y hoteles).
+      ['trade-aperitivos.html', 'Aperitivos', 'aperitivo'],
+      ['trade-frigobar.html', 'Frigobar', 'frigobar'],
       // Materiales POP (26/11/2026): los mismos de Luciana; son los que ven los KAF.
       ['trade-materiales.html', 'Materiales', 'materiales'],
       ['trade-evidencias.html', 'Evidencias de acciones', 'evidencias'],
