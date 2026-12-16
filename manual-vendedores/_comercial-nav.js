@@ -191,8 +191,7 @@
 
   // Solo entra quien tiene sesión en el Portal y un rol del área. El resto
   // vuelve al Hub, que lo manda a su propio panel; sin sesión, al ingreso.
-  var PARA_TRADE = ['admin-campanias', 'admin-nueva-campania', 'admin-nuevo-plan', 'admin-secciones', 'admin-catalogo',
-    'admin-aperitivos', 'admin-frigobar'];
+  var PARA_TRADE = ['admin-campanias', 'admin-nueva-campania', 'admin-nuevo-plan', 'admin-secciones', 'admin-catalogo'];
   var EMBEBIDA = window.top !== window.self;   // dentro del panel de Trade: sin campanita propia
   function revisarAcceso() {
     try {
@@ -208,7 +207,6 @@
           if (SOLO) { if (rol === SOLO) { pintar(); campanita(); } return; }
           // Juan Pablo Sepúlveda (Trade Marketing) usa Campañas y planes dentro de su panel
           // (trade-campanias.html, 10/11/2026); lo suyo queda para que Luciana lo apruebe.
-          // Desde el 15/12/2026 también Aperitivos y Frigobar (trade-aperitivos / trade-frigobar), directo.
           if (rol === 'torneo' && PARA_TRADE.indexOf(sinExt(location.pathname)) >= 0) return;
           if (ROLES.indexOf(rol) < 0) location.replace('/hub.html');
         });

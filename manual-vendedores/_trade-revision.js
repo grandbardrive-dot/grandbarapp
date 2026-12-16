@@ -9,8 +9,7 @@
 //  script de cada una. También en admin-secciones (10/11/2026: Juan Pablo organiza las
 //  secciones del manual desde trade-secciones.html) y en admin-catalogo (11/11/2026: carga
 //  proveedores y productos desde trade-productos.html), en admin-materiales y admin-material-nuevo
-//  (26/11/2026: materiales POP desde trade-materiales.html), y en admin-aperitivos y admin-frigobar
-//  (15/12/2026: desde trade-aperitivos.html y trade-frigobar.html). Ahí los cambios van directo, sin
+//  (26/11/2026: materiales POP desde trade-materiales.html). Ahí los cambios van directo, sin
 //  aprobación, y solo se usa para el marco. Expone window.GBRevision:
 //    await GBRevision.listo          → { esTrade, esComercial, uid, nombre }
 //    GBRevision.camposTrade('campania'|'plan')  → lo que se agrega al guardar en modo Trade
