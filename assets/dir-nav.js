@@ -52,7 +52,10 @@
     ]},
     {g:'seguimiento',l:'Reportes y seguimiento',i:I.seguimiento,items:[
       {h:'reportes.html',l:'Reportes'},
-      {h:'dir-calendario.html',l:'Calendario CRM'}
+      {h:'dir-calendario.html',l:'Calendario CRM'},
+      // Procesos (16/12/2026): cumplimiento diario del equipo administrativo (Agente de Procesos),
+      // KPIs e historial por persona con calendario y detalle del día (facturas, NC, ventas).
+      {h:'procesos-direccion.html',l:'Procesos'}
     ]},
     {h:'dir-agenda.html',l:'Agenda',i:I.agenda}
   ];
