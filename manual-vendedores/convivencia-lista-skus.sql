@@ -60,3 +60,7 @@ insert into public.club_campari_marcas (sku, marca, linea) values
   ('10010122','Skyy Inf',null), -- Promo Vodka Skyy Raspberry VTK x 700 ml (sabores)
   ('10010124','Cynar',null)     -- Promo Cynar VTK x 750ml
 on conflict (sku, marca) do nothing;
+
+-- 16/12/2026, último (migración convivencia_solo_lista_sin_vtk): el usuario decidió "solo la
+-- lista, sin los VTK". Se sacan otra vez los 4 combos VTK; la lista queda en los 95 de "para jose".
+delete from public.club_campari_marcas where sku in ('10010120','10010121','10010122','10010124');
