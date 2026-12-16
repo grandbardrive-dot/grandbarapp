@@ -50,3 +50,13 @@ insert into public.club_campari_marcas (sku, marca, linea) values
   ('02041106','Skyy Inf',null), -- Exhibidor Skyy Jungle MDF
   ('02041107','Skyy Inf',null)  -- Gigantografia Skyy Jungle
 on conflict (sku, marca) do nothing;
+
+-- 16/12/2026, después (migración convivencia_vuelven_combos_vtk): "volvé a sumar los combos VTK".
+-- No están en la lista "para jose" pero Campari los cuenta en su archivo. La lista queda en 99.
+-- (El Promo Cinzano Rosso VTK 10010123 nunca estuvo y sigue afuera.)
+insert into public.club_campari_marcas (sku, marca, linea) values
+  ('10010120','Aperol',null),   -- Promo Aperol VTK x 750ml
+  ('10010121','Campari',null),  -- Promo Campari VTK x 750ml
+  ('10010122','Skyy Inf',null), -- Promo Vodka Skyy Raspberry VTK x 700 ml (sabores)
+  ('10010124','Cynar',null)     -- Promo Cynar VTK x 750ml
+on conflict (sku, marca) do nothing;
