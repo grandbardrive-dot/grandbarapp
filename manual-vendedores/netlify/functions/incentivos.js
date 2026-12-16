@@ -130,26 +130,22 @@ async function plan5T(codigos, nombreDeCod, alcance, op) {
       if (compraron.has(cod) || !vencidos.has(cod)) continue;
       const v = vmap[info.vcod]; if (v) v.noComprVencida++;
     }
-    // Cumplimiento (Opción A): clientes con 4+ de 5 ÷ clientes a los que puede venderle Campari.
-    const porVendedor = Object.values(vmap).map(v => ({ ...v, pct: pct(v.completos, v.objetivo) })).sort((a, b) => b.pct - a.pct);
+    // Cumplimiento por vendedor = clientes con 4+ de 5 ÷ SUS clientes que compran Campari (16/12/2026:
+    // "en convivencia en realidad no tienen clientes objetivo"). Antes era ÷ objetivo (Opción A) y el
+    // vendedor veía 15% en su panel y 10% en el del supervisor. `objetivo` queda solo para calcular
+    // "No compradores" (su cartera que todavía no compró Campari).
+    const porVendedor = Object.values(vmap).map(v => ({ ...v, pct: pct(v.completos, v.clientes) })).sort((a, b) => b.pct - a.pct);
     const objetivoTotal = Object.values(vmap).reduce((a, v) => a + (v.objetivo || 0), 0);
     // % general = clientes con 4+ de 5 sobre los que COMPRAN Campari (universo), misma base que
-    // "por marca" (pedido de Josefina 25/11). El objetivoTotal queda como contexto (cobro por vendedor).
+    // "por marca" (pedido de Josefina 25/11). Es la misma base que el % de cada vendedor.
     return { universo, completos, objetivoTotal, pct: pct(completos, universo), casillerosSi, casillerosTot, porMarca, porVendedor, clientes: filas };
   }
   const p3 = armar(() => true);
   const pMes = armar(f => f >= mesDesde);
-  if (alcance === 'vendedor') {
-    // El vendedor ve SU cumplimiento con la misma base que el panel de supervisores (16/12/2026,
-    // Daniel Perez veía 15% en su panel y 10% en el del supervisor): clientes con 4+ de 5 ÷ sus
-    // clientes objetivo (los mismos 131 del supervisor, base del cobro). Las barras por marca
-    // siguen sobre los que compran Campari.
-    [p3, pMes].forEach(p => { const yo = p.porVendedor[0]; if (yo) { p.objetivoTotal = yo.objetivo || 0; p.pct = yo.pct; } });
-  } else {
-    // Clientes objetivo = los que compran Campari en el trimestre en curso (universo), no la suma de
-    // objetivos por vendedor (que daba 1294). Pedido 10/12/2026. El objetivo por vendedor sigue igual.
-    p3.objetivoTotal = p3.universo; pMes.objetivoTotal = p3.universo;
-  }
+  // Clientes objetivo = los que compran Campari en el trimestre en curso (universo), no la suma de
+  // objetivos por vendedor (que daba 1294). Pedido 10/12/2026. Desde el 16/12 no se muestra:
+  // Convivencia no tiene clientes objetivo; queda como total del plan (targetTotal).
+  p3.objetivoTotal = p3.universo; pMes.objetivoTotal = p3.universo;
   return Object.assign({
     id: 'campari5t', nombre: 'Convivencia',
     detalle: 'Convivencia Campari: el objetivo es que cada cliente tenga al menos 4 de las 5 marcas (Aperol, Campari, Cynar, Skyy Inf, Others). Filtrá por trimestre en curso (Q) o mes actual.',

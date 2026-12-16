@@ -1545,8 +1545,8 @@ window.KAF = (function () {
         <h2>Por marca <small>clientes que la compraron</small></h2>
         <div class="kpis chicos">${(per.porMarca || []).map(m => `<div class="kpi"><div class="k">${esc(m.n)}</div><div class="v">${num(m.si)} <small>de ${num(m.tot)}</small></div><div class="s">${m.pct}%</div>${barraPct(m.pct)}</div>`).join('')}</div>
         <h2>Por vendedor <small>tocá uno para ver sus clientes</small></h2>
-        <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Vendedor</th><th class="n">Objetivo</th><th class="n">Compradores</th><th class="n">Con 4+ marcas</th><th class="n">Cumplimiento</th></tr></thead><tbody>
-          ${vends.map(v => `<tr class="click" data-v="${esc(v.codigo)}" style="cursor:pointer${S.vend === v.codigo ? ';background:var(--gold-s)' : ''}"><td><b>${esc(v.nombre)}</b></td><td class="n">${num(v.objetivo)}</td><td class="n">${num(v.clientes)}</td><td class="n">${num(v.completos)}</td><td class="n"><b>${v.pct}%</b></td></tr>`).join('')}
+        <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Vendedor</th><th class="n">Compradores</th><th class="n">Con 4+ marcas</th><th class="n">Cumplimiento</th></tr></thead><tbody>
+          ${vends.map(v => `<tr class="click" data-v="${esc(v.codigo)}" style="cursor:pointer${S.vend === v.codigo ? ';background:var(--gold-s)' : ''}"><td><b>${esc(v.nombre)}</b></td><td class="n">${num(v.clientes)}</td><td class="n">${num(v.completos)}</td><td class="n"><b>${v.pct}%</b></td></tr>`).join('')}
         </tbody></table></div>
         <h2>Clientes <small>los que compraron alguna de las 5 marcas, de menos a más marcas</small></h2>
         <div class="barra">
