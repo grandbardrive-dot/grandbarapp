@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi día</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#12363b">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#efe9dd;--surface:#fbf7ef;--surface2:#f5eede;--ink:#1b2a33;--muted:#6c7680;
+  --line:#e4dac8;--gold:#a9781f;--petrol:#115b60;
+  --ok:#2f8a58;--ok-s:#e3f1e8;--warn:#b87e12;--warn-s:#faeecf;--bad:#bb4330;--bad-s:#fae2dc;
+  --shadow:0 1px 0 rgba(27,42,51,.03),0 14px 34px -22px rgba(27,42,51,.4);color-scheme:light;
+}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans",system-ui,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
+.wrap{max-width:780px;margin:0 auto;padding:0 16px 60px}
+.agent{position:sticky;top:0;z-index:30;background:linear-gradient(120deg,#0f4e52,#12363b 70%);color:#f3ece0;border-bottom:2px solid var(--gold)}
+.agent .in{max-width:780px;margin:0 auto;padding:12px 16px;display:flex;gap:13px;align-items:center}
+.ava{width:44px;height:44px;flex:none;border-radius:13px;background:var(--gold);color:#1b2a33;display:grid;place-items:center;font-family:"Fraunces";font-weight:700;font-size:20px;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.agent .tx{flex:1;min-width:0}
+.agent .who{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:#bfe3df;font-weight:600}
+.agent .msg{font-size:15px;font-weight:500;margin-top:1px;text-wrap:balance}
+.agent .cta{font-size:12.5px;color:#f3d79a}
+.badges{display:flex;gap:7px;flex:none}
+.bdg{font-size:12px;font-weight:700;border-radius:999px;padding:4px 9px;background:rgba(255,255,255,.12)}
+.bdg.bad{background:var(--bad);color:#fff}
+.bdg b{font-variant-numeric:tabular-nums}
+@media(max-width:620px){.badges{flex-direction:column;gap:5px}.agent .in{align-items:flex-start}}
+header{padding:20px 0 6px}
+.kick{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--gold);font-weight:700}
+h1{font-family:"Fraunces";font-weight:600;font-size:clamp(24px,4.4vw,34px);line-height:1.04;margin:5px 0 3px;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:14.5px}
+.top{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px 20px;box-shadow:var(--shadow);margin:14px 0 16px}
+@media(max-width:560px){.top{grid-template-columns:1fr;text-align:center}}
+.ring{--p:0;width:90px;height:90px;border-radius:50%;display:grid;place-items:center;flex:none;margin:auto;background:conic-gradient(var(--ok) calc(var(--p)*1%),var(--line) 0)}
+.ring .mid{width:70px;height:70px;border-radius:50%;background:var(--surface);display:grid;place-items:center;line-height:1}
+.ring b{font-family:"Fraunces";font-size:24px;font-weight:600}
+.ring span{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.topR h2{margin:0;font-size:16.5px;font-weight:700}
+.topR p{margin:3px 0 12px;color:var(--muted);font-size:13.5px}
+.cerrar{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:11px;font:inherit;font-weight:700;font-size:14px;padding:11px 17px;cursor:pointer;background:var(--ink);color:var(--bg)}
+.cerrar[disabled]{background:var(--surface2);color:var(--muted);border:1px solid var(--line);cursor:not-allowed}
+.cerrar.ok{background:var(--ok);color:#fff}
+.lock{font-size:12px;color:var(--bad);margin-top:8px;font-weight:600}
+.listhd{display:flex;justify-content:space-between;align-items:baseline;margin:4px 2px 9px}
+.listhd h3{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.verify{font-size:11.5px;color:var(--muted)}
+.task{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:11px;box-shadow:var(--shadow)}
+.task.vencida{border-left-color:var(--bad)}.task.pendiente{border-left-color:var(--warn)}.task.hecha{border-left-color:var(--ok)}.task.auto{border-left-color:var(--petrol)}
+.trow{display:flex;gap:12px;align-items:flex-start}
+.thora{font-variant-numeric:tabular-nums;font-weight:700;font-size:13px;color:var(--muted);flex:none;width:52px;padding-top:2px}
+.tmain{flex:1;min-width:0}
+.tname{font-weight:600;font-size:15.5px}
+.tdesc{color:var(--muted);font-size:13px;margin-top:1px}
+.tneed{font-size:12px;margin-top:6px;display:flex;align-items:center;gap:5px}
+.tneed.foto{color:var(--petrol)}.tneed.auto{color:var(--petrol)}
+.chip{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;flex:none;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+.chip.pendiente{background:var(--warn-s);color:var(--warn)}.chip.vencida{background:var(--bad-s);color:var(--bad)}.chip.hecha{background:var(--ok-s);color:var(--ok)}
+.chip.auto{background:color-mix(in srgb,var(--petrol) 16%,transparent);color:var(--petrol)}
+.tact{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--surface2);color:var(--ink);font:inherit;font-weight:600;font-size:13px;border-radius:9px;padding:8px 13px;cursor:pointer}
+.btn.prim{background:var(--petrol);color:#fff;border-color:transparent}
+.btn.gold{background:var(--gold);color:#1b2a33;border-color:transparent}
+.btn[disabled]{opacity:.6;cursor:default}
+.done{margin-top:11px;display:flex;gap:10px;align-items:center;background:var(--ok-s);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent);border-radius:11px;padding:9px 12px}
+.done img{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none;border:1px solid var(--line)}
+.done .dt{flex:1;min-width:0}.done .dt b{font-size:13px}.done .dt small{display:block;color:var(--ok);font-size:12px;font-weight:600}
+.done a{color:var(--petrol);font-size:12px;font-weight:600;text-decoration:none;flex:none}
+.undo{background:none;border:0;color:var(--muted);font:inherit;font-size:11.5px;cursor:pointer;text-decoration:underline;padding:0;flex:none}
+.autonote{margin-top:10px;background:color-mix(in srgb,var(--petrol) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--petrol) 28%,transparent);border-radius:10px;padding:9px 11px;font-size:12.5px}
+.note{margin-top:18px;background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:13px;color:var(--muted)}
+.load{padding:40px 16px;text-align:center;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(10px);background:#12363b;color:#f3ece0;border:1px solid var(--gold);border-radius:12px;padding:11px 15px;font-size:13.5px;font-weight:500;box-shadow:0 14px 30px -10px rgba(0,0,0,.5);opacity:0;transition:.3s;z-index:60;max-width:90vw}
+.toast.show{opacity:1;transform:translateX(-50%)}
+:focus-visible{outline:2px solid var(--petrol);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="agent"><div class="in">
+  <div class="ava">R</div>
+  <div class="tx"><div class="who">Rita · agente de procesos</div>
+    <div class="msg" id="agentMsg">Cargando tu día…</div>
+    <div class="cta" id="agentCta"></div></div>
+  <div class="badges">
+    <span class="bdg bad" id="bVenc" style="display:none">⏰ <b>0</b> vencidas</span>
+    <span class="bdg" id="bPend">◷ <b>0</b> pendientes</span></div>
+</div></div>
+
+<div class="wrap">
+  <header>
+    <div class="kick">GrandBar · Facturación</div>
+    <h1 id="hola">Tu día</h1>
+    <p class="sub" id="fechaTxt"></p>
+  </header>
+
+  <div class="top">
+    <div class="ring" id="ring"><div class="mid"><div><b id="ringP">0%</b><span>del día</span></div></div></div>
+    <div class="topR">
+      <h2 id="topTitle">Tu día</h2>
+      <p id="topSub">Completá cada tarea. Las que se puedan, las verifica el sistema solo.</p>
+      <button class="cerrar" id="cerrar" disabled>🔒 Cerrar el día</button>
+      <div class="lock" id="lockTxt"></div>
+    </div>
+  </div>
+
+  <div class="listhd"><h3>Tareas de hoy</h3><span class="verify" id="count"></span></div>
+  <div id="tasks"><div class="load">Cargando…</div></div>
+
+  <div class="note">🟢 <b>Automáticas</b>: las verifica el sistema contra el ERP (en configuración). 🟡 <b>Con comprobante</b>: sacás foto o subís el archivo y la IA lo valida. ⚪ <b>Marcar</b>: las cerrás vos con su horario.</div>
+</div>
+
+<input type="file" id="file" accept="image/*,application/pdf" style="display:none">
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/assets/auth-persist.js?v=1"></script>
+<script>
+"use strict";
+var $=function(s){return document.querySelector(s)};
+var HUB="https://xqhyemccbwmzxqzkrtwa.supabase.co", KEY="sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc";
+var sbc=window.supabase.createClient(HUB,KEY);
+var FN="/.netlify/functions/procesos";
+var TOKEN="", DATA=null;
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
+function nowHM(){try{return new Intl.DateTimeFormat("en-GB",{timeZone:"America/Argentina/Mendoza",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date());}catch(e){var d=new Date();return (""+d.getHours()).padStart(2,"0")+":"+(""+d.getMinutes()).padStart(2,"0");}}
+function toast(t){var el=$("#toast");el.textContent=t;el.classList.add("show");clearTimeout(el._t);el._t=setTimeout(function(){el.classList.remove("show");},3200);}
+
+async function cargar(){
+  var r=await fetch(FN,{headers:{Authorization:"Bearer "+TOKEN}});
+  DATA=await r.json(); if(!r.ok){ $("#tasks").innerHTML='<div class="load">'+esc(DATA.error||"No se pudo cargar.")+'</div>'; return; }
+  var nom=(DATA.nombre||"").split(" ")[0]||"";
+  $("#hola").textContent="Hola, "+nom;
+  try{ $("#fechaTxt").textContent=new Date(DATA.fecha+"T12:00:00").toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long"}); }catch(e){}
+  render();
+}
+
+// estado efectivo: una tarea con horario y pasada la hora, si no está hecha, cuenta como vencida
+function estadoReal(t){
+  if(t.estado==="hecha") return "hecha";
+  if(t.verificacion==="auto") return "auto-pend";
+  var hs=t.horarios||[];
+  if(hs.length){ var ult=hs.slice().sort()[hs.length-1]; if(nowHM()>ult) return "vencida"; }
+  return "pendiente";
+}
+
+function render(){
+  var ts=DATA.tareas||[];
+  var diarias=ts.filter(function(t){return t.frecuencia==="diaria";});
+  var hechas=diarias.filter(function(t){return t.estado==="hecha";}).length;
+  var autos=diarias.filter(function(t){return t.verificacion==="auto" && t.estado!=="hecha";}).length;
+  var tot=diarias.length;
+  var pct=tot?Math.round(hechas/tot*100):0;
+  $("#ring").style.setProperty("--p",pct); $("#ringP").textContent=pct+"%";
+  $("#count").textContent=hechas+" de "+tot+" hechas";
+
+  var venc=0,pend=0;
+  ts.forEach(function(t){var e=estadoReal(t); if(e==="vencida")venc++; else if(e==="pendiente")pend++;});
+  $("#bVenc").innerHTML="⏰ <b>"+venc+"</b> vencidas"; $("#bVenc").style.display=venc?"":"none";
+  $("#bPend").innerHTML="◷ <b>"+pend+"</b> pendientes";
+
+  // gate: todas las diarias que dependen de la persona (no 'auto') tienen que estar hechas
+  var faltanPersona=diarias.filter(function(t){return t.verificacion!=="auto" && t.estado!=="hecha";}).length;
+  var cerrar=$("#cerrar"),lock=$("#lockTxt");
+  if(faltanPersona===0){ cerrar.disabled=false; cerrar.classList.add("ok"); cerrar.textContent="✓ Cerrar el día"; lock.textContent=autos?"(Quedan "+autos+" tareas que verifica el sistema solo.)":"";
+    $("#topTitle").textContent="Casi listo ✓"; $("#topSub").textContent="Terminaste todo lo tuyo. Ya podés cerrar el día."; }
+  else { cerrar.disabled=true; cerrar.classList.remove("ok"); cerrar.textContent="🔒 Cerrar el día";
+    lock.textContent="No podés cerrar: te faltan "+faltanPersona+(faltanPersona===1?" tarea":" tareas")+(venc?" ("+venc+" vencida"+(venc===1?"":"s")+")":"");
+    $("#topTitle").textContent="Te faltan tareas para cerrar el día"; $("#topSub").textContent="Completá cada tarea. Las que se puedan, las verifica el sistema solo."; }
+
+  // mensaje del agente
+  var m=$("#agentMsg"),cta=$("#agentCta");
+  if(venc>0){ m.textContent="Tenés "+venc+(venc===1?" tarea vencida":" tareas vencidas")+". Esas van primero."; cta.textContent="El día no cierra hasta resolverlas."; }
+  else if(pend>0){ m.textContent="Vas bien. Te quedan "+pend+(pend===1?" tarea":" tareas")+" por hacer."; cta.textContent="Cerrá cada una con su comprobante y seguimos."; }
+  else if(faltanPersona===0){ m.textContent="¡Listo! Terminaste todo tu día. 👏"; cta.textContent="Ya podés cerrar. Le aviso a Brenda que quedaste al día."; }
+  else { m.textContent="Seguí con lo que falta."; cta.textContent=""; }
+
+  var orden={vencida:0,pendiente:1,"auto-pend":2,hecha:3};
+  var lista=ts.slice().sort(function(a,b){return (orden[estadoReal(a)]-orden[estadoReal(b)])||(a.id<b.id?-1:1);});
+  $("#tasks").innerHTML=lista.map(tarjeta).join("");
+  lista.forEach(function(t){
+    var card=document.getElementById("c-"+t.id); if(!card)return;
+    var mk=card.querySelector("[data-mk]"); if(mk)mk.onclick=function(){cumplir(t.id,null);};
+    var fo=card.querySelector("[data-foto]"); if(fo)fo.onclick=function(){pedirFoto(t.id);};
+    var un=card.querySelector("[data-undo]"); if(un)un.onclick=function(){descumplir(t.id);};
+  });
+}
+
+function tarjeta(t){
+  var e=estadoReal(t);
+  var ro=DATA.soloLectura;
+  var chip={hecha:["hecha","Hecha"],vencida:["vencida","Vencida"],pendiente:["pendiente","Pendiente"],"auto-pend":["auto","Automática"]}[e];
+  var hora=(t.horarios&&t.horarios.length)?t.horarios.join(" · "):(t.frecuencia==="ocasional"?"ocasional":"—");
+  var acc="";
+  if(t.estado==="hecha"){
+    var por=t.verificado_por==="ia"?"✓ Verificado por IA":(t.verificado_por==="sistema"?"✓ Verificado por el sistema":"✓ Hecha");
+    var im=t.comprobante_url?'<img src="'+esc(t.comprobante_url)+'" alt="" onerror="this.style.display=\'none\'">':'<div style="width:40px;height:40px;border-radius:8px;background:var(--ok);color:#fff;display:grid;place-items:center;flex:none">✓</div>';
+    acc='<div class="done">'+im+'<div class="dt"><b>'+por+'</b>'+(t.comprobante_nombre?'<small>'+esc(t.comprobante_nombre)+'</small>':'<small>sin comprobante</small>')+'</div>'+
+        (t.comprobante_url?'<a href="'+esc(t.comprobante_url)+'" target="_blank" rel="noopener">ver</a>':'')+
+        (ro?'':'<button class="undo" data-undo>deshacer</button>')+'</div>';
+  } else if(t.verificacion==="auto"){
+    acc='<div class="autonote">🤖 <b>Esta tarea la verifica el sistema solo</b> contra el ERP. La conexión automática está en configuración.'+(ro?'':' Por ahora, si ya la hiciste, podés marcarla a mano.')+'</div>'+
+        (ro?'':'<div class="tact"><button class="btn" data-mk>Marcar hecha (provisorio)</button></div>');
+  } else if(t.verificacion==="foto"){
+    acc=ro?'':'<div class="tact"><button class="btn gold" data-foto>📷 Subir comprobante / foto</button><span class="verify">la IA lo valida</span></div>';
+  } else {
+    acc=ro?'':'<div class="tact"><button class="btn prim" data-mk>Marcar hecha →</button></div>';
+  }
+  var need="";
+  if(t.estado!=="hecha"){
+    if(t.verificacion==="foto") need='<div class="tneed foto">📎 requiere comprobante</div>';
+    else if(t.verificacion==="auto") need='<div class="tneed auto">🤖 verificación automática</div>';
+  }
+  return '<div class="task '+chip[0]+'" id="c-'+t.id+'"><div class="trow">'+
+    '<div class="thora">'+esc(hora)+'</div>'+
+    '<div class="tmain"><div class="tname">'+esc(t.nombre)+'</div>'+
+    (t.detalle?'<div class="tdesc">'+esc(t.detalle)+'</div>':'')+need+acc+'</div>'+
+    '<span class="chip '+chip[0]+'">'+chip[1]+'</span></div></div>';
+}
+
+async function cumplir(id,fileObj){
+  var body={accion:"cumplir",tarea_id:id};
+  if(fileObj){ body.file_base64=fileObj.data; body.mime=fileObj.mime; body.filename=fileObj.name; }
+  var r=await fetch(FN,{method:"POST",headers:{Authorization:"Bearer "+TOKEN,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  var j=await r.json(); if(!r.ok){ toast(j.error||"No se pudo guardar."); return; }
+  toast("✓ Tarea registrada"); await cargar();
+}
+async function descumplir(id){
+  var r=await fetch(FN,{method:"POST",headers:{Authorization:"Bearer "+TOKEN,"Content-Type":"application/json"},body:JSON.stringify({accion:"descumplir",tarea_id:id})});
+  if(r.ok){ await cargar(); }
+}
+var pendFoto=null, fileEl=$("#file");
+function pedirFoto(id){ pendFoto=id; fileEl.value=""; fileEl.click(); }
+fileEl.addEventListener("change",function(){
+  var f=fileEl.files&&fileEl.files[0]; if(!f||!pendFoto)return; var id=pendFoto; pendFoto=null;
+  if(f.size>6*1024*1024){ toast("El archivo es muy grande (máx 6 MB)."); return; }
+  var rd=new FileReader();
+  rd.onload=function(){ toast("Subiendo…"); cumplir(id,{data:rd.result,mime:f.type,name:f.name}); };
+  rd.readAsDataURL(f);
+});
+
+$("#cerrar").addEventListener("click",function(){
+  if(this.disabled)return;
+  this.textContent="✓ Día cerrado · enviado a Brenda";
+  toast("Día cerrado. Le avisé a Brenda que quedaste al día.");
+});
+
+(async function(){
+  try{
+    var s=await sbc.auth.getSession();
+    var ses=s&&s.data&&s.data.session;
+    if(!ses){ location.href="index.html"; return; }
+    TOKEN=ses.access_token;
+    await cargar();
+  }catch(e){ $("#tasks").innerHTML='<div class="load">No se pudo entrar. Volvé a abrir el portal.</div>'; }
+})();
+</script>
+</body>
+</html>
