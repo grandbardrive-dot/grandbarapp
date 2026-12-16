@@ -402,9 +402,9 @@ function cardTipo(t){
 }
 // Lo que vendió con la acción no se sabe al cargarla: se completa después (16/12/2026).
 function luegoHTML(e){
-  if(ESKAF||!DATA.pregunta_luego||e.estado==='rechazada') return '';
+  if(!DATA.pregunta_luego||e.estado==='rechazada') return '';
   const r=e.resultado||{}, uni=String(r._canal||'').toLowerCase()==='off'?'botellas':'copas/tragos';
-  if(r.copas_accion!=null&&r.copas_accion!=='') return '<div class="res">Con la acción: <b>'+esc(r.copas_accion)+' '+uni+' por semana</b>'+(r.copas_normal!=null&&r.copas_normal!==''?' (antes '+esc(r.copas_normal)+')':'')+'</div>';
+  if(r.copas_accion!=null&&r.copas_accion!=='') return '<div class="res">'+(ESKAF?'Durante la acción':'Con la acción')+': <b>'+esc(r.copas_accion)+' '+uni+(ESKAF?'':' por semana')+'</b>'+(r.copas_normal!=null&&r.copas_normal!==''?' (antes '+esc(r.copas_normal)+' por semana)':'')+'</div>';
   return '<button type="button" class="lg" data-luego="'+esc(e.id)+'">Cargar lo que vendió</button>';
 }
 function misHTML(){
@@ -424,7 +424,7 @@ function comoHTML(){
   const s=ESKAF?[
     ['Entrá al punto de venta','Elegí la ejecución y mirá el manual Esto sí / Esto no.'],
     ['Sacá la foto','De frente, con buena luz. Hasta 3 fotos.'],
-    ['Cargá el resultado','Preguntale al cliente las copas con y sin acción, el precio, etc.'],
+    ['Cargá el resultado','Preguntale al cliente cuánto vendía antes, el precio, etc. Lo que vendió durante la acción lo cargás en la próxima visita.'],
     ['Va a la presentación','Todo lo que cargás se junta en el deck del mes de la marca.']
   ]:[
     ['Elegí la ejecución','Mirá el manual Esto sí / Esto no para dejarla bien lograda.'],
