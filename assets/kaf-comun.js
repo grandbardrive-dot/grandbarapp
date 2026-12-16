@@ -417,6 +417,65 @@ window.KAF = (function () {
   const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
   async function manualMarca(forzar) { if (K.manual && !forzar) return K.manual; K.manual = await get('manual'); return K.manual; }
 
+  // ── Lo que vendió durante la acción (16/12/2026) ──
+  // No se sabe al cargar la ejecución: en la visita siguiente a ese cliente se pide acá arriba
+  // (también desde Mis ejecuciones). Va a la función ejecuciones, acción "resultado".
+  const FN_EJ = '/.netlify/functions/ejecuciones';
+  const nrmCli = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  const sinCeros = v => String(v == null ? '' : v).trim().replace(/^0+/, '');
+  const txCanal = (t, canal) => String(canal || '').toLowerCase() === 'off'
+    ? String(t).replace(/copas\s*\/\s*tragos/gi, 'botellas').replace(/copas/gi, 'botellas').replace(/tragos/gi, 'botellas') : String(t);
+  async function ejvPendientesVisita(box, c) {
+    if (!box || !c) return;
+    let d = null;
+    try {
+      const tok = await token(); if (!tok) return;
+      const r = await fetch(FN_EJ + '?vista=vendedor', { headers: { Authorization: 'Bearer ' + tok } });
+      if (r.ok) d = await r.json();
+    } catch (e) { d = null; }
+    if (!d || !d.pregunta_luego) { box.innerHTML = ''; return; }
+    const cod = sinCeros(c.c), nom = nrmCli(c.n);
+    const dia = f => isoLocal(new Date(f)), hoy = dia(Date.now()), lim = Date.now() - 90 * 864e5;
+    const esDeEste = x => {
+      if (cod && x.cliente_codigo && sinCeros(x.cliente_codigo) === cod) return true;
+      const n = String(x.cliente_nombre || '').trim();
+      if (nom && nrmCli(n) === nom) return true;
+      const m = /^\(?\s*(\d{3,6})\s*\)?(?=\s|-|$)/.exec(n);   // código escrito a mano: "(05154) La Estafeta"
+      return !!(cod && m && sinCeros(m[1]) === cod);
+    };
+    const pend = (d.mias || []).filter(x => esDeEste(x) && x.estado !== 'rechazada'
+      && !(x.resultado && x.resultado.copas_accion != null && x.resultado.copas_accion !== '')
+      && dia(x.created_at) < hoy && new Date(x.created_at).getTime() >= lim);
+    if (!pend.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<section class="kv-sec kv-ejv"><div class="kv-t"><b>Lo que vendió durante la acción</b><small>${pend.length === 1 ? 'Una ejecución que cargaste' : pend.length + ' ejecuciones que cargaste'} en visitas anteriores. Preguntale al cliente y cargalo: va a la presentación de la marca.</small></div>
+      ${pend.map(x => {
+        const r = x.resultado || {}, canal = r._canal || '', uni = String(canal).toLowerCase() === 'off' ? 'botellas' : 'copas/tragos';
+        const sinNormal = r.copas_normal == null || r.copas_normal === '';
+        return `<div class="kv-ejv-it" data-ejv="${esc(x.id)}"><div class="kv-ejv-h"><b>${esc(x.tipo_nombre || 'Ejecución')}</b>
+          <small>Cargada el ${esc(new Date(x.created_at).toLocaleDateString('es-AR'))}${r.producto ? ' · ' + esc(r.producto) : ''}${sinNormal ? '' : ' · antes vendía ' + esc(r.copas_normal) + ' ' + uni + ' por semana'}</small></div>
+          ${sinNormal ? `<label class="campo"><span>${esc(txCanal('¿Cuántas copas/tragos vendía por semana antes de la acción?', canal))}</span><input type="number" inputmode="decimal" min="0" data-ejv-normal></label>` : ''}
+          <label class="campo"><span>${esc(txCanal(d.pregunta_luego.t, canal))}</span><input type="number" inputmode="decimal" min="0" data-ejv-accion></label>
+          <div class="msg" data-ejv-msg></div>
+          <button class="btn ok chico" type="button" data-ejv-guardar>Guardar</button></div>`;
+      }).join('')}</section>`;
+    box.onclick = async e => {
+      const b = e.target.closest('[data-ejv-guardar]'); if (!b) return;
+      const it = b.closest('[data-ejv]'), msg = it.querySelector('[data-ejv-msg]');
+      const va = (it.querySelector('[data-ejv-accion]') || {}).value, vn = (it.querySelector('[data-ejv-normal]') || {}).value;
+      if (va == null || String(va).trim() === '') { msg.textContent = 'Poné cuántas vendió durante la acción.'; return; }
+      b.disabled = true; b.textContent = 'Guardando…'; msg.textContent = '';
+      try {
+        const tok = await token(); if (!tok) throw new Error('Tu sesión venció. Entrá de nuevo.');
+        const r = await fetch(FN_EJ, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accion: 'resultado', id: it.dataset.ejv, copas_accion: va, copas_normal: (vn != null && String(vn).trim() !== '') ? vn : null }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'No se pudo guardar.');
+        toast('Quedó cargado lo que vendió durante la acción.');
+        ejvPendientesVisita(box, c);
+      } catch (er) { msg.textContent = er.message; b.disabled = false; b.textContent = 'Guardar'; }
+    };
+  }
+
   async function renderVisita(el, codigo) {
     el.innerHTML = `<a class="lnk volver" href="#cliente/${encodeURIComponent(codigo)}">‹ Volver a la ficha</a><div class="vacio">Cargando el manual de la marca…</div>`;
     let M, d;
@@ -462,6 +521,7 @@ window.KAF = (function () {
     const vendNom = V.nombre || c.v || '';
     el.innerHTML = `<a class="lnk volver" href="#cliente/${encodeURIComponent(codigo)}">‹ Volver a la ficha</a>
       <div class="head"><div><h1>Visita a ${esc(c.n)}</h1><p>${esc([TIPO1[c.t] || c.t, vendNom ? 'Vendedor: ' + vendNom : '', 'empezó ' + diaLargo(isoLocal(new Date(B.inicio))).toLowerCase() + ' ' + hora(B.inicio)].filter(Boolean).join(' · '))}</p></div></div>
+      <div id="kv-ejv"></div>
       ${secs.length ? secs.map(secHtml).join('') : `<div class="vacio">El manual de ${esc(P.marca || 'la marca')} todavía no tiene secciones: Juan Pablo las arma en Secciones del manual. Igual podés guardar la visita con una nota.</div>`}
       <section class="kv-sec kv-pie">
         <label class="campo"><span>Nota para ${esc(vendNom || 'el vendedor')}</span><textarea id="kv-nota" maxlength="1000" placeholder="Qué hiciste, qué le quedó pendiente, qué pidió el cliente…">${esc(B.nota)}</textarea></label>
@@ -527,6 +587,7 @@ window.KAF = (function () {
         location.hash = '#cliente/' + encodeURIComponent(codigo);
       } catch (er) { msg.textContent = er.message; g.disabled = false; g.textContent = 'Guardar visita'; }
     };
+    ejvPendientesVisita(el.querySelector('#kv-ejv'), c);   // ejecuciones anteriores sin "durante la acción" (16/12/2026)
   }
 
   // ── Botón de la cámara: fotos al toque desde cualquier pantalla (13/11/2026) ──

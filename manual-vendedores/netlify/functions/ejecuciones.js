@@ -50,6 +50,9 @@ const PREGUNTAS_VEND = [
   { k: 'copas_normal', t: '¿Cuántas copas/tragos vende por semana normalmente?', tipo: 'num' },
 ];
 const PREGUNTA_LUEGO = { k: 'copas_accion', t: '¿Cuántas copas/tragos vendió por semana con la acción?', tipo: 'num' };
+// El KAF igual (16/12/2026): responde todo al cargar menos "durante la acción", que va en la visita siguiente.
+const PREGUNTAS_KAF = PREGUNTAS.filter(p => p.k !== 'copas_accion');
+const PREGUNTA_LUEGO_KAF = PREGUNTAS.find(p => p.k === 'copas_accion');
 function limpiarResultado(r) {
   if (!r || typeof r !== 'object') return null;
   const out = {}; let hay = false;
@@ -199,7 +202,7 @@ exports.handler = async (event) => {
         const marcasLogo = await hub('ejecuciones_marcas?select=marca,logo_url');
         const logoMarca = {}; (Array.isArray(marcasLogo) ? marcasLogo : []).forEach(m => { if (m.marca) logoMarca[m.marca] = m.logo_url; });
         tiposF = tiposF.map(t => ({ ...t, marca_logo: t.marca ? (logoMarca[t.marca] || null) : null }));
-        return json(200, { config: await config(), proveedor: prov || null, tipos: tiposF, mias: await firmar(Array.isArray(mias0) ? mias0 : []), puntos: await puntosDe(user.id), esKaf, preguntas: esKaf ? PREGUNTAS : PREGUNTAS_VEND, pregunta_luego: esKaf ? null : PREGUNTA_LUEGO, vendedor: { nombre: perfil.nombre, codigo: perfil.codigo_vendedor } });
+        return json(200, { config: await config(), proveedor: prov || null, tipos: tiposF, mias: await firmar(Array.isArray(mias0) ? mias0 : []), puntos: await puntosDe(user.id), esKaf, preguntas: esKaf ? PREGUNTAS_KAF : PREGUNTAS_VEND, pregunta_luego: esKaf ? PREGUNTA_LUEGO_KAF : PREGUNTA_LUEGO, vendedor: { nombre: perfil.nombre, codigo: perfil.codigo_vendedor } });
       }
 
       if (qp.vista === 'cola') {
