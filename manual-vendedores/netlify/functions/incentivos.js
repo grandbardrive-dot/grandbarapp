@@ -139,9 +139,17 @@ async function plan5T(codigos, nombreDeCod, alcance, op) {
   }
   const p3 = armar(() => true);
   const pMes = armar(f => f >= mesDesde);
-  // Clientes objetivo = los que compran Campari en el trimestre en curso (universo), no la suma de
-  // objetivos por vendedor (que daba 1294). Pedido 10/12/2026. El objetivo por vendedor sigue igual.
-  p3.objetivoTotal = p3.universo; pMes.objetivoTotal = p3.universo;
+  if (alcance === 'vendedor') {
+    // El vendedor ve SU cumplimiento con la misma base que el panel de supervisores (16/12/2026,
+    // Daniel Perez veía 15% en su panel y 10% en el del supervisor): clientes con 4+ de 5 ÷ sus
+    // clientes objetivo (los mismos 131 del supervisor, base del cobro). Las barras por marca
+    // siguen sobre los que compran Campari.
+    [p3, pMes].forEach(p => { const yo = p.porVendedor[0]; if (yo) { p.objetivoTotal = yo.objetivo || 0; p.pct = yo.pct; } });
+  } else {
+    // Clientes objetivo = los que compran Campari en el trimestre en curso (universo), no la suma de
+    // objetivos por vendedor (que daba 1294). Pedido 10/12/2026. El objetivo por vendedor sigue igual.
+    p3.objetivoTotal = p3.universo; pMes.objetivoTotal = p3.universo;
+  }
   return Object.assign({
     id: 'campari5t', nombre: 'Convivencia',
     detalle: 'Convivencia Campari: el objetivo es que cada cliente tenga al menos 4 de las 5 marcas (Aperol, Campari, Cynar, Skyy Inf, Others). Filtrá por trimestre en curso (Q) o mes actual.',
