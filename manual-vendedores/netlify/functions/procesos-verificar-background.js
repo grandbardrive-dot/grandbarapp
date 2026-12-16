@@ -1,5 +1,8 @@
 // ============================================================
-//  GrandBar Hub · Function (scheduled) · procesos-verificar  (16/12/2026)
+//  GrandBar Hub · Function (background) · procesos-verificar-background  (16/12/2026)
+//   La dispara procesos-verificar-cron (ver netlify.toml). El trabajo con el ERP
+//   no entra en los 30 s de una función programada, por eso va en background.
+//  ----------------------------------------------------------
 //   Verificación automática de tareas del Agente de Procesos contra el ERP.
 //   Hoy cubre la tarea de FACTURACIÓN (puesto facturación / Andrea):
 //     el ERP no expone "pedidos pendientes", pero sí las facturas. Si hoy
@@ -80,4 +83,4 @@ exports.handler = async (event) => {
   }
 };
 
-try { module.exports.handler = require('./_errores').conErrores('procesos-verificar', module.exports.handler); } catch (e) {}
+try { module.exports.handler = require('./_errores').conErrores('procesos-verificar-background', module.exports.handler); } catch (e) {}
