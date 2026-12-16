@@ -27,10 +27,12 @@ const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
 const MAN_URL  = 'https://fzaxwuuodseyyinveknn.supabase.co';
 const MAN_ANON = 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
 
-// 5T = las 5 marcas del portfolio Campari (SIN Cinzano desde 11/2026). "Tener la marca" =
+// Convivencia = 6 marcas del portfolio Campari (SIN Cinzano desde 11/2026). Desde el 16/12/2026 Skyy
+// neutro (Skyy Vodka) y Skyy de sabor (Skyy Inf) suman por separado; Others = todo lo demás.
+// (Antes eran 5, con Skyy junto. El nombre "5T" quedó en el código.) "Tener la marca" =
 // que el cliente la haya COMPRADO en el período (se calcula de las ventas con la RPC
 // cobertura_5t del Manual; ya NO se lee el Google Sheet).
-const MARCAS_5T = [['aperol', 'Aperol'], ['campari', 'Campari'], ['cynar', 'Cynar'], ['skyy', 'Skyy Inf'], ['others', 'Others']];
+const MARCAS_5T = [['aperol', 'Aperol'], ['campari', 'Campari'], ['cynar', 'Cynar'], ['skyy_vodka', 'Skyy Vodka'], ['skyy_inf', 'Skyy Inf'], ['others', 'Others']];
 // Objetivo = clientes a los que CADA vendedor puede venderle Campari (su universo real).
 // OFF Mendoza SOLO puede venderle a VINOTECAS (no autoservicios ni tiendas de bebidas), así que
 // su universo es fijo (dato de Comercial, nov-2026): 015 Ojer, 027 Gimenez, 024 Franso, 047 López, 011 Sebastianelli.
@@ -68,7 +70,7 @@ async function clientesDelEquipo(codigos) {
   return out;
 }
 
-// Plan 5T: cobertura de las 5 marcas Campari por cliente, DIRECTO de las ventas
+// Plan 5T: cobertura de las 6 marcas Campari por cliente, DIRECTO de las ventas
 // (RPC cobertura_5t del Manual = última compra de cada marca en el trimestre en curso (desde 10/12/2026; antes 3 meses corridos)).
 // Devuelve dos períodos para filtrar en la UI: '3m' (últimos 3 meses) y 'mes' (mes actual).
 // op.sinDeuda (15/12/2026): para el KAF (función kaf), sin la deuda vencida de los clientes.
@@ -86,7 +88,7 @@ async function plan5T(codigos, nombreDeCod, alcance, op) {
   let rows = [];
   try { rows = await (await man('rpc/cobertura_5t', { method: 'POST', body: '{}' })).json(); } catch (e) {}
   if (!Array.isArray(rows)) rows = [];
-  const porCli = {}; rows.forEach(r => { porCli[r.cliente_codigo] = { aperol: r.aperol, campari: r.campari, cynar: r.cynar, skyy: r.skyy, others: r.others }; });
+  const porCli = {}; rows.forEach(r => { porCli[r.cliente_codigo] = { aperol: r.aperol, campari: r.campari, cynar: r.cynar, skyy_vodka: r.skyy_vodka, skyy_inf: r.skyy_inf, others: r.others }; });
 
   // Deuda vencida (cuenta corriente) por cliente, del sistema de Cobranzas
   // (grandbar-ecommerce, tabla cuentas_cubo, columna vencida > 0). Sirve para
@@ -130,13 +132,13 @@ async function plan5T(codigos, nombreDeCod, alcance, op) {
       if (compraron.has(cod) || !vencidos.has(cod)) continue;
       const v = vmap[info.vcod]; if (v) v.noComprVencida++;
     }
-    // Cumplimiento por vendedor = clientes con 4+ de 5 ÷ SUS clientes que compran Campari (16/12/2026:
+    // Cumplimiento por vendedor = clientes con 4+ de 6 ÷ SUS clientes que compran Campari (16/12/2026:
     // "en convivencia en realidad no tienen clientes objetivo"). Antes era ÷ objetivo (Opción A) y el
     // vendedor veía 15% en su panel y 10% en el del supervisor. `objetivo` queda solo para calcular
     // "No compradores" (su cartera que todavía no compró Campari).
     const porVendedor = Object.values(vmap).map(v => ({ ...v, pct: pct(v.completos, v.clientes) })).sort((a, b) => b.pct - a.pct);
     const objetivoTotal = Object.values(vmap).reduce((a, v) => a + (v.objetivo || 0), 0);
-    // % general = clientes con 4+ de 5 sobre los que COMPRAN Campari (universo), misma base que
+    // % general = clientes con 4+ de 6 sobre los que COMPRAN Campari (universo), misma base que
     // "por marca" (pedido de Josefina 25/11). Es la misma base que el % de cada vendedor.
     return { universo, completos, objetivoTotal, pct: pct(completos, universo), casillerosSi, casillerosTot, porMarca, porVendedor, clientes: filas };
   }
@@ -148,7 +150,7 @@ async function plan5T(codigos, nombreDeCod, alcance, op) {
   p3.objetivoTotal = p3.universo; pMes.objetivoTotal = p3.universo;
   return Object.assign({
     id: 'campari5t', nombre: 'Convivencia',
-    detalle: 'Convivencia Campari: el objetivo es que cada cliente tenga al menos 4 de las 5 marcas (Aperol, Campari, Cynar, Skyy Inf, Others). Filtrá por trimestre en curso (Q) o mes actual.',
+    detalle: 'Convivencia Campari: el objetivo es que cada cliente tenga al menos 4 de las 6 marcas (Aperol, Campari, Cynar, Skyy Vodka, Skyy Inf y Others). Filtrá por trimestre en curso (Q) o mes actual.',
     marcas: MARCAS_5T.map(([k, n]) => ({ k, n })),
     periodos: { '3m': p3, 'mes': pMes },
     avanceTotal: p3.completos, targetTotal: p3.objetivoTotal,
@@ -388,11 +390,11 @@ exports.handler = async (event) => {
         });
         const targetTotal = productos.reduce((a, p) => a + p.target, 0);
         const avanceTotal = productos.reduce((a, p) => a + p.avance, 0);
-        // Anillo = clientes DISTINTOS que compran alguna de las 5 marcas vs objetivo global.
+        // Anillo = clientes DISTINTOS que compran alguna marca Campari vs objetivo global.
         const clientesObj = num(C.objetivo_clientes), clientesAv = num(C.avance_clientes);
         campariPlanes.push({
           id: 'cobertura', nombre: 'Cobertura',
-          detalle: 'Objetivo global de la empresa: clientes que compran Campari (alguna de las 5 marcas) en el Q, y la cobertura por producto.',
+          detalle: 'Objetivo global de la empresa: clientes que compran Campari (alguna de sus marcas) en el Q, y la cobertura por producto.',
           productos, targetTotal, avanceTotal,
           clientesObj, clientesAv, pct: pct(clientesAv, clientesObj),
         });

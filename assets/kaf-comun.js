@@ -1507,7 +1507,7 @@ window.KAF = (function () {
   // ── Convivencia y cobertura (15/12/2026) ───────────────────────────────────
   // Pedido de Facu Llaver: los planes Campari que ven los supervisores en Incentivos.
   //  · Cobertura: objetivo global de la empresa (clientes con compra y por producto).
-  //  · Convivencia: clientes con 4 o más de las 5 marcas, por vendedor de su región.
+  //  · Convivencia: clientes con 4 o más de las 6 marcas, por vendedor de su región.
   // Sin premios en pesos ni deuda vencida (el KAF ve clientes y marcas).
   const EST_PL = { per: '3m', vend: '', q: '', abierto: null };
   const trimestre = () => { const M = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']; const d = new Date(), q = Math.floor(d.getMonth() / 3); return 'Q' + (q + 1) + ' ' + d.getFullYear() + ' (' + M[q * 3] + ' a ' + M[q * 3 + 2] + ')'; };
@@ -1521,14 +1521,14 @@ window.KAF = (function () {
     const region = d.region === 'san_luis' ? 'San Luis' : 'Mendoza';
     const cobHtml = !cob ? '<h2>Cobertura</h2><div class="vacio">Todavía no hay objetivos de Cobertura cargados.</div>'
       : `<h2>Cobertura <small>objetivo global de la empresa · ${esc(trimestre())}</small></h2>
-        <p class="cu-ayuda">Clientes que compran Campari (alguna de las 5 marcas) en el trimestre, y la cobertura por producto. Es el mismo objetivo que ven los supervisores.</p>
+        <p class="cu-ayuda">Clientes que compran Campari (alguna de sus marcas) en el trimestre, y la cobertura por producto. Es el mismo objetivo que ven los supervisores.</p>
         <div class="kpis"><div class="kpi"><div class="k">Clientes con compra</div><div class="v">${num(cob.clientesAv)} <small>de ${num(cob.clientesObj)}</small></div><div class="s">${cob.pct}% del objetivo</div>${barraPct(cob.pct)}</div></div>
         <div class="kpis chicos" style="margin-top:10px">${cob.productos.map(p => `<div class="kpi"><div class="k">${esc(p.nombre)}</div><div class="v">${num(p.avance)} <small>de ${num(p.target)}</small></div><div class="s">${p.pct}%</div>${barraPct(p.pct)}</div>`).join('')}</div>`;
     el.innerHTML = cobHtml + `<h2>Convivencia <small>${esc(region)} · todos los vendedores</small></h2>
-      <p class="cu-ayuda">El objetivo es que cada cliente tenga al menos 4 de las 5 marcas (Aperol, Campari, Cynar, Skyy Inf y Others). Cuenta a los clientes que compraron alguna en el período.</p>
+      <p class="cu-ayuda">El objetivo es que cada cliente tenga al menos 4 de las 6 marcas (Aperol, Campari, Cynar, Skyy Vodka, Skyy Inf y Others). Cuenta a los clientes que compraron alguna en el período.</p>
       <div id="pl-cv"></div>`;
     const box = el.querySelector('#pl-cv');
-    if (!cv) { box.innerHTML = '<div class="vacio">Todavía no hay clientes con compras de las 5 marcas en el trimestre.</div>'; return; }
+    if (!cv) { box.innerHTML = '<div class="vacio">Todavía no hay clientes con compras de marcas Campari en el trimestre.</div>'; return; }
     const marcas = cv.marcas || [];
     const pinta = () => {
       const per = cv.periodos[S.per] || {};
@@ -1541,14 +1541,14 @@ window.KAF = (function () {
           <div class="chips">${marcas.map(m => `<span class="chip ${c.marcas[m.k] ? 'verde' : 'gris'}">${esc(m.n)}</span>`).join('')}</div></div></div>`;
       box.innerHTML = `<div class="barra"><div class="tabs" id="pl-per"><button type="button" data-p="3m" class="${S.per === '3m' ? 'on' : ''}">${esc(trimestre())}</button><button type="button" data-p="mes" class="${S.per === 'mes' ? 'on' : ''}">Este mes</button></div></div>
         ${!per.universo ? '<div class="vacio">Ningún cliente compró estas marcas en el período.</div>' : `
-        <div class="kpis"><div class="kpi"><div class="k">Clientes con 4 o más de 5</div><div class="v">${num(per.completos)} <small>de ${num(per.universo)}</small></div><div class="s">${per.pct}% de los que compran Campari</div>${barraPct(per.pct)}</div></div>
+        <div class="kpis"><div class="kpi"><div class="k">Clientes con 4 o más de 6</div><div class="v">${num(per.completos)} <small>de ${num(per.universo)}</small></div><div class="s">${per.pct}% de los que compran Campari</div>${barraPct(per.pct)}</div></div>
         <h2>Por marca <small>clientes que la compraron</small></h2>
         <div class="kpis chicos">${(per.porMarca || []).map(m => `<div class="kpi"><div class="k">${esc(m.n)}</div><div class="v">${num(m.si)} <small>de ${num(m.tot)}</small></div><div class="s">${m.pct}%</div>${barraPct(m.pct)}</div>`).join('')}</div>
         <h2>Por vendedor <small>tocá uno para ver sus clientes</small></h2>
         <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Vendedor</th><th class="n">Compradores</th><th class="n">Con 4+ marcas</th><th class="n">Cumplimiento</th></tr></thead><tbody>
           ${vends.map(v => `<tr class="click" data-v="${esc(v.codigo)}" style="cursor:pointer${S.vend === v.codigo ? ';background:var(--gold-s)' : ''}"><td><b>${esc(v.nombre)}</b></td><td class="n">${num(v.clientes)}</td><td class="n">${num(v.completos)}</td><td class="n"><b>${v.pct}%</b></td></tr>`).join('')}
         </tbody></table></div>
-        <h2>Clientes <small>los que compraron alguna de las 5 marcas, de menos a más marcas</small></h2>
+        <h2>Clientes <small>los que compraron alguna de las 6 marcas, de menos a más marcas</small></h2>
         <div class="barra">
           <select id="pl-vend" aria-label="Vendedor"><option value="">Todos los vendedores</option>${vends.map(v => `<option value="${esc(v.codigo)}" ${S.vend === v.codigo ? 'selected' : ''}>${esc(v.nombre)}</option>`).join('')}</select>
           <input type="search" id="pl-q" placeholder="Buscar cliente o código…" autocomplete="off" value="${esc(S.q)}">

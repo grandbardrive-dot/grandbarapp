@@ -532,13 +532,15 @@ function renderEquipo() {
 }
 
 // ── Helpers compartidos 5T (nueva estructura: 1 hoja, match por nombre) ──────
-// Las 5 marcas de la Convivencia Campari (mismas que Incentivos; Bulldog y Cinzano van en "Others").
+// Las 6 marcas de la Convivencia Campari (mismas que Incentivos; desde 16/12/2026 Skyy neutro y de
+// sabor van por separado; Bulldog, Cuervo y el resto van en "Others". Cinzano no cuenta).
 const _MARCAS_5T_SUP = [
-  { nombre:'Aperol',   col:'aperol'  },
-  { nombre:'Campari',  col:'campari' },
-  { nombre:'Cynar',    col:'cynar'   },
-  { nombre:'Skyy Inf', col:'skyy'    },
-  { nombre:'Others',   col:'others'  },
+  { nombre:'Aperol',     col:'aperol',     corto:'Aperol'   },
+  { nombre:'Campari',    col:'campari',    corto:'Campari'  },
+  { nombre:'Cynar',      col:'cynar',      corto:'Cynar'    },
+  { nombre:'Skyy Vodka', col:'skyy_vodka', corto:'Skyy'     },
+  { nombre:'Skyy Inf',   col:'skyy_inf',   corto:'Skyy Inf' },
+  { nombre:'Others',     col:'others',     corto:'Others'   },
 ];
 // Trimestre en curso (Q), igual que Incentivos: ej. en diciembre "Q4 2026 · oct a dic".
 function _trim5T(){ const M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic']; const d=new Date(), q=Math.floor(d.getMonth()/3); return 'Q'+(q+1)+' '+d.getFullYear()+' · '+M[q*3]+' a '+M[q*3+2]; }
@@ -653,7 +655,7 @@ async function renderCobertura5T() {
     <div class="det-section">
       <div class="cov-header" style="grid-template-columns:${cols}">
         <span></span><span>Vendedor</span>
-        ${MARCAS.map(m=>`<span style="text-align:center;font-size:9px">${m.nombre.split(' ')[0]}</span>`).join('')}
+        ${MARCAS.map(m=>`<span style="text-align:center;font-size:9px">${m.corto||m.nombre.split(' ')[0]}</span>`).join('')}
       </div>
       ${vendStats.map(vs => `
         <div class="cov-row" style="grid-template-columns:${cols}">
@@ -1086,7 +1088,7 @@ async function renderOw5T() {
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin-bottom:14px">
       <div class="ow-5t-grid ow-5t-hdr" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--azul)">
         <span>Vendedor</span>
-        ${MARCAS.map(m=>`<span style="text-align:center;font-size:9px">${m.nombre.split(' ')[0]}</span>`).join('')}
+        ${MARCAS.map(m=>`<span style="text-align:center;font-size:9px">${m.corto||m.nombre.split(' ')[0]}</span>`).join('')}
       </div>
       ${vendStats.map(vs=>`
         <div class="ow-5t-grid">
