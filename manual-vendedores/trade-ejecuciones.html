@@ -6,104 +6,147 @@
 <meta name="theme-color" content="#0d2230">
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <title>Validar ejecuciones · Trade</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 <style>
-  :root{--navy:#1F447F;--navy-dd:#0f2340;--gold:#CBB86A;--gold-d:#B08D2E;--bg:#F4F1EA;--surface:#fff;--ink:#1F1B16;--ink2:#5f574c;--ink3:#9a9187;--line:rgba(31,68,127,.12);--green:#2D6A4F;--green-bg:#E7F1EC;--red:#C0392B;--red-bg:#FBEAE7;--amber:#9A6B0E;--amber-bg:#FAF0DA}
-  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.45}
-  .wrap{max-width:760px;margin:0 auto;padding-bottom:50px}
-  .hd{background:linear-gradient(185deg,var(--navy),var(--navy-dd));color:#fff;padding:16px 18px 18px;border-bottom:3px solid var(--gold)}
-  .hd h1{font-size:20px;font-weight:800}.hd p{font-size:12.5px;color:rgba(255,255,255,.72)}
-  .filtros{display:flex;gap:7px;padding:12px 16px 4px;flex-wrap:wrap;position:sticky;top:0;background:var(--bg);z-index:5}
-  .fi{padding:8px 13px;border-radius:9px;font-size:12.5px;font-weight:700;color:var(--ink2);background:var(--surface);border:1px solid var(--line);cursor:pointer}
-  .fi.on{background:var(--navy);color:#fff;border-color:var(--navy)}
-  .fi .c{display:inline-block;min-width:18px;text-align:center;background:var(--gold);color:var(--navy-dd);border-radius:20px;font-size:11px;padding:0 5px;margin-left:5px}
-  .list{padding:8px 16px 0}
-  .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:13px}
-  .r1{display:flex;gap:12px;align-items:flex-start}
-  .r1 .ti{flex:1}.r1 .ti b{font-size:15.5px;display:block}.r1 .ti small{font-size:12.5px;color:var(--ink2);display:block;margin-top:1px}
-  .pts-badge{flex:none;background:var(--gold);color:var(--navy-dd);font-weight:800;font-size:13px;border-radius:9px;padding:5px 9px;text-align:center}
-  .pts-badge small{display:block;font-size:10px}
-  .fotos{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
-  .fotos a{width:120px;height:120px;border-radius:10px;overflow:hidden;background:#e7ecf2;display:block}
-  .fotos img{width:100%;height:100%;object-fit:cover}
-  .com{background:#f6f3ee;border-radius:10px;padding:9px 12px;font-size:13px;margin-bottom:10px}
-  .datos{border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:13px}
-  .datos .dt{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--navy);margin-bottom:3px}
-  .datos .fila{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 0;border-top:1px solid rgba(31,68,127,.07)}
-  .datos .dt+.fila{border-top:0}
-  .datos .fila span{color:var(--ink2)}
+  /* Validar ejecuciones (Trade). 16/12/2026: misma estética que Evidencias de acciones
+     (trade-evidencias.html): fondo crema, Inter, filtros en control segmentado, tarjetas
+     en grilla y vacío con borde punteado. Solo interfaz: datos y permisos, igual que antes. */
+  :root{--navy:#0d2230;--navy-2:#14304c;--cream:#f5f1e8;--card:#fff;--ink:#1b2a32;--muted:#6d7d85;--line:#e7ded0;--line2:#eee7d8;
+    --gold:#c0912f;--gold-d:#a97c22;--gold-s:#f7efdc;--green:#2f6f5e;--green-d:#245647;--green-s:#e3efe9;--danger:#b5482d;--danger-s:#f7e1da;--amber:#8a6412;--amber-s:#f8efd6;
+    --blue:#2b5aa3;--blue-s:#e4ecf6;
+    --font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  *{box-sizing:border-box} body{margin:0;font-family:var(--font);background:var(--cream);color:var(--ink);-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  ::selection{background:var(--gold-s);color:var(--ink)}
+  :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .content{max-width:1180px;margin:0 auto;padding:26px 28px 60px}
+  .gb-embed .content{max-width:none}
+  .volver{display:inline-block;font-size:13px;font-weight:600;color:var(--gold-d);margin-bottom:10px}
+  .head h1{font-size:25px;margin:0 0 4px;font-weight:800}
+  .head p{margin:0 0 18px;color:var(--muted);font-size:14px;max-width:70ch}
+  .barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+  .tabs{display:inline-flex;max-width:100%;overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:11px;padding:3px;gap:3px}
+  .tabs button{border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--muted);padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+  .tabs button:hover{color:var(--ink)}
+  .tabs button.on{background:var(--navy);color:#fff}
+  .tabs .n{display:inline-block;min-width:18px;padding:0 6px;margin-left:5px;border-radius:999px;background:var(--gold-s);color:var(--gold-d);font-size:11px;text-align:center}
+  .tabs button.on .n{background:rgba(255,255,255,.2);color:#fff}
+  .cuenta{font-size:13px;color:var(--muted);margin:-6px 0 12px}
+  .btn{border:0;border-radius:10px;padding:9px 14px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .btn.ok{background:var(--green);color:#fff} .btn.claro{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+  .btn.dev{background:var(--gold);color:#2a2007} .btn.no{background:var(--danger);color:#fff}
+  .btn.claro.no{background:#fff;color:var(--danger)}
+  .btn:disabled{opacity:.55;cursor:default}
+  .lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;align-items:start}
+  .ac{background:var(--card);border:1px solid var(--line);border-radius:15px;overflow:hidden;display:flex;flex-direction:column}
+  .ac .top{display:flex;gap:12px;padding:14px 15px 10px}
+  .ac .img{width:64px;height:64px;flex:none;border-radius:10px;background:var(--cream);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--muted)}
+  .ac .img img{max-width:100%;max-height:100%;object-fit:contain}
+  .ac .img svg{width:24px;height:24px}
+  .ac .tit{font-weight:800;font-size:15.5px;line-height:1.25}
+  .ac .prov{font-size:13px;color:var(--muted);margin-top:2px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+  .chip{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--blue-s);color:var(--blue)}
+  .chip.pts{background:var(--gold-s);color:var(--gold-d)}
+  .ac .cuerpo{padding:0 15px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+  .dato{display:grid;grid-template-columns:86px 1fr;gap:8px;font-size:13.5px}
+  .dato .k{color:var(--muted)}
+  .det{background:var(--cream);border-radius:9px;padding:8px 10px;font-size:13px;white-space:pre-wrap;max-height:120px;overflow:auto}
+  .fotos{display:flex;gap:6px;flex-wrap:wrap}
+  .fotos a{width:78px;height:78px;border-radius:9px;overflow:hidden;background:var(--cream);display:block}
+  .fotos img{width:100%;height:100%;object-fit:cover;display:block}
+  .fotos a.vid{display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;color:var(--navy)}
+  .sinfotos{font-size:12.5px;color:var(--muted)}
+  /* Datos de la ejecución: lo que el vendedor (o el KAF) le preguntó al cliente. */
+  .datos{border-top:1px solid var(--line2);margin-top:4px;padding-top:9px}
+  .datos .dt{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+  .datos .fila{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13.5px;padding:3px 0}
+  .datos .fila span{color:var(--muted)}
   .datos .fila b{text-align:right;font-weight:700}
-  .datos .pend{color:var(--amber)}
-  .datos .sube{color:var(--green)}.datos .baja{color:var(--red)}
-  .datos .cu{color:var(--ink3);font-weight:600;font-size:11.5px}
-  .st{display:inline-block;font-size:11px;font-weight:800;border-radius:7px;padding:3px 9px}
-  .st.ap{background:var(--green-bg);color:var(--green)}.st.pe{background:var(--amber-bg);color:var(--amber)}.st.re{background:var(--red-bg);color:var(--red)}
-  .acts{display:flex;gap:8px;margin-top:6px}
-  .btn{flex:1;border-radius:10px;padding:11px;font:inherit;font-size:13px;font-weight:800;cursor:pointer;border:1px solid}
-  .btn.ok{background:var(--green);color:#fff;border-color:var(--green)}
-  .btn.re{background:#fff;color:var(--amber);border-color:var(--amber)}
-  .btn.no{background:#fff;color:var(--red);border-color:var(--red)}
-  .btn:disabled{opacity:.5}
-  .vinfo{font-size:11.5px;color:var(--ink3);margin-top:8px}
-  .empty{text-align:center;color:var(--ink3);font-size:14px;padding:40px 10px}
-  .load{text-align:center;color:var(--ink3);font-size:14px;padding:50px}
-  .ov{position:fixed;inset:0;background:rgba(15,35,64,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+  .datos .pend{color:var(--amber);font-weight:700}
+  .datos .sube{color:var(--green-d)} .datos .baja{color:var(--danger)}
+  .datos .cu{color:var(--muted);font-weight:500;font-size:12px}
+  .pie{display:flex;gap:8px;align-items:center;padding:11px 15px;border-top:1px solid var(--line2);flex-wrap:wrap}
+  .pie .hist{font-size:12.5px;color:var(--muted);flex:1;min-width:140px}
+  .pie .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .pie .acts .btn.ok{grid-column:1/-1}
+  .estado{font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px}
+  .e-pendiente{background:var(--amber-s);color:var(--amber)} .e-aprobada{background:var(--green-s);color:var(--green-d)}
+  .e-rehacer{background:var(--blue-s);color:var(--blue)} .e-rechazada{background:var(--danger-s);color:var(--danger)}
+  .vacio{background:#fff;border:1px dashed var(--line);border-radius:14px;padding:34px 20px;text-align:center;color:var(--muted);font-size:14px}
+  .ov{position:fixed;inset:0;background:rgba(13,34,48,.6);display:flex;align-items:center;justify-content:center;z-index:80;padding:16px}
   .ov[hidden]{display:none}
-  .md{background:#fff;width:100%;max-width:420px;border-radius:16px;padding:18px}
-  .md h3{font-size:16px;margin-bottom:4px}.md p{font-size:13px;color:var(--ink2);margin-bottom:10px}
-  .md textarea{width:100%;border:1.5px solid #dfe3e6;border-radius:10px;padding:10px;font:inherit;font-size:14px;min-height:70px}
-  .md .f{display:flex;gap:8px;margin-top:12px}
+  .modal{background:#fff;border-radius:16px;padding:18px;width:100%;max-width:520px;max-height:92vh;overflow:auto}
+  .modal h3{margin:0 0 4px;font-size:17px} .modal p{margin:0 0 10px;color:var(--muted);font-size:13.5px}
+  .modal textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;font-size:14px;min-height:120px;resize:vertical;color:var(--ink)}
+  .modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+  .modal .msg{font-size:13px;color:var(--danger);margin-top:8px;min-height:16px}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 18px;border-radius:11px;font-size:13.5px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .3s;z-index:90}
+  .toast.show{opacity:1} .toast.err{background:var(--danger)}
+  @media(max-width:900px){ .content{padding:18px 14px 50px} .lista{grid-template-columns:1fr} }
 </style>
+<script>if(/[?&]embed=1\b/.test(location.search))document.documentElement.classList.add('gb-embed')</script>
 </head>
 <body>
-<div class="wrap">
-  <div class="hd"><a href="/trade-evidencias.html" style="color:rgba(255,255,255,.75);font-size:12.5px;text-decoration:none">‹ Panel de Trade</a><h1 style="margin-top:6px">Validar ejecuciones</h1><p>Aprobá las ejecuciones que cumplen el estándar. Si no, pedí rehacerla con un motivo.</p></div>
-  <div class="filtros" id="filtros"></div>
-  <div class="list" id="list"><div class="load">Cargando…</div></div>
+<div class="content">
+  <div class="head">
+    <a class="volver" href="/trade-ejecuciones.html">‹ Panel de Trade</a>
+    <h1>Validar ejecuciones</h1>
+    <p>Aprobá las ejecuciones que cumplen el estándar. Si no, pedí rehacerla con un motivo.</p>
+  </div>
+  <div class="barra"><div class="tabs" id="filtros"></div></div>
+  <div class="cuenta" id="cuenta"></div>
+  <div class="lista" id="list"><div class="vacio">Cargando…</div></div>
 </div>
 
-<div class="ov" id="ov" hidden><div class="md">
+<div class="ov" id="ov" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="ovTit">
   <h3 id="ovTit">Motivo</h3><p id="ovSub"></p>
   <textarea id="ovTxt" placeholder="Qué tiene que corregir el vendedor…"></textarea>
-  <div class="f"><button class="btn" style="background:#fff;color:var(--ink2);border-color:var(--line)" onclick="cerrar()">Cancelar</button><button class="btn no" id="ovOk">Confirmar</button></div>
+  <div class="msg" id="ovMsg"></div>
+  <div class="acts"><button class="btn claro" type="button" id="ovNo">Cancelar</button><button class="btn no" type="button" id="ovOk">Confirmar</button></div>
 </div></div>
+<div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/assets/auth-persist.js?v=2"></script>
 <script>
 const FN='/.netlify/functions/ejecuciones';
 // Adentro del panel de Trade (?embed=1, 16/12/2026) no va el link de volver: está el menú.
-if(new URLSearchParams(location.search).get('embed')==='1'){ const vol=document.querySelector('.hd a'); if(vol) vol.remove(); }
+if(document.documentElement.classList.contains('gb-embed')){ const vol=document.querySelector('.head .volver'); if(vol) vol.remove(); }
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
 let HUBCLI=null, CFG=null, FILTRO='pendiente', PEND=0;
 function hub(){ return HUBCLI=HUBCLI||supabase.createClient('https://xqhyemccbwmzxqzkrtwa.supabase.co','sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc'); }
 async function token(){ try{ const {data}=await hub().auth.getSession(); return data&&data.session&&data.session.access_token||null; }catch(e){ return null; } }
 function fcorta(f){ if(!f) return ''; const p=String(f).slice(0,10).split('-'); return p[2]+'/'+p[1]; }
+const fFecha=v=>v?new Date(v).toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'';
+const fHora=v=>v?new Date(v).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):'';
+function toast(m,err){ const t=$('toast'); t.textContent=m; t.className='toast show'+(err?' err':''); clearTimeout(t._h); t._h=setTimeout(()=>t.className='toast',2800); }
+const CAM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3l1.5-2h9L18 8h3v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const esVideo=u=>/\.(mp4|webm|mov|m4v|3gp)(\?|$)/i.test(String(u||''));
 
-const EST={pendiente:['pe','Pendiente'],aprobada:['ap','Aprobada'],rehacer:['re','Rehacer'],rechazada:['re','No aprobada']};
+const EST={pendiente:'Pendiente',aprobada:'Aprobada',rehacer:'A rehacer',rechazada:'No aprobada'};
 async function cargar(){
   const tok=await token();
-  if(!tok){ document.getElementById('list').innerHTML='<div class="empty">Entrá con tu cuenta de GrandBar para validar.</div>'; return; }
+  if(!tok){ $('list').innerHTML='<div class="vacio">Entrá con tu cuenta de GrandBar para validar.</div>'; $('cuenta').textContent=''; return; }
   let d;
   try{
     const r=await fetch(FN+'?vista=cola&estado='+FILTRO,{headers:{Authorization:'Bearer '+tok}});
     d=await r.json(); if(!r.ok) throw new Error(d.error||'No se pudo cargar.');
-  }catch(e){ document.getElementById('list').innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; }
+  }catch(e){ $('list').innerHTML='<div class="vacio">'+esc(e.message)+'</div>'; $('cuenta').textContent=''; return; }
   CFG=d.config||{valor_punto:100};
   // contador de pendientes (siempre)
   try{ const rp=await fetch(FN+'?vista=cola&estado=pendiente',{headers:{Authorization:'Bearer '+tok}}); const dp=await rp.json(); PEND=(dp.ejecuciones||[]).length; }catch(e){}
   pintarFiltros();
   const l=d.ejecuciones||[];
-  document.getElementById('list').innerHTML = l.length ? l.map(c=>card(c,d.puedeValidar)).join('') : '<div class="empty">No hay ejecuciones '+(FILTRO==='pendiente'?'pendientes. ¡Al día!':'en este estado.')+'</div>';
-  document.querySelectorAll('[data-ap]').forEach(b=>b.onclick=()=>validar(b.dataset.ap,'aprobada'));
-  document.querySelectorAll('[data-re]').forEach(b=>b.onclick=()=>pedirMotivo(b.dataset.re,'rehacer'));
-  document.querySelectorAll('[data-no]').forEach(b=>b.onclick=()=>pedirMotivo(b.dataset.no,'rechazada'));
+  $('cuenta').textContent=l.length+(l.length===1?' ejecución':' ejecuciones');
+  $('list').innerHTML = l.length ? l.map(c=>card(c,d.puedeValidar)).join('') : '<div class="vacio">No hay ejecuciones '+(FILTRO==='pendiente'?'pendientes. ¡Al día!':'en este estado.')+'</div>';
 }
 function pintarFiltros(){
   const fs=[['pendiente','Pendientes',PEND],['aprobada','Aprobadas'],['rehacer','A rehacer'],['rechazada','No aprobadas'],['','Todas']];
-  document.getElementById('filtros').innerHTML=fs.map(f=>'<button class="fi'+(FILTRO===f[0]?' on':'')+'" data-f="'+f[0]+'">'+f[1]+(f[2]?'<span class="c">'+f[2]+'</span>':'')+'</button>').join('');
-  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ FILTRO=b.dataset.f; cargar(); window.scrollTo(0,0); });
+  $('filtros').innerHTML=fs.map(f=>'<button type="button" class="'+(FILTRO===f[0]?'on':'')+'" data-f="'+f[0]+'">'+f[1]+(f.length>2?'<span class="n">'+f[2]+'</span>':'')+'</button>').join('');
 }
+$('filtros').addEventListener('click',ev=>{ const b=ev.target.closest('button[data-f]'); if(!b) return; FILTRO=b.dataset.f; pintarFiltros(); $('list').innerHTML='<div class="vacio">Cargando…</div>'; cargar(); window.scrollTo(0,0); });
 // Datos de la ejecución (lo que el vendedor le preguntó al cliente). Los ve Trade; al proveedor no le llegan.
 // "Con la acción" lo carga el vendedor en la próxima visita (16/12/2026): hasta entonces queda pendiente.
 const ETQ={producto:'Producto / marca',copas_normal:'Vende por semana normalmente',precio_antes:'Precio antes',que_se_hizo:'Qué se hizo',copas_accion:'Con la acción, por semana',precio:'Precio con la acción',botellas:'Botellas que compró por la acción',repetiria:'¿Repetiría?',comentario_cliente:'Comentario del cliente'};
@@ -133,35 +176,68 @@ function datosHTML(c){
   return '<div class="datos"><div class="dt">Datos de la ejecución</div>'+filas.map(f=>'<div class="fila"><span>'+f[0]+'</span><b>'+f[1]+'</b></div>').join('')+'</div>';
 }
 function card(c,puede){
-  const e=EST[c.estado]||['pe',c.estado];
-  const fotos=(c.fotos_url||[]).map(u=>'<a href="'+esc(u)+'" target="_blank"><img src="'+esc(u)+'" alt=""></a>').join('')||'<div style="color:#9bb0c9;font-size:12px">sin fotos</div>';
+  const urls=c.fotos_url||[];
+  const f0=urls.find(u=>!esVideo(u));
+  const fotos=urls.length?'<div class="fotos">'+urls.map((u,i)=>esVideo(u)
+      ?'<a class="vid" href="'+esc(u)+'" target="_blank" rel="noopener" title="Ver el video">Video</a>'
+      :'<a href="'+esc(u)+'" target="_blank" rel="noopener" title="Ver la foto '+(i+1)+'"><img src="'+esc(u)+'" alt="Foto '+(i+1)+'" loading="lazy"></a>').join('')+'</div>'
+    :'<div class="sinfotos">Sin fotos</div>';
   const money='$'+Math.round((c.puntos||0)*(CFG.valor_punto||100)).toLocaleString('es-AR');
-  let acts='';
-  if(c.estado==='pendiente'&&puede) acts='<div class="acts"><button class="btn ok" data-ap="'+c.id+'">✓ Aprobar (+'+(c.puntos||0)+')</button><button class="btn re" data-re="'+c.id+'">↻ Rehacer</button><button class="btn no" data-no="'+c.id+'">✕ No</button></div>';
-  let vinfo='';
-  if(c.estado!=='pendiente') vinfo='<div class="vinfo">'+esc(EST[c.estado]?EST[c.estado][1]:c.estado)+(c.validado_por?' por '+esc(c.validado_por):'')+(c.validado_at?' · '+fcorta(c.validado_at):'')+(c.validacion_comentario?' · "'+esc(c.validacion_comentario)+'"':'')+'</div>';
-  return '<div class="card"><div class="r1"><div class="ti"><b>'+esc(c.tipo_nombre||'Ejecución')+'</b>'+
-    '<small>'+esc(c.vendedor_nombre||c.vendedor_codigo||'')+(c.cliente_nombre?' · '+esc(c.cliente_nombre):'')+' · '+fcorta(c.created_at)+'</small></div>'+
-    '<div style="text-align:right"><span class="st '+e[0]+'">'+e[1]+'</span><div class="pts-badge" style="margin-top:6px">'+(c.puntos||0)+'<small>PTS · '+money+'</small></div></div></div>'+
-    '<div class="fotos">'+fotos+'</div>'+datosHTML(c)+(c.comentario?'<div class="com">'+esc(c.comentario)+'</div>':'')+acts+vinfo+'</div>';
+  const vend=(c.vendedor_nombre||'—')+(c.vendedor_codigo?' ('+c.vendedor_codigo+')':'');
+  let pie;
+  if(c.estado==='pendiente'&&puede){
+    pie='<span class="estado e-pendiente">Pendiente</span><div class="acts">'+
+      '<button class="btn ok" type="button" data-ap="'+esc(c.id)+'">Aprobar (+'+(c.puntos||0)+' pts)</button>'+
+      '<button class="btn claro" type="button" data-re="'+esc(c.id)+'">Pedir rehacer</button>'+
+      '<button class="btn claro no" type="button" data-no="'+esc(c.id)+'">No aprobar</button></div>';
+  } else {
+    const hist=c.estado!=='pendiente'?(c.validado_por?(c.estado==='aprobada'?'Aprobó ':'Validó ')+esc(c.validado_por):'')+(c.validado_at?' el '+fFecha(c.validado_at):''):'';
+    pie='<span class="estado e-'+esc(c.estado)+'">'+esc(EST[c.estado]||c.estado)+'</span><span class="hist">'+hist+'</span>';
+  }
+  return '<div class="ac">'+
+    '<div class="top"><div class="img">'+(f0?'<img src="'+esc(f0)+'" alt="">':CAM)+'</div>'+
+      '<div style="min-width:0"><div class="tit">'+esc(c.tipo_nombre||'Ejecución')+'</div>'+
+      (c.proveedor?'<div class="prov">'+esc(c.proveedor)+'</div>':'')+
+      '<div class="chips"><span class="chip">'+(c.fuente==='kaf'?'KAF':'Vendedor')+'</span>'+(c.fuente==='kaf'?'':'<span class="chip pts">'+(c.puntos||0)+' pts · '+money+'</span>')+'</div></div></div>'+
+    '<div class="cuerpo">'+
+      '<div class="dato"><span class="k">Cliente</span><span><b>'+esc(c.cliente_nombre||'—')+'</b>'+(c.cliente_codigo?' · '+esc(c.cliente_codigo):'')+'</span></div>'+
+      '<div class="dato"><span class="k">'+(c.fuente==='kaf'?'Cargó':'Vendedor')+'</span><span>'+esc(vend)+'</span></div>'+
+      '<div class="dato"><span class="k">Cargada</span><span>'+fFecha(c.created_at)+' '+fHora(c.created_at)+'</span></div>'+
+      (c.comentario?'<div class="det">'+esc(c.comentario)+'</div>':'')+
+      fotos+datosHTML(c)+
+      (c.estado!=='pendiente'&&c.validacion_comentario?'<div class="det">Motivo: '+esc(c.validacion_comentario)+'</div>':'')+
+    '</div>'+
+    '<div class="pie">'+pie+'</div></div>';
 }
+$('list').addEventListener('click',ev=>{
+  const ap=ev.target.closest('[data-ap]'); if(ap){ validar(ap.dataset.ap,'aprobada',null,ap); return; }
+  const re=ev.target.closest('[data-re]'); if(re){ pedirMotivo(re.dataset.re,'rehacer'); return; }
+  const no=ev.target.closest('[data-no]'); if(no){ pedirMotivo(no.dataset.no,'rechazada'); return; }
+});
 let MOT=null;
 function pedirMotivo(id,estado){
   MOT={id,estado};
-  document.getElementById('ovTit').textContent=estado==='rehacer'?'Pedir rehacer':'No aprobar';
-  document.getElementById('ovSub').textContent=estado==='rehacer'?'Contale al vendedor qué corregir para rehacerla.':'Motivo por el que no se aprueba.';
-  document.getElementById('ovTxt').value='';
-  document.getElementById('ov').hidden=false;
+  $('ovTit').textContent=estado==='rehacer'?'Pedir rehacer':'No aprobar';
+  $('ovSub').textContent=estado==='rehacer'?'Contale al vendedor qué corregir para rehacerla.':'Motivo por el que no se aprueba.';
+  $('ovOk').textContent=estado==='rehacer'?'Pedir rehacer':'No aprobar';
+  $('ovOk').className='btn '+(estado==='rehacer'?'dev':'no');
+  $('ovTxt').value=''; $('ovMsg').textContent='';
+  $('ov').hidden=false; setTimeout(()=>$('ovTxt').focus(),30);
 }
-function cerrar(){ document.getElementById('ov').hidden=true; MOT=null; }
-document.getElementById('ovOk').onclick=()=>{ if(!MOT) return; const txt=document.getElementById('ovTxt').value.trim(); if(!txt){ document.getElementById('ovTxt').focus(); return; } validar(MOT.id,MOT.estado,txt); };
-async function validar(id,estado,comentario){
-  const tok=await token(); if(!tok){ alert('Entrá de nuevo.'); return; }
+function cerrar(){ $('ov').hidden=true; MOT=null; }
+$('ovNo').onclick=cerrar;
+$('ov').addEventListener('click',e=>{ if(e.target===$('ov')) cerrar(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('ov').hidden) cerrar(); });
+$('ovOk').onclick=()=>{ if(!MOT) return; const txt=$('ovTxt').value.trim(); if(!txt){ $('ovMsg').textContent='Escribí el motivo para que el vendedor sepa qué corregir.'; $('ovTxt').focus(); return; } validar(MOT.id,MOT.estado,txt,$('ovOk')); };
+async function validar(id,estado,comentario,btn){
+  const tok=await token(); if(!tok){ toast('Tu sesión venció. Entrá de nuevo.',true); return; }
+  if(btn) btn.disabled=true;
   try{
     const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({accion:'validar',id,estado,comentario:comentario||null})});
     const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'No se pudo guardar.');
-    cerrar(); cargar();
-  }catch(e){ alert(e.message||String(e)); }
+    cerrar(); toast(estado==='aprobada'?'Ejecución aprobada':estado==='rehacer'?'Le pediste rehacerla':'Ejecución no aprobada'); cargar();
+  }catch(e){ if($('ov').hidden) toast(e.message||String(e),true); else $('ovMsg').textContent=e.message||String(e); }
+  finally{ if(btn) btn.disabled=false; }
 }
 cargar();
 </script>
