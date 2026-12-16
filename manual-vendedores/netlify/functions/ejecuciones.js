@@ -311,7 +311,7 @@ exports.handler = async (event) => {
         const tit = 'Ejecución para validar';
         const det = tipo.nombre + (cliNombre ? ' · ' + cliNombre : '') + (nueva.vendedor_nombre ? ' · ' + nueva.vendedor_nombre : '');
         const valid = await hub('usuarios?rol=eq.torneo&select=id,activo');
-        for (const u of (Array.isArray(valid) ? valid : []).filter(u => u.activo !== false)) await notificar(u.id, { icono: '🏆', titulo: tit, detalle: det, link: '/manual-vendedores/trade-ejecuciones.html' });
+        for (const u of (Array.isArray(valid) ? valid : []).filter(u => u.activo !== false)) await notificar(u.id, { icono: '🏆', titulo: tit, detalle: det, link: '/trade-ejecuciones.html' });
       }
       return json(200, { ok: true, ejecucion: (await firmar([guardada]))[0] });
     }
