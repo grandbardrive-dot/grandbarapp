@@ -44,34 +44,39 @@ exports.handler = async (event) => {
     const { iso, ddmm } = hoyAR();
 
     // ---- 1) ERP: ¿hubo facturas (FA) emitidas hoy? (las dos empresas) ----
-    let fa = 0, erpOk = false, erpNota = '';
+    let fa = 0, erpOk = false, erpNota = ''; const porEmpresa = [];
     try {
       const ctxs = await loginTodas();
       for (const ctx of ctxs) {
         const jc = await aikon(ctx.urlCuenta + '/IS3/ListarComprobantes', { cuenta: ctx.cuenta, token: ctx.token, FechaDesde: ddmm, FechaHasta: ddmm });
         const lista = Array.isArray(jc.lista) ? jc.lista : (Array.isArray(jc) ? jc : null);
         if (!Array.isArray(lista)) { erpNota = 'ListarComprobantes no devolvió lista (' + JSON.stringify(jc).slice(0, 120) + ')'; continue; }
-        fa += lista.filter(c => /^FA/i.test(String(c.Codigo || '')) && !c.FechaAnulacion).length;
+        const n = lista.filter(c => /^FA/i.test(String(c.Codigo || '')) && !c.FechaAnulacion).length;
+        fa += n; porEmpresa.push('empresa ' + ctx.empresa + ': ' + n);
       }
       erpOk = true;
     } catch (e) { erpNota = 'ERP: ' + ((e && e.message) || String(e)); }
 
     if (!erpOk) return { statusCode: 502, headers, body: JSON.stringify({ ok: false, fecha: iso, error: erpNota }) };
 
-    const condiciones = { erp_facturacion: fa > 0 };
+    // Hora del chequeo (ART) para dejar constancia en la justificación.
+    const horaChequeo = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Mendoza', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+    const detFactura = 'El ERP registró ' + fa + (fa === 1 ? ' factura' : ' facturas') + ' emitida' + (fa === 1 ? '' : 's') + ' hoy (' + porEmpresa.join(' · ') + '). Chequeado a las ' + horaChequeo + ' hs.';
+    const condiciones = { erp_facturacion: { ok: fa > 0, detalle: detFactura } };
 
     // ---- 2) Marcar las tareas 'auto' cuyo ERP ya dio OK (sin pisar lo cargado) ----
     const tareas = await get('procesos_tareas?verificacion=eq.auto&activa=eq.true&select=id,puesto,clave,fuente');
     let marcadas = 0; const detalle = [];
     for (const t of (Array.isArray(tareas) ? tareas : [])) {
-      if (condiciones[t.fuente] !== true) continue;           // esta fuente no la verificamos (o no se cumplió)
+      const cond = condiciones[t.fuente];
+      if (!cond || cond.ok !== true) continue;                // esta fuente no la verificamos (o no se cumplió)
       const roles = Object.keys(ROL_PUESTO).filter(r => ROL_PUESTO[r] === t.puesto);
       if (!roles.length) continue;
       const gente = await get('usuarios?rol=in.(' + roles.map(encodeURIComponent).join(',') + ')&activo=neq.false&select=id');
       for (const u of (Array.isArray(gente) ? gente : [])) {
         const ya = await get('procesos_cumplimiento?usuario_id=eq.' + encodeURIComponent(u.id) + '&tarea_id=eq.' + t.id + '&fecha=eq.' + iso + '&select=id');
         if (Array.isArray(ya) && ya.length) continue;         // ya hay fila (manual o de una corrida previa): no tocar
-        const row = { usuario_id: u.id, puesto: t.puesto, tarea_id: t.id, clave: t.clave, fecha: iso, estado: 'hecha', verificado_por: 'sistema', hecho_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+        const row = { usuario_id: u.id, puesto: t.puesto, tarea_id: t.id, clave: t.clave, fecha: iso, estado: 'hecha', verificado_por: 'sistema', detalle: cond.detalle, hecho_at: new Date().toISOString(), updated_at: new Date().toISOString() };
         const r = await sb('procesos_cumplimiento', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) });
         if (r.ok) { marcadas++; detalle.push(t.clave + '→' + u.id.slice(0, 8)); }
       }

@@ -46,13 +46,13 @@ exports.handler = async (event) => {
 
     async function dia(usuarioId, puesto) {
       const tareas = await hub('procesos_tareas?puesto=eq.' + encodeURIComponent(puesto) + '&activa=eq.true&select=id,clave,nombre,detalle,frecuencia,horarios,verificacion,fuente,orden&order=orden.asc');
-      const cumpl = await hub('procesos_cumplimiento?usuario_id=eq.' + encodeURIComponent(usuarioId) + '&fecha=eq.' + fecha + '&select=tarea_id,estado,verificado_por,comprobante_url,comprobante_nombre,hecho_at');
+      const cumpl = await hub('procesos_cumplimiento?usuario_id=eq.' + encodeURIComponent(usuarioId) + '&fecha=eq.' + fecha + '&select=tarea_id,estado,verificado_por,comprobante_url,comprobante_nombre,detalle,hecho_at');
       const cmap = {}; (Array.isArray(cumpl) ? cumpl : []).forEach(c => { cmap[c.tarea_id] = c; });
       const paths = []; (Array.isArray(cumpl) ? cumpl : []).forEach(c => { if (c.comprobante_url && !/^https?:/i.test(c.comprobante_url)) paths.push(c.comprobante_url); });
       const firm = {};
       if (paths.length) { const r = await st('object/sign/' + BUCKET, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600, paths }) }); const l = r.ok ? await r.json() : []; (Array.isArray(l) ? l : []).forEach(x => { if (x && x.signedURL) firm[x.path] = HUB_URL + '/storage/v1' + x.signedURL; }); }
       return (Array.isArray(tareas) ? tareas : []).map(t => { const c = cmap[t.id] || {}; let url = c.comprobante_url; if (url && !/^https?:/i.test(url)) url = firm[url] || null;
-        return { id: t.id, clave: t.clave, nombre: t.nombre, detalle: t.detalle, frecuencia: t.frecuencia, horarios: t.horarios || [], verificacion: t.verificacion, fuente: t.fuente || null, estado: c.estado || 'pendiente', verificado_por: c.verificado_por || null, comprobante_url: url || null, comprobante_nombre: c.comprobante_nombre || null, hecho_at: c.hecho_at || null }; });
+        return { id: t.id, clave: t.clave, nombre: t.nombre, detalle: t.detalle, frecuencia: t.frecuencia, horarios: t.horarios || [], verificacion: t.verificacion, fuente: t.fuente || null, estado: c.estado || 'pendiente', verificado_por: c.verificado_por || null, comprobante_url: url || null, comprobante_nombre: c.comprobante_nombre || null, detalle: c.detalle || null, hecho_at: c.hecho_at || null }; });
     }
 
     if (event.httpMethod === 'GET') {
