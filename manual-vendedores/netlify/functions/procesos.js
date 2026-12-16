@@ -56,6 +56,15 @@ exports.handler = async (event) => {
     }
 
     if (event.httpMethod === 'GET') {
+      // Panel de jefes: todo el equipo de un puesto, con su avance de hoy
+      if (qp.equipo && VE_TODO.includes(rol)) {
+        const roles = Object.keys(ROL_PUESTO).filter(r => ROL_PUESTO[r] === puestoVer);
+        const filtro = roles.length ? ('rol=in.(' + roles.map(encodeURIComponent).join(',') + ')') : 'rol=eq.__none__';
+        const gente = await hub('usuarios?' + filtro + '&activo=neq.false&select=id,nombre&order=nombre.asc');
+        const equipo = [];
+        for (const g of (Array.isArray(gente) ? gente : [])) equipo.push({ usuario_id: g.id, nombre: g.nombre || '—', tareas: await dia(g.id, puestoVer) });
+        return json(200, { fecha, puesto: puestoVer, soloLectura: true, equipo });
+      }
       const uid = (VE_TODO.includes(rol) && qp.usuario && esUuid(qp.usuario)) ? qp.usuario : user.id;
       const tareas = await dia(uid, puestoVer);
       return json(200, { fecha, puesto: puestoVer, nombre: perfil.nombre, soloLectura: !puestoPropio, tareas });
