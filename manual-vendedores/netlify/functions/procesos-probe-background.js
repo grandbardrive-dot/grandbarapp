@@ -31,7 +31,15 @@ exports.handler = async () => {
       if (Array.isArray(lista)) out[tabla] = { existe: true, filas: lista.length, columnas: lista[0] ? Object.keys(lista[0]) : [], muestra: lista[0] || null };
       else out[tabla] = { existe: false, nota: (r._raw || r._error || JSON.stringify(r).slice(0, 120)) };
     }
-    await guardar({ empresa: ctx.empresa, tablas: out });
+    // ¿Los pedidos son un "comprobante" con otro código? Miramos los prefijos de ayer y hoy.
+    const prefijos = {}; const fechas = [];
+    const d = new Date(); for (let i = 0; i < 2; i++) { const x = new Date(d.getTime() - i * 86400000); fechas.push(`${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`); }
+    for (const f of fechas) {
+      const jc = await aikon(ctx.urlCuenta + '/IS3/ListarComprobantes', { cuenta: ctx.cuenta, token: ctx.token, FechaDesde: f, FechaHasta: f }, 25000);
+      const lista = Array.isArray(jc.lista) ? jc.lista : (Array.isArray(jc) ? jc : []);
+      for (const c of lista) { const cod = String(c.Codigo || '').toUpperCase().replace(/[0-9].*$/, '').slice(0, 4) || '?'; prefijos[cod] = (prefijos[cod] || 0) + 1; }
+    }
+    await guardar({ empresa: ctx.empresa, tablas: out, prefijos_comprobantes: prefijos, fechas });
     return { statusCode: 200, body: JSON.stringify({ ok: true }) };
   } catch (e) {
     await guardar({ error: (e && e.message) || String(e) });
