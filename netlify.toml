@@ -86,6 +86,14 @@
 [functions."stock-sync-cron"]
   schedule = "0 11-23 * * 1-6"
 
+# AGENTE DE PROCESOS · verificación automática contra el ERP. Dos corridas por día,
+# después de cada ventana de facturación (11:00 y 17:00 ART = 14:00 y 20:00 UTC), lun-sáb.
+# Cuenta las facturas (FA) emitidas hoy en las dos empresas; si hubo, marca sola la tarea
+# de Facturación (fuente erp_facturacion) sin pisar lo que la persona cargó a mano.
+# Ver manual-vendedores/netlify/functions/procesos-verificar.js
+[functions."procesos-verificar"]
+  schedule = "0 14,20 * * 1-6"
+
 # INCENTIVO PERNOD RICARD Q4: cada mañana (06:10 ART = 09:10 UTC) recalcula el avance
 # (clientes con compra por marca×canal) leyendo el ERP (empresa 3333) y escribe el snapshot
 # que muestra la sección Incentivos. Dispara incentivo-pernod-background (trabajo pesado).
