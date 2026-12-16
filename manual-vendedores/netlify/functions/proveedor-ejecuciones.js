@@ -85,8 +85,9 @@ exports.handler = async (event) => {
     if (!en) return json(200, { empresa: empresa || null, ejecuciones: [] });
 
     // Ejecuciones aprobadas; se filtran por marca en JS (nombre tolerante, sin acentos).
+    // Sin "resultado": los datos de la ejecución que carga el vendedor los ve Trade, no el proveedor (16/12/2026).
     const r = await fetch(HUB_URL + '/rest/v1/ejecuciones?estado=eq.aprobada'
-      + '&select=id,proveedor,tipo_nombre,cliente_nombre,vendedor_nombre,puntos,fotos,created_at,validado_at,resultado,proveedor_feedback,proveedor_feedback_at'
+      + '&select=id,proveedor,tipo_nombre,cliente_nombre,vendedor_nombre,puntos,fotos,created_at,validado_at,proveedor_feedback,proveedor_feedback_at'
       + '&order=validado_at.desc.nullslast&limit=2000', { headers: cab });
     const todas = r.ok ? await r.json() : [];
     const mias = (Array.isArray(todas) ? todas : []).filter(e => mismaEmpresa(nrmProv(e.proveedor), en));

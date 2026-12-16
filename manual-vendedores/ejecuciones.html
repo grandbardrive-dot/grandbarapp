@@ -114,6 +114,11 @@
   .ev .pp{font-family:'Archivo';font-weight:900;color:var(--red);font-size:22px;line-height:.8}
   .ev .fbnote{margin-top:7px;font-size:12px;color:#1f447f;background:#e9f0fa;border:1px solid #d3e0f3;border-radius:8px;padding:6px 9px;line-height:1.4}
   .ev .fbnote b{font-family:inherit;font-size:12px;text-transform:none;letter-spacing:0;font-weight:800}
+  .ev .res{margin-top:6px;font-size:12px;color:var(--ink)}
+  .ev .res b{font-family:inherit;font-size:12px;text-transform:none;letter-spacing:0;font-weight:800}
+  .ev .lg{align-self:flex-start;margin-top:8px;background:#fff;color:var(--ink);border:1.5px solid var(--ink);font-family:'Archivo';font-weight:800;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:6px 10px;cursor:pointer}
+  .ev .lg:hover{background:var(--ink);color:#fff}
+  .qnota{font-size:12px;color:var(--mut);margin-top:10px;line-height:1.4}
   /* cómo funciona */
   .steps{background:#fff;border:1px solid #d9d2c3;box-shadow:0 8px 18px rgba(0,0,0,.1)}
   .step{display:flex;gap:14px;padding:15px;border-bottom:2px solid var(--ink)}
@@ -197,6 +202,16 @@
     <div class="msg" id="carMsg"></div>
   </div>
   <div class="mfoot"><button class="bigbtn" id="carOk">Enviar ejecución</button></div>
+</div></div>
+<!-- Lo que vendió con la acción: se carga después de la ejecución (16/12/2026) -->
+<div class="ov" id="ovRes" hidden><div class="md">
+  <div class="mh"><b>Lo que vendió con la acción</b><button class="x" data-cerrar="ovRes" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mb">
+    <div class="carbox"><div><b id="resNom"></b><small id="resSub"></small></div></div>
+    <div id="resCampos"></div>
+    <div class="msg" id="resMsg"></div>
+  </div>
+  <div class="mfoot"><button class="bigbtn" id="resOk">Guardar</button></div>
 </div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -385,6 +400,13 @@ function cardTipo(t){
     '<div class="bd"><h3>'+esc(t.nombre)+'</h3><div class="d">'+esc(t.descripcion||'')+'</div></div>'+
     '<div class="acts"><button class="man" data-man="'+t.id+'">'+IC.book+'Manual</button><button class="car" data-car="'+t.id+'">'+IC.cam+'Cargar</button></div></div>';
 }
+// Lo que vendió con la acción no se sabe al cargarla: se completa después (16/12/2026).
+function luegoHTML(e){
+  if(ESKAF||!DATA.pregunta_luego||e.estado==='rechazada') return '';
+  const r=e.resultado||{}, uni=String(r._canal||'').toLowerCase()==='off'?'botellas':'copas/tragos';
+  if(r.copas_accion!=null&&r.copas_accion!=='') return '<div class="res">Con la acción: <b>'+esc(r.copas_accion)+' '+uni+' por semana</b>'+(r.copas_normal!=null&&r.copas_normal!==''?' (antes '+esc(r.copas_normal)+')':'')+'</div>';
+  return '<button type="button" class="lg" data-luego="'+esc(e.id)+'">Cargar lo que vendió</button>';
+}
 function misHTML(){
   const m=DATA.mias||[];
   if(!m.length) return '<div class="empty">Todavía no cargaste ninguna ejecución. Elegí una del catálogo y '+(ESKAF?'cargá el relevamiento.':'sumá tus primeros puntos.')+'</div>';
@@ -394,7 +416,7 @@ function misHTML(){
     const foto=m0?(/\.(mp4|webm|mov|m4v)(\?|$)/i.test(m0)?'<video src="'+esc(m0)+'" muted playsinline></video>':'<img src="'+esc(m0)+'" alt="">'):IC.cam;
     const sub=(e.cliente_nombre?esc(e.cliente_nombre):'Sin cliente')+' · '+fcorta(e.created_at)+(!ESKAF&&e.estado!=='pendiente'&&e.validacion_comentario?' · '+esc(e.validacion_comentario):'');
     const fb=e.proveedor_feedback?'<div class="fbnote"><b>💬 '+esc(e.proveedor_feedback_por||'La marca')+' te comentó:</b> '+esc(e.proveedor_feedback)+'</div>':'';
-    return '<div class="ev"><div class="ph">'+foto+'</div><div class="in"><b>'+esc(e.tipo_nombre||'Ejecución')+'</b><small>'+sub+'</small>'+fb+'</div>'+
+    return '<div class="ev"><div class="ph">'+foto+'</div><div class="in"><b>'+esc(e.tipo_nombre||'Ejecución')+'</b><small>'+sub+'</small>'+fb+luegoHTML(e)+'</div>'+
       '<div class="rt"><span class="st '+st[0]+'">'+st[1]+'</span>'+(!ESKAF&&e.estado==='aprobada'?'<span class="pp">+'+(e.puntos||0)+'</span>':'')+'</div></div>';
   }).join('');
 }
@@ -449,6 +471,7 @@ function abrirCarga(id){
       if(p.seccion&&p.seccion!==sec){ sec=p.seccion; html+='<div class="qsec">'+esc(sec)+'</div>'; }
       html+='<label class="lb" style="margin-top:7px" for="q_'+p.k+'">'+esc(qText(p.t))+'</label><input class="in" id="q_'+p.k+'" '+(p.tipo==='num'?'type="number" inputmode="decimal" min="0"':'maxlength="'+(p.max||200)+'"')+'>';
     });
+    if(DATA.pregunta_luego) html+='<div class="qnota">Lo que vendió con la acción no se sabe hoy: lo cargás en la próxima visita a este cliente (o desde Mis ejecuciones).</div>';
     html+='</div>'; q.innerHTML=html;
   } else q.innerHTML='';
   pintarFotos(); abrir('ovCar');
@@ -507,6 +530,41 @@ async function enviar(){
   }catch(e){ msg.textContent=e.message||String(e); }
   finally{ btn.disabled=false; btn.textContent=t0; }
 }
+// Completar lo que vendió con la acción (Mis ejecuciones).
+function qTextCanal(t,canal){
+  return String(canal||'').toLowerCase()==='off'?String(t).replace(/copas\s*\/\s*tragos/gi,'botellas').replace(/copas/gi,'botellas').replace(/tragos/gi,'botellas'):String(t);
+}
+let RES=null;
+function abrirResultado(id){
+  const e=(DATA.mias||[]).find(x=>x.id===id); if(!e) return; RES=e;
+  const r=e.resultado||{}, canal=r._canal||'', uni=String(canal).toLowerCase()==='off'?'botellas':'copas/tragos';
+  document.getElementById('resNom').textContent=e.tipo_nombre||'Ejecución';
+  document.getElementById('resSub').textContent=(e.cliente_nombre||'Sin cliente')+' · '+fcorta(e.created_at)+(r.producto?' · '+r.producto:'');
+  let h='';
+  if(r.copas_normal==null||r.copas_normal==='') h+='<label class="lb" for="resNormal">'+esc(qTextCanal('¿Cuántas copas/tragos vendía por semana antes de la acción?',canal))+'</label><input class="in" id="resNormal" type="number" inputmode="decimal" min="0">';
+  else h+='<div class="qnota" style="margin-top:4px">Antes de la acción vendía <b>'+esc(r.copas_normal)+' '+uni+'</b> por semana.</div>';
+  h+='<label class="lb" for="resAccion">'+esc(qTextCanal((DATA.pregunta_luego||{}).t||'¿Cuántas copas/tragos vendió por semana con la acción?',canal))+'</label><input class="in" id="resAccion" type="number" inputmode="decimal" min="0">';
+  document.getElementById('resCampos').innerHTML=h; document.getElementById('resMsg').textContent='';
+  abrir('ovRes'); setTimeout(()=>{ const i=document.getElementById('resAccion'); if(i) i.focus(); },60);
+}
+async function guardarResultado(){
+  const e=RES; if(!e) return;
+  const msg=document.getElementById('resMsg'), btn=document.getElementById('resOk');
+  const va=(document.getElementById('resAccion')||{}).value, vn=(document.getElementById('resNormal')||{}).value;
+  if(va==null||String(va).trim()===''){ msg.textContent='Poné cuántas vendió por semana con la acción.'; return; }
+  btn.disabled=true; const t0=btn.textContent; btn.textContent='Guardando…'; msg.textContent='';
+  try{
+    const tok=await token(); if(!tok) throw new Error('Tu sesión venció. Entrá de nuevo desde el Portal.');
+    const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},
+      body:JSON.stringify({accion:'resultado',id:e.id,copas_accion:va,copas_normal:(vn!=null&&String(vn).trim()!=='')?vn:null})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(d.error||'No se pudo guardar.');
+    e.resultado=d.resultado||e.resultado;
+    cerrar('ovRes');
+    const mis=document.getElementById('mis'); if(mis) mis.innerHTML=misHTML();
+  }catch(err){ msg.textContent=err.message||String(err); }
+  finally{ btn.disabled=false; btn.textContent=t0; }
+}
 async function cargarCartera(){
   try{
     let v=null; try{ v=JSON.parse(sessionStorage.getItem('vendedor')||'null'); }catch(e){}
@@ -520,7 +578,9 @@ async function cargarCartera(){
 }
 document.getElementById('carFile').addEventListener('change',e=>{ sumarFotos(e.target.files); e.target.value=''; });
 document.getElementById('carOk').addEventListener('click',enviar);
+document.getElementById('resOk').addEventListener('click',guardarResultado);
 document.addEventListener('click',e=>{
+  const lg=e.target.closest&&e.target.closest('[data-luego]'); if(lg){ abrirResultado(lg.dataset.luego); return; }
   const x=e.target.closest&&e.target.closest('.ov .x'); if(x){ const ov=x.closest('.ov'); if(ov){ cerrar(ov.id); } return; }
   const ov=e.target.closest&&e.target.closest('.ov'); if(ov && e.target===ov) cerrar(ov.id);
 });

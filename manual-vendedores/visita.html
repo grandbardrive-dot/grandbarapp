@@ -521,6 +521,15 @@
   .vis-intro ul { margin:6px 0 0; padding-left:18px; }
   .vis-intro li { margin:2px 0; }
   .vis-intro .herr-btn { margin-top:8px; }
+  /* Lo que vendió con la acción: se carga en la visita siguiente a la ejecución (16/12/2026) */
+  .ejv-luego { background:#FBF5E6; border:1px solid #ecdcb0; border-radius:10px; padding:10px 12px; margin:10px 0 12px; font-size:12px; color:#6b4e0c; line-height:1.4; }
+  .ejv-luego > b { color:#5a3f06; }
+  .ejv-pend { background:var(--surface,#fff); border:1px solid var(--border,rgba(31,68,127,.13)); border-radius:9px; padding:9px 11px; margin-top:8px; color:var(--text,#1A1814); }
+  .ejv-pend .t { font-size:12.5px; font-weight:700; }
+  .ejv-pend .s { display:block; font-size:11.5px; color:var(--text2,#5f574c); margin-top:4px; }
+  .ejv-pend .fila { display:flex; gap:8px; align-items:center; margin-top:4px; }
+  .ejv-pend .fila .fb-in { flex:1; margin-top:0; }
+  .ejv-pend .fila .herr-btn { width:auto; flex:none; margin-top:0; }
   .vis-nota { font-size:12.5px; color:var(--text,#1A1814); margin-top:6px; line-height:1.4; }
   .vis-foto { width:100%; max-height:150px; object-fit:cover; border-radius:8px; margin-top:8px; display:block; }
   .vis-acts { display:flex; gap:7px; flex-wrap:wrap; margin-top:9px; }
@@ -3046,6 +3055,7 @@ body { background:transparent !important; }
     cargarSeccionesEspeciales();
     cargarReservas();   // Beneficios exclusivos: estado de las reservas de este cliente (30/11/2026)
     cargarVisPendientesIntro();   // Oportunidades de visibilidad sin ejecutar de visitas anteriores (30/11/2026)
+    cargarEjvPendientesIntro();   // Ejecuciones de visitas anteriores sin "lo que vendió con la acción" (16/12/2026)
     // Evidencias de las acciones de Luciana: botón en cada acción y, en la Introducción,
     // lo que se cerró en visitas anteriores y todavía no tiene fotos (14/10/2026).
     if (window.GBEvid) GBEvid.init({ cliente, token: _hubToken, sb, toast: showToast })
@@ -3262,7 +3272,7 @@ body { background:transparent !important; }
     return `
       ${planesHtml}
       <div class="checks-zone">
-        ${esIntro(sec) ? `<div id="oport-venta-slot"></div><div id="vis-pendientes-intro"></div><div id="gbev-pendientes"></div><div id="minuta-anterior"></div><div id="oportunidades-intro"></div>` : ''}
+        ${esIntro(sec) ? `<div id="oport-venta-slot"></div><div id="vis-pendientes-intro"></div><div id="ejv-pendientes-intro"></div><div id="gbev-pendientes"></div><div id="minuta-anterior"></div><div id="oportunidades-intro"></div>` : ''}
         ${calcHtml}
         ${especialHtml}
         ${sec.especial !== 'acciones_mensuales' ? `<div id="acm-${sec.id}"></div>` : ''}
@@ -6336,6 +6346,76 @@ body { background:transparent !important; }
     return String(canalTipo || '').toLowerCase() === 'off'
       ? String(t).replace(/copas\s*\/\s*tragos/gi, 'botellas').replace(/copas/gi, 'botellas').replace(/tragos/gi, 'botellas') : String(t);
   }
+  // ═══ LO QUE VENDIÓ CON LA ACCIÓN (16/12/2026) ═══
+  // No se sabe al cargar la ejecución: se pregunta en la próxima visita al cliente. Pendientes =
+  // ejecuciones de este cliente cargadas otro día (últimos 90), no rechazadas y sin "con la acción".
+  // Aparecen en la Introducción y arriba de Evidencias. Lo ve Trade; al proveedor no le llega.
+  const _ejvSinCeros = v => String(v == null ? '' : v).trim().replace(/^0+/, '');
+  function _ejvEsDeEsteCliente(x){
+    const cod = _ejvSinCeros(cliente && cliente.codigo_cliente);
+    if (cod && x.cliente_codigo && _ejvSinCeros(x.cliente_codigo) === cod) return true;
+    const nom = String(x.cliente_nombre || '').trim();
+    if (nom && nom.toLowerCase() === String((cliente && cliente.nombre) || '').trim().toLowerCase()) return true;
+    const m = /^\(?\s*(\d{3,6})\s*\)?(?=\s|-|$)/.exec(nom);   // escrito a mano: "(05154) La Estafeta" o "3115"
+    return !!(cod && m && _ejvSinCeros(m[1]) === cod);
+  }
+  function _ejvPendientes(d){
+    if (!d || d.esKaf || !d.pregunta_luego) return [];
+    const dia = f => new Date(f).toLocaleDateString('en-CA');
+    const hoy = dia(Date.now()), lim = Date.now() - 90 * 86400000;
+    return (d.mias || []).filter(x => _ejvEsDeEsteCliente(x) && x.estado !== 'rechazada'
+      && !(x.resultado && x.resultado.copas_accion != null && x.resultado.copas_accion !== '')
+      && dia(x.created_at) < hoy && new Date(x.created_at).getTime() >= lim);
+  }
+  function _ejvPendHtml(lista, ctx){
+    const preg = (_ejv.data && _ejv.data.pregunta_luego) || { t: '¿Cuántas copas/tragos vendió por semana con la acción?' };
+    return lista.map(x => {
+      const r = x.resultado || {}, canal = r._canal || '';
+      const uni = String(canal).toLowerCase() === 'off' ? 'botellas' : 'copas/tragos';
+      const id = esc(x.id + '-' + ctx);
+      const normal = (r.copas_normal != null && r.copas_normal !== '')
+        ? `<span class="s">Antes de la acción vendía ${esc(r.copas_normal)} ${uni} por semana.</span>`
+        : `<label class="s" for="ejvl-n-${id}">${esc(_ejvTexto('¿Cuántas copas/tragos vendía por semana antes de la acción?', canal))}</label><div class="fila"><input class="fb-in" id="ejvl-n-${id}" type="number" inputmode="decimal" min="0"></div>`;
+      return `<div class="ejv-pend"><div class="t">${esc(x.tipo_nombre || 'Ejecución')}</div>
+        <span class="s">Cargada el ${new Date(x.created_at).toLocaleDateString('es-AR')}${r.producto ? ' · ' + esc(r.producto) : ''}</span>${normal}
+        <label class="s" for="ejvl-a-${id}">${esc(_ejvTexto(preg.t, canal))}</label>
+        <div class="fila"><input class="fb-in" id="ejvl-a-${id}" type="number" inputmode="decimal" min="0"><button type="button" class="herr-btn" onclick="ejvGuardarLuego('${esc(x.id)}','${esc(ctx)}',this)">Guardar</button></div>
+        <div class="herr-note" id="ejvl-m-${id}" style="display:none"></div></div>`;
+    }).join('');
+  }
+  function _ejvPendTitulo(n){ return n === 1 ? 'Cargá lo que vendió con la acción' : 'Cargá lo que vendió con ' + n + ' acciones'; }
+  function _ejvPendBloque(pend, secId){
+    return `<div class="ejv-luego" style="margin-top:0"><b>${_ejvPendTitulo(pend.length)}</b> que cargaste en visitas anteriores.
+      Preguntale al cliente cuánto vendió por semana. Lo ve Trade.${_ejvPendHtml(pend, 's' + secId)}</div>`;
+  }
+  async function cargarEjvPendientesIntro(){
+    const el = document.getElementById('ejv-pendientes-intro'); if (!el) return;
+    const pend = _ejvPendientes(await _ejvDatos());
+    el.innerHTML = pend.length ? `<div class="ejv-luego"><b>${_ejvPendTitulo(pend.length)}</b> que cargaste en visitas anteriores.
+      Preguntale al cliente cuánto vendió por semana. Lo ve Trade.${_ejvPendHtml(pend, 'intro')}</div>` : '';
+  }
+  async function ejvGuardarLuego(ejId, ctx, btn){
+    const id = ejId + '-' + ctx;
+    const va = (document.getElementById('ejvl-a-' + id) || {}).value, vn = (document.getElementById('ejvl-n-' + id) || {}).value;
+    const msg = document.getElementById('ejvl-m-' + id);
+    const decir = t => { if (msg) { msg.style.display = t ? '' : 'none'; msg.textContent = t || ''; } };
+    if (va == null || String(va).trim() === '') { decir('Poné cuántas vendió por semana con la acción.'); return; }
+    btn.disabled = true; const t0 = btn.textContent; btn.textContent = 'Guardando…'; decir('');
+    try {
+      const tok = await _hubToken();
+      if (!tok) throw new Error('Tu sesión venció. Entrá de nuevo al manual desde el Portal.');
+      const r = await fetch('/.netlify/functions/ejecuciones', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'resultado', id: ejId, copas_accion: va, copas_normal: (vn != null && String(vn).trim() !== '') ? vn : null }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'No se pudo guardar.');
+      showToast('✓ Quedó cargado lo que vendió con la acción', 'success');
+      await _ejvDatos(true);
+      // Se vuelve a pintar donde esté: en la Introducción y arriba de Evidencias.
+      cargarEjvPendientesIntro();
+      const pend = _ejvPendientes(_ejv.data);
+      document.querySelectorAll('[data-ejv-pend]').forEach(box => { box.innerHTML = pend.length ? _ejvPendBloque(pend, box.dataset.ejvPend) : ''; });
+    } catch (e) { decir(e.message || String(e)); btn.disabled = false; btn.textContent = t0; }
+  }
   async function cargarEvidencias(secId){
     const el = document.getElementById('ev-'+secId); if (!el) return;
     let entregas = [];
@@ -6387,7 +6467,7 @@ body { background:transparent !important; }
     }
 
     // Las ejecuciones de este cliente que ya cargaste (las devuelve la función con las fotos firmadas).
-    const mias = (d && d.mias ? d.mias : []).filter(x => String(x.cliente_nombre || '').trim().toLowerCase() === String(cliente.nombre || '').trim().toLowerCase());
+    const mias = (d && d.mias ? d.mias : []).filter(_ejvEsDeEsteCliente);
     const miasHtml = mias.length ? `<div class="fb-label" style="margin-top:14px">Evidencias cargadas como ejecución</div><div class="ev-grid">` + mias.map(x => {
       const e = _EJV_EST[x.estado] || [x.estado, 'var(--text3)'];
       const f = (x.fotos_url || [])[0];
@@ -6397,7 +6477,9 @@ body { background:transparent !important; }
     const evisHtml = evis.length ? `<div class="fb-label" style="margin-top:14px">Evidencias anteriores</div><div class="ev-grid">` + evis.map(v => `
       <a class="ev-thumb" href="${esc(v.foto_url)}" target="_blank" rel="noopener"><img src="${esc(v.foto_url)}" loading="lazy" alt=""><span>${esc(v.material||'Material')}</span></a>`).join('') + `</div>` : '';
 
-    el.innerHTML = entregasHtml + `<div class="fb-label" style="margin-top:${entregas.length ? 14 : 0}px">Cargar evidencia</div>` + formHtml + miasHtml + evisHtml;
+    const pend = _ejvPendientes(d);
+    el.innerHTML = `<div data-ejv-pend="${esc(secId)}">${pend.length ? _ejvPendBloque(pend, secId) : ''}</div>`
+      + entregasHtml + `<div class="fb-label" style="margin-top:${entregas.length ? 14 : 0}px">Cargar evidencia</div>` + formHtml + miasHtml + evisHtml;
     _ejv.fotos[secId] = [];
   }
   function ejvTipo(secId){
@@ -6410,7 +6492,8 @@ body { background:transparent !important; }
     const box = document.getElementById('ejv-preg-'+secId);
     if (box) box.innerHTML = (t && preg.length) ? `<div class="fb-label">Datos de la ejecución <span style="text-transform:none;font-weight:600">(preguntale al cliente)</span></div>` + preg.map(p =>
       `<label style="display:block;font-size:12px;color:var(--text2);margin-top:7px" for="ejv-q-${secId}-${p.k}">${esc(_ejvTexto(p.t, t.canal))}</label>
-       <input class="fb-in" id="ejv-q-${secId}-${p.k}" ${p.tipo === 'num' ? 'type="number" inputmode="decimal" min="0"' : 'maxlength="' + (p.max || 200) + '"'}>`).join('') : '';
+       <input class="fb-in" id="ejv-q-${secId}-${p.k}" ${p.tipo === 'num' ? 'type="number" inputmode="decimal" min="0"' : 'maxlength="' + (p.max || 200) + '"'}>`).join('')
+       + (_ejv.data.pregunta_luego ? '<div class="herr-note" style="margin-top:8px">Lo que vendió con la acción no se sabe hoy: se carga en la próxima visita a este cliente.</div>' : '') : '';
   }
   // Botón "📷 Evidencia" de un material entregado: abre el formulario con el material en el comentario.
   function evFoto(secId, material){

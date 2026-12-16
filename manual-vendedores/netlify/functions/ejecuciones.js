@@ -42,12 +42,14 @@ const PREGUNTAS = [
   { k: 'repetiria', t: '¿Repetiría la acción?', tipo: 'texto', max: 20, seccion: 'Resultado' },
   { k: 'comentario_cliente', t: 'Comentario del cliente', tipo: 'texto', max: 400, seccion: 'Resultado' },
 ];
-// El vendedor carga poco (en la visita no hay tiempo): 3 datos y el resultado se calcula solo.
+// El vendedor carga poco (en la visita no hay tiempo): 2 datos al cargar la ejecución.
+// Lo que vendió con la acción no se sabe en el momento (16/12/2026): lo carga después, en la
+// próxima visita al cliente o desde Mis ejecuciones (acción "resultado"); el levante se calcula solo.
 const PREGUNTAS_VEND = [
   { k: 'producto', t: '¿Qué producto/marca se trabajó?', tipo: 'texto', max: 60 },
   { k: 'copas_normal', t: '¿Cuántas copas/tragos vende por semana normalmente?', tipo: 'num' },
-  { k: 'copas_accion', t: '¿Cuántas vendió con la acción?', tipo: 'num' },
 ];
+const PREGUNTA_LUEGO = { k: 'copas_accion', t: '¿Cuántas copas/tragos vendió por semana con la acción?', tipo: 'num' };
 function limpiarResultado(r) {
   if (!r || typeof r !== 'object') return null;
   const out = {}; let hay = false;
@@ -191,13 +193,13 @@ exports.handler = async (event) => {
         if (esKaf && provKaf && prov && !matchProv(prov)) return json(403, { error: 'Solo ves las ejecuciones de ' + provKaf + '.' });
         const fProv = prov ? '&proveedor=eq.' + encodeURIComponent(prov) : '';
         const tipos = await hub('ejecuciones_tipos?activo=eq.true' + fProv + fCanal + '&select=id,proveedor,marca,nombre,categoria,canal,descripcion,puntos,icono,manual_objetivo,manual_si,manual_no,foto_si,foto_no,orden&order=orden.asc,nombre.asc');
-        const mias0 = await hub('ejecuciones?usuario_id=eq.' + encodeURIComponent(user.id) + fProv + '&select=id,tipo_nombre,proveedor,puntos,cliente_nombre,fotos,estado,validacion_comentario,resultado,created_at,validado_at,proveedor_feedback,proveedor_feedback_por,proveedor_feedback_at&order=created_at.desc&limit=100');
+        const mias0 = await hub('ejecuciones?usuario_id=eq.' + encodeURIComponent(user.id) + fProv + '&select=id,tipo_nombre,proveedor,puntos,cliente_nombre,cliente_codigo,fotos,estado,validacion_comentario,resultado,created_at,validado_at,proveedor_feedback,proveedor_feedback_por,proveedor_feedback_at&order=created_at.desc&limit=100');
         let tiposF = (esKaf && provKaf) ? (Array.isArray(tipos) ? tipos : []).filter(t => matchProv(t.proveedor)) : (Array.isArray(tipos) ? tipos : []);
         // Logo por marca (para dividir el catálogo por marca en el front).
         const marcasLogo = await hub('ejecuciones_marcas?select=marca,logo_url');
         const logoMarca = {}; (Array.isArray(marcasLogo) ? marcasLogo : []).forEach(m => { if (m.marca) logoMarca[m.marca] = m.logo_url; });
         tiposF = tiposF.map(t => ({ ...t, marca_logo: t.marca ? (logoMarca[t.marca] || null) : null }));
-        return json(200, { config: await config(), proveedor: prov || null, tipos: tiposF, mias: await firmar(Array.isArray(mias0) ? mias0 : []), puntos: await puntosDe(user.id), esKaf, preguntas: esKaf ? PREGUNTAS : PREGUNTAS_VEND, vendedor: { nombre: perfil.nombre, codigo: perfil.codigo_vendedor } });
+        return json(200, { config: await config(), proveedor: prov || null, tipos: tiposF, mias: await firmar(Array.isArray(mias0) ? mias0 : []), puntos: await puntosDe(user.id), esKaf, preguntas: esKaf ? PREGUNTAS : PREGUNTAS_VEND, pregunta_luego: esKaf ? null : PREGUNTA_LUEGO, vendedor: { nombre: perfil.nombre, codigo: perfil.codigo_vendedor } });
       }
 
       if (qp.vista === 'cola') {
@@ -262,6 +264,16 @@ exports.handler = async (event) => {
       // Cliente: opcional para el vendedor; obligatorio para el KAF.
       let cli = null;
       if (b.cliente_codigo && /^[\w-]{1,20}$/.test(String(b.cliente_codigo))) cli = (await man('clientes?codigo_cliente=eq.' + encodeURIComponent(b.cliente_codigo) + '&select=id,codigo_cliente,nombre'))[0] || null;
+      // Código escrito a mano ("(05154) La Estafeta" o "3115"): se busca el cliente por ese código,
+      // así la ejecución le aparece en la próxima visita a ese cliente (16/12/2026).
+      if (!cli && b.cliente_nombre) {
+        const mc = /^\(?\s*(\d{3,6})\s*\)?(?=\s|-|$)/.exec(String(b.cliente_nombre).trim());
+        if (mc) {
+          const n = mc[1].replace(/^0+/, '') || '0';
+          const cands = [...new Set([mc[1], n.padStart(5, '0'), n])];
+          cli = (await man('clientes?codigo_cliente=in.(' + cands.join(',') + ')&select=id,codigo_cliente,nombre&limit=1'))[0] || null;
+        }
+      }
       const cliNombre = cli ? cli.nombre : texto(b.cliente_nombre, 200);
       if (esKaf && !cliNombre) return json(400, { error: 'Elegí el punto de venta.' });
       const resultado = limpiarResultado(b.resultado);
@@ -314,6 +326,38 @@ exports.handler = async (event) => {
         for (const u of (Array.isArray(valid) ? valid : []).filter(u => u.activo !== false)) await notificar(u.id, { icono: '🏆', titulo: tit, detalle: det, link: '/trade-ejecuciones.html' });
       }
       return json(200, { ok: true, ejecucion: (await firmar([guardada]))[0] });
+    }
+
+    // ============ Lo que vendió con la acción (vendedor, 16/12/2026) ============
+    // No se sabe al cargar la ejecución: quien la cargó lo completa en la próxima visita (o desde
+    // Mis ejecuciones), con lo normal si no lo había puesto. El levante se recalcula. Lo ve Trade.
+    if (b.accion === 'resultado') {
+      if (!esUuid(b.id)) return json(400, { error: 'Falta la ejecución.' });
+      const f = (await hub('ejecuciones?id=eq.' + b.id + '&select=id,usuario_id,estado,tipo_id,resultado'))[0];
+      if (!f || f.usuario_id !== user.id) return json(403, { error: 'Solo quien cargó la ejecución puede completar lo que vendió.' });
+      if (f.estado === 'rechazada') return json(400, { error: 'Esa ejecución no fue aprobada: no hace falta cargar lo que vendió.' });
+      const vacio = v => v == null || String(v).trim() === '';
+      const accion = Number(b.copas_accion);
+      if (vacio(b.copas_accion) || !Number.isFinite(accion) || accion < 0) return json(400, { error: 'Poné cuántas vendió por semana con la acción.' });
+      const res = Object.assign({}, (f.resultado && typeof f.resultado === 'object') ? f.resultado : {});
+      res.copas_accion = accion;
+      const normal = Number(b.copas_normal);
+      if (!vacio(b.copas_normal) && Number.isFinite(normal) && normal >= 0) res.copas_normal = normal;
+      const prod = texto(b.producto, 60);
+      if (prod && !res.producto) res.producto = prod;
+      if (res.copas_normal != null) {
+        const base = Number(res.copas_normal);
+        res.uplift = Math.round((accion - base) * 10) / 10;
+        res.uplift_pct = base > 0 ? Math.round((accion / base - 1) * 100) : null;
+      }
+      if (!res._canal && esUuid(f.tipo_id)) {
+        const tp = (await hub('ejecuciones_tipos?id=eq.' + f.tipo_id + '&select=canal'))[0];
+        if (tp && tp.canal) res._canal = String(tp.canal).toLowerCase();
+      }
+      res.accion_cargada = new Date().toISOString();
+      const r = await sb('ejecuciones?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ resultado: res }) });
+      if (!r.ok) return json(502, { error: 'No se pudo guardar. Probá de nuevo.' });
+      return json(200, { ok: true, resultado: res });
     }
 
     // ============ Validar (Trade) ============
@@ -397,7 +441,9 @@ exports.handler = async (event) => {
       const filas = await hub('ejecuciones?proveedor=eq.' + encodeURIComponent(prov) + '&estado=eq.aprobada&created_at=gte.' + desde + '&created_at=lt.' + hasta + '&select=tipo_nombre,cliente_nombre,vendedor_nombre,fuente,comentario,resultado,fotos,created_at&order=created_at.asc&limit=2000');
       const datos = (Array.isArray(filas) ? filas : []).map(f => ({
         tipo_nombre: f.tipo_nombre, cliente_nombre: f.cliente_nombre, vendedor_nombre: f.vendedor_nombre,
-        fuente: f.fuente, comentario: f.comentario, resultado: f.resultado, fotos: f.fotos || [], created_at: f.created_at,
+        // Lo que carga el vendedor (producto, cuánto vende, cuánto vendió) lo ve Trade, no el proveedor
+        // (16/12/2026): en el deck van solo los datos del KAF; los demás los completa el equipo.
+        fuente: f.fuente, comentario: f.comentario, resultado: f.fuente === 'vendedor' ? null : f.resultado, fotos: f.fotos || [], created_at: f.created_at,
       }));
       const MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
       const titulo = texto(b.titulo, 160) || ('Ejecuciones ' + MES[mm - 1] + ' ' + yy);

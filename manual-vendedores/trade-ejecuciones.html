@@ -27,6 +27,15 @@
   .fotos a{width:120px;height:120px;border-radius:10px;overflow:hidden;background:#e7ecf2;display:block}
   .fotos img{width:100%;height:100%;object-fit:cover}
   .com{background:#f6f3ee;border-radius:10px;padding:9px 12px;font-size:13px;margin-bottom:10px}
+  .datos{border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:13px}
+  .datos .dt{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--navy);margin-bottom:3px}
+  .datos .fila{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 0;border-top:1px solid rgba(31,68,127,.07)}
+  .datos .dt+.fila{border-top:0}
+  .datos .fila span{color:var(--ink2)}
+  .datos .fila b{text-align:right;font-weight:700}
+  .datos .pend{color:var(--amber)}
+  .datos .sube{color:var(--green)}.datos .baja{color:var(--red)}
+  .datos .cu{color:var(--ink3);font-weight:600;font-size:11.5px}
   .st{display:inline-block;font-size:11px;font-weight:800;border-radius:7px;padding:3px 9px}
   .st.ap{background:var(--green-bg);color:var(--green)}.st.pe{background:var(--amber-bg);color:var(--amber)}.st.re{background:var(--red-bg);color:var(--red)}
   .acts{display:flex;gap:8px;margin-top:6px}
@@ -95,6 +104,34 @@ function pintarFiltros(){
   document.getElementById('filtros').innerHTML=fs.map(f=>'<button class="fi'+(FILTRO===f[0]?' on':'')+'" data-f="'+f[0]+'">'+f[1]+(f[2]?'<span class="c">'+f[2]+'</span>':'')+'</button>').join('');
   document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ FILTRO=b.dataset.f; cargar(); window.scrollTo(0,0); });
 }
+// Datos de la ejecución (lo que el vendedor le preguntó al cliente). Los ve Trade; al proveedor no le llegan.
+// "Con la acción" lo carga el vendedor en la próxima visita (16/12/2026): hasta entonces queda pendiente.
+const ETQ={producto:'Producto / marca',copas_normal:'Vende por semana normalmente',precio_antes:'Precio antes',que_se_hizo:'Qué se hizo',copas_accion:'Con la acción, por semana',precio:'Precio con la acción',botellas:'Botellas que compró por la acción',repetiria:'¿Repetiría?',comentario_cliente:'Comentario del cliente'};
+function datosHTML(c){
+  const r=(c.resultado&&typeof c.resultado==='object')?c.resultado:{};
+  const uni=String(r._canal||'').toLowerCase()==='off'?'botellas':'copas/tragos';
+  const num=v=>Number(v).toLocaleString('es-AR');
+  const hay=v=>v!=null&&v!=='';
+  const filas=[];
+  Object.keys(ETQ).forEach(k=>{
+    const v=r[k];
+    if(k==='copas_accion'){
+      if(hay(v)){
+        let lv='';
+        if(hay(r.uplift)&&hay(r.copas_normal)){ const u=Number(r.uplift); lv=' <span class="'+(u>=0?'sube':'baja')+'">('+(u>=0?'+':'')+num(u)+(hay(r.uplift_pct)?' · '+(r.uplift_pct>=0?'+':'')+r.uplift_pct+'%':'')+')</span>'; }
+        filas.push([ETQ[k],num(v)+' '+uni+lv+(r.accion_cargada?' <span class="cu">· cargado el '+fcorta(r.accion_cargada)+'</span>':'')]);
+      } else if(c.fuente!=='kaf'&&c.estado!=='rechazada') filas.push([ETQ[k],'<span class="pend">Pendiente: lo carga el vendedor en la próxima visita</span>']);
+      return;
+    }
+    if(!hay(v)) return;
+    if(k==='copas_normal') filas.push([ETQ[k],num(v)+' '+uni]);
+    else if(k==='precio_antes'||k==='precio') filas.push([ETQ[k],'$'+num(v)]);
+    else if(k==='botellas') filas.push([ETQ[k],num(v)]);
+    else filas.push([ETQ[k],esc(v)]);
+  });
+  if(!filas.length) return '';
+  return '<div class="datos"><div class="dt">Datos de la ejecución</div>'+filas.map(f=>'<div class="fila"><span>'+f[0]+'</span><b>'+f[1]+'</b></div>').join('')+'</div>';
+}
 function card(c,puede){
   const e=EST[c.estado]||['pe',c.estado];
   const fotos=(c.fotos_url||[]).map(u=>'<a href="'+esc(u)+'" target="_blank"><img src="'+esc(u)+'" alt=""></a>').join('')||'<div style="color:#9bb0c9;font-size:12px">sin fotos</div>';
@@ -106,7 +143,7 @@ function card(c,puede){
   return '<div class="card"><div class="r1"><div class="ti"><b>'+esc(c.tipo_nombre||'Ejecución')+'</b>'+
     '<small>'+esc(c.vendedor_nombre||c.vendedor_codigo||'')+(c.cliente_nombre?' · '+esc(c.cliente_nombre):'')+' · '+fcorta(c.created_at)+'</small></div>'+
     '<div style="text-align:right"><span class="st '+e[0]+'">'+e[1]+'</span><div class="pts-badge" style="margin-top:6px">'+(c.puntos||0)+'<small>PTS · '+money+'</small></div></div></div>'+
-    '<div class="fotos">'+fotos+'</div>'+(c.comentario?'<div class="com">'+esc(c.comentario)+'</div>':'')+acts+vinfo+'</div>';
+    '<div class="fotos">'+fotos+'</div>'+datosHTML(c)+(c.comentario?'<div class="com">'+esc(c.comentario)+'</div>':'')+acts+vinfo+'</div>';
 }
 let MOT=null;
 function pedirMotivo(id,estado){
