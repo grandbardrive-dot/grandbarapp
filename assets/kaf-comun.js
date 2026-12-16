@@ -425,6 +425,17 @@ window.KAF = (function () {
   const sinCeros = v => String(v == null ? '' : v).trim().replace(/^0+/, '');
   const txCanal = (t, canal) => String(canal || '').toLowerCase() === 'off'
     ? String(t).replace(/copas\s*\/\s*tragos/gi, 'botellas').replace(/copas/gi, 'botellas').replace(/tragos/gi, 'botellas') : String(t);
+  // Un campo del Resultado (16/12/2026: el KAF carga todo el Resultado en la visita siguiente).
+  const campoEjv = (p, canal) => {
+    const lb = esc(txCanal(p.t, canal)) + (p.k === 'copas_accion' ? '' : ' <small>(opcional)</small>');
+    let inp;
+    if (/^precio/.test(p.k)) inp = `<input inputmode="numeric" placeholder="$" data-ejv-k="${esc(p.k)}">`;
+    else if (p.tipo === 'num') inp = `<input type="number" inputmode="decimal" min="0" data-ejv-k="${esc(p.k)}">`;
+    else if (p.k === 'repetiria') inp = '<select data-ejv-k="repetiria"><option value="">Elegí</option><option>Sí</option><option>No</option><option>Tal vez</option></select>';
+    else if ((p.max || 0) > 100) inp = `<textarea maxlength="${p.max}" data-ejv-k="${esc(p.k)}"></textarea>`;
+    else inp = `<input maxlength="${p.max || 60}" data-ejv-k="${esc(p.k)}">`;
+    return `<label class="campo"><span>${lb}</span>${inp}</label>`;
+  };
   async function ejvPendientesVisita(box, c) {
     if (!box || !c) return;
     let d = null;
@@ -434,6 +445,7 @@ window.KAF = (function () {
       if (r.ok) d = await r.json();
     } catch (e) { d = null; }
     if (!d || !d.pregunta_luego) { box.innerHTML = ''; return; }
+    const luego = (d.preguntas_luego && d.preguntas_luego.length) ? d.preguntas_luego : [d.pregunta_luego];
     const cod = sinCeros(c.c), nom = nrmCli(c.n);
     const dia = f => isoLocal(new Date(f)), hoy = dia(Date.now()), lim = Date.now() - 90 * 864e5;
     const esDeEste = x => {
@@ -447,30 +459,31 @@ window.KAF = (function () {
       && !(x.resultado && x.resultado.copas_accion != null && x.resultado.copas_accion !== '')
       && dia(x.created_at) < hoy && new Date(x.created_at).getTime() >= lim);
     if (!pend.length) { box.innerHTML = ''; return; }
-    box.innerHTML = `<section class="kv-sec kv-ejv"><div class="kv-t"><b>Lo que vendió durante la acción</b><small>${pend.length === 1 ? 'Una ejecución que cargaste' : pend.length + ' ejecuciones que cargaste'} en visitas anteriores. Preguntale al cliente y cargalo: va a la presentación de la marca.</small></div>
+    box.innerHTML = `<section class="kv-sec kv-ejv"><div class="kv-t"><b>Resultado de la acción</b><small>${pend.length === 1 ? 'Una ejecución que cargaste' : pend.length + ' ejecuciones que cargaste'} en visitas anteriores. Preguntale al cliente cómo le fue y cargalo: va a la presentación de la marca.</small></div>
       ${pend.map(x => {
         const r = x.resultado || {}, canal = r._canal || '', uni = String(canal).toLowerCase() === 'off' ? 'botellas' : 'copas/tragos';
         const sinNormal = r.copas_normal == null || r.copas_normal === '';
         return `<div class="kv-ejv-it" data-ejv="${esc(x.id)}"><div class="kv-ejv-h"><b>${esc(x.tipo_nombre || 'Ejecución')}</b>
           <small>Cargada el ${esc(new Date(x.created_at).toLocaleDateString('es-AR'))}${r.producto ? ' · ' + esc(r.producto) : ''}${sinNormal ? '' : ' · antes vendía ' + esc(r.copas_normal) + ' ' + uni + ' por semana'}</small></div>
           ${sinNormal ? `<label class="campo"><span>${esc(txCanal('¿Cuántas copas/tragos vendía por semana antes de la acción?', canal))}</span><input type="number" inputmode="decimal" min="0" data-ejv-normal></label>` : ''}
-          <label class="campo"><span>${esc(txCanal(d.pregunta_luego.t, canal))}</span><input type="number" inputmode="decimal" min="0" data-ejv-accion></label>
+          ${luego.filter(p => p.k === 'copas_accion' || r[p.k] == null || r[p.k] === '').map(p => campoEjv(p, canal)).join('')}
           <div class="msg" data-ejv-msg></div>
           <button class="btn ok chico" type="button" data-ejv-guardar>Guardar</button></div>`;
       }).join('')}</section>`;
     box.onclick = async e => {
       const b = e.target.closest('[data-ejv-guardar]'); if (!b) return;
       const it = b.closest('[data-ejv]'), msg = it.querySelector('[data-ejv-msg]');
-      const va = (it.querySelector('[data-ejv-accion]') || {}).value, vn = (it.querySelector('[data-ejv-normal]') || {}).value;
+      const va = (it.querySelector('[data-ejv-k="copas_accion"]') || {}).value, vn = (it.querySelector('[data-ejv-normal]') || {}).value;
       if (va == null || String(va).trim() === '') { msg.textContent = 'Poné cuántas vendió durante la acción.'; return; }
       b.disabled = true; b.textContent = 'Guardando…'; msg.textContent = '';
       try {
         const tok = await token(); if (!tok) throw new Error('Tu sesión venció. Entrá de nuevo.');
         const r = await fetch(FN_EJ, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ accion: 'resultado', id: it.dataset.ejv, copas_accion: va, copas_normal: (vn != null && String(vn).trim() !== '') ? vn : null }) });
+          body: JSON.stringify(Object.assign({ accion: 'resultado', id: it.dataset.ejv, copas_accion: va, copas_normal: (vn != null && String(vn).trim() !== '') ? vn : null },
+            ...[...it.querySelectorAll('[data-ejv-k]')].filter(x => x.dataset.ejvK !== 'copas_accion' && String(x.value).trim() !== '').map(x => ({ [x.dataset.ejvK]: x.value })))) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'No se pudo guardar.');
-        toast('Quedó cargado lo que vendió durante la acción.');
+        toast('Quedó cargado el resultado de la acción.');
         ejvPendientesVisita(box, c);
       } catch (er) { msg.textContent = er.message; b.disabled = false; b.textContent = 'Guardar'; }
     };

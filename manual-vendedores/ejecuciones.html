@@ -205,7 +205,7 @@
 </div></div>
 <!-- Lo que vendió con la acción: se carga después de la ejecución (16/12/2026) -->
 <div class="ov" id="ovRes" hidden><div class="md">
-  <div class="mh"><b>Lo que vendió con la acción</b><button class="x" data-cerrar="ovRes" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mh"><b id="resTit">Lo que vendió con la acción</b><button class="x" data-cerrar="ovRes" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="mb">
     <div class="carbox"><div><b id="resNom"></b><small id="resSub"></small></div></div>
     <div id="resCampos"></div>
@@ -405,7 +405,7 @@ function luegoHTML(e){
   if(!DATA.pregunta_luego||e.estado==='rechazada') return '';
   const r=e.resultado||{}, uni=String(r._canal||'').toLowerCase()==='off'?'botellas':'copas/tragos';
   if(r.copas_accion!=null&&r.copas_accion!=='') return '<div class="res">'+(ESKAF?'Durante la acción':'Con la acción')+': <b>'+esc(r.copas_accion)+' '+uni+(ESKAF?'':' por semana')+'</b>'+(r.copas_normal!=null&&r.copas_normal!==''?' (antes '+esc(r.copas_normal)+' por semana)':'')+'</div>';
-  return '<button type="button" class="lg" data-luego="'+esc(e.id)+'">Cargar lo que vendió</button>';
+  return '<button type="button" class="lg" data-luego="'+esc(e.id)+'">'+(ESKAF?'Cargar el resultado':'Cargar lo que vendió')+'</button>';
 }
 function misHTML(){
   const m=DATA.mias||[];
@@ -424,7 +424,7 @@ function comoHTML(){
   const s=ESKAF?[
     ['Entrá al punto de venta','Elegí la ejecución y mirá el manual Esto sí / Esto no.'],
     ['Sacá la foto','De frente, con buena luz. Hasta 3 fotos.'],
-    ['Cargá el resultado','Preguntale al cliente cuánto vendía antes, el precio, etc. Lo que vendió durante la acción lo cargás en la próxima visita.'],
+    ['Cargá cómo estaba antes','Preguntale al cliente cuánto vendía y a qué precio, y anotá qué se hizo. El resultado (lo que vendió durante la acción, el precio, las botellas, si la repetiría y su comentario) lo cargás en la próxima visita.'],
     ['Va a la presentación','Todo lo que cargás se junta en el deck del mes de la marca.']
   ]:[
     ['Elegí la ejecución','Mirá el manual Esto sí / Esto no para dejarla bien lograda.'],
@@ -471,7 +471,7 @@ function abrirCarga(id){
       if(p.seccion&&p.seccion!==sec){ sec=p.seccion; html+='<div class="qsec">'+esc(sec)+'</div>'; }
       html+='<label class="lb" style="margin-top:7px" for="q_'+p.k+'">'+esc(qText(p.t))+'</label><input class="in" id="q_'+p.k+'" '+(p.tipo==='num'?'type="number" inputmode="decimal" min="0"':'maxlength="'+(p.max||200)+'"')+'>';
     });
-    if(DATA.pregunta_luego) html+='<div class="qnota">Lo que vendió con la acción no se sabe hoy: lo cargás en la próxima visita a este cliente (o desde Mis ejecuciones).</div>';
+    if(DATA.pregunta_luego) html+='<div class="qnota">'+(ESKAF?'El resultado (lo que vendió durante la acción, el precio, las botellas, si la repetiría y el comentario del cliente) no se sabe hoy: lo cargás en la próxima visita a este punto de venta (o desde Mis ejecuciones).':'Lo que vendió con la acción no se sabe hoy: lo cargás en la próxima visita a este cliente (o desde Mis ejecuciones).')+'</div>';
     html+='</div>'; q.innerHTML=html;
   } else q.innerHTML='';
   pintarFotos(); abrir('ovCar');
@@ -535,28 +535,42 @@ function qTextCanal(t,canal){
   return String(canal||'').toLowerCase()==='off'?String(t).replace(/copas\s*\/\s*tragos/gi,'botellas').replace(/copas/gi,'botellas').replace(/tragos/gi,'botellas'):String(t);
 }
 let RES=null;
+// Lo que se carga después: para el vendedor, lo que vendió; para el KAF, todo el Resultado (16/12/2026).
+function preguntasLuego(){ const l=DATA.preguntas_luego; return (l&&l.length)?l:[DATA.pregunta_luego||{k:'copas_accion',t:'¿Cuántas copas/tragos vendió por semana con la acción?',tipo:'num'}]; }
+function campoLuego(p,canal){
+  const id='res_'+p.k, lb='<label class="lb" for="'+id+'">'+esc(qTextCanal(p.t,canal))+(p.k==='copas_accion'?'':' <small>(opcional)</small>')+'</label>';
+  if(/^precio/.test(p.k)) return lb+'<input class="in" id="'+id+'" inputmode="numeric" placeholder="$">';
+  if(p.tipo==='num') return lb+'<input class="in" id="'+id+'" type="number" inputmode="decimal" min="0">';
+  if(p.k==='repetiria') return lb+'<select class="in" id="'+id+'"><option value="">Elegí</option><option>Sí</option><option>No</option><option>Tal vez</option></select>';
+  if((p.max||0)>100) return lb+'<textarea class="in" id="'+id+'" maxlength="'+p.max+'"></textarea>';
+  return lb+'<input class="in" id="'+id+'" maxlength="'+(p.max||60)+'">';
+}
 function abrirResultado(id){
   const e=(DATA.mias||[]).find(x=>x.id===id); if(!e) return; RES=e;
   const r=e.resultado||{}, canal=r._canal||'', uni=String(canal).toLowerCase()==='off'?'botellas':'copas/tragos';
+  document.getElementById('resTit').textContent=ESKAF?'Resultado de la acción':'Lo que vendió con la acción';
   document.getElementById('resNom').textContent=e.tipo_nombre||'Ejecución';
   document.getElementById('resSub').textContent=(e.cliente_nombre||'Sin cliente')+' · '+fcorta(e.created_at)+(r.producto?' · '+r.producto:'');
   let h='';
   if(r.copas_normal==null||r.copas_normal==='') h+='<label class="lb" for="resNormal">'+esc(qTextCanal('¿Cuántas copas/tragos vendía por semana antes de la acción?',canal))+'</label><input class="in" id="resNormal" type="number" inputmode="decimal" min="0">';
   else h+='<div class="qnota" style="margin-top:4px">Antes de la acción vendía <b>'+esc(r.copas_normal)+' '+uni+'</b> por semana.</div>';
-  h+='<label class="lb" for="resAccion">'+esc(qTextCanal((DATA.pregunta_luego||{}).t||'¿Cuántas copas/tragos vendió por semana con la acción?',canal))+'</label><input class="in" id="resAccion" type="number" inputmode="decimal" min="0">';
+  // Lo que ya respondió (de antes de este cambio) no se vuelve a pedir.
+  preguntasLuego().filter(p=>p.k==='copas_accion'||r[p.k]==null||r[p.k]==='').forEach(p=>{ h+=campoLuego(p,canal); });
   document.getElementById('resCampos').innerHTML=h; document.getElementById('resMsg').textContent='';
-  abrir('ovRes'); setTimeout(()=>{ const i=document.getElementById('resAccion'); if(i) i.focus(); },60);
+  abrir('ovRes'); setTimeout(()=>{ const i=document.getElementById('res_copas_accion'); if(i) i.focus(); },60);
 }
 async function guardarResultado(){
   const e=RES; if(!e) return;
   const msg=document.getElementById('resMsg'), btn=document.getElementById('resOk');
-  const va=(document.getElementById('resAccion')||{}).value, vn=(document.getElementById('resNormal')||{}).value;
-  if(va==null||String(va).trim()===''){ msg.textContent='Poné cuántas vendió por semana con la acción.'; return; }
+  const va=(document.getElementById('res_copas_accion')||{}).value, vn=(document.getElementById('resNormal')||{}).value;
+  if(va==null||String(va).trim()===''){ msg.textContent=ESKAF?'Poné cuántas vendió durante la acción.':'Poné cuántas vendió por semana con la acción.'; return; }
+  const body={accion:'resultado',id:e.id,copas_accion:va,copas_normal:(vn!=null&&String(vn).trim()!=='')?vn:null};
+  preguntasLuego().forEach(p=>{ if(p.k==='copas_accion') return; const el=document.getElementById('res_'+p.k); if(el&&String(el.value).trim()!=='') body[p.k]=el.value; });
   btn.disabled=true; const t0=btn.textContent; btn.textContent='Guardando…'; msg.textContent='';
   try{
     const tok=await token(); if(!tok) throw new Error('Tu sesión venció. Entrá de nuevo desde el Portal.');
     const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},
-      body:JSON.stringify({accion:'resultado',id:e.id,copas_accion:va,copas_normal:(vn!=null&&String(vn).trim()!=='')?vn:null})});
+      body:JSON.stringify(body)});
     const d=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(d.error||'No se pudo guardar.');
     e.resultado=d.resultado||e.resultado;

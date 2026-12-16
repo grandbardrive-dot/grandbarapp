@@ -50,9 +50,12 @@ const PREGUNTAS_VEND = [
   { k: 'copas_normal', t: '¿Cuántas copas/tragos vende por semana normalmente?', tipo: 'num' },
 ];
 const PREGUNTA_LUEGO = { k: 'copas_accion', t: '¿Cuántas copas/tragos vendió por semana con la acción?', tipo: 'num' };
-// El KAF igual (16/12/2026): responde todo al cargar menos "durante la acción", que va en la visita siguiente.
-const PREGUNTAS_KAF = PREGUNTAS.filter(p => p.k !== 'copas_accion');
-const PREGUNTA_LUEGO_KAF = PREGUNTAS.find(p => p.k === 'copas_accion');
+// El KAF igual (16/12/2026): al cargar responde Antecedente y Qué se hizo; todo el Resultado (lo que
+// vendió durante la acción, precio, botellas, si la repetiría y el comentario del cliente) va en la
+// visita siguiente. Solo "durante la acción" es obligatoria.
+const PREGUNTAS_KAF = PREGUNTAS.filter(p => p.seccion !== 'Resultado');
+const PREGUNTAS_LUEGO_KAF = PREGUNTAS.filter(p => p.seccion === 'Resultado');
+const PREGUNTA_LUEGO_KAF = PREGUNTAS_LUEGO_KAF.find(p => p.k === 'copas_accion');
 function limpiarResultado(r) {
   if (!r || typeof r !== 'object') return null;
   const out = {}; let hay = false;
@@ -75,6 +78,8 @@ const esUuid = v => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 const intOf = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; };
 const numOf = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 const arrTxt = (v, max, n) => (Array.isArray(v) ? v : []).map(x => texto(x, max)).filter(Boolean).slice(0, n || 30);
+// Precio escrito a mano: "7.500" o "$ 7.500,50" son pesos con punto de miles (no 7,5).
+const aPesos = v => { let s = String(v == null ? '' : v).replace(/[$\s]/g, ''); if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, ''); return Number(s.replace(',', '.')); };
 const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 
 // Firma las fotos/videos de la carpeta privada (las que ya son URL pública pasan tal cual).
@@ -202,7 +207,7 @@ exports.handler = async (event) => {
         const marcasLogo = await hub('ejecuciones_marcas?select=marca,logo_url');
         const logoMarca = {}; (Array.isArray(marcasLogo) ? marcasLogo : []).forEach(m => { if (m.marca) logoMarca[m.marca] = m.logo_url; });
         tiposF = tiposF.map(t => ({ ...t, marca_logo: t.marca ? (logoMarca[t.marca] || null) : null }));
-        return json(200, { config: await config(), proveedor: prov || null, tipos: tiposF, mias: await firmar(Array.isArray(mias0) ? mias0 : []), puntos: await puntosDe(user.id), esKaf, preguntas: esKaf ? PREGUNTAS_KAF : PREGUNTAS_VEND, pregunta_luego: esKaf ? PREGUNTA_LUEGO_KAF : PREGUNTA_LUEGO, vendedor: { nombre: perfil.nombre, codigo: perfil.codigo_vendedor } });
+        return json(200, { config: await config(), proveedor: prov || null, tipos: tiposF, mias: await firmar(Array.isArray(mias0) ? mias0 : []), puntos: await puntosDe(user.id), esKaf, preguntas: esKaf ? PREGUNTAS_KAF : PREGUNTAS_VEND, pregunta_luego: esKaf ? PREGUNTA_LUEGO_KAF : PREGUNTA_LUEGO, preguntas_luego: esKaf ? PREGUNTAS_LUEGO_KAF : [PREGUNTA_LUEGO], vendedor: { nombre: perfil.nombre, codigo: perfil.codigo_vendedor } });
       }
 
       if (qp.vista === 'cola') {
@@ -341,13 +346,19 @@ exports.handler = async (event) => {
       if (f.estado === 'rechazada') return json(400, { error: 'Esa ejecución no fue aprobada: no hace falta cargar lo que vendió.' });
       const vacio = v => v == null || String(v).trim() === '';
       const accion = Number(b.copas_accion);
-      if (vacio(b.copas_accion) || !Number.isFinite(accion) || accion < 0) return json(400, { error: 'Poné cuántas vendió por semana con la acción.' });
+      if (vacio(b.copas_accion) || !Number.isFinite(accion) || accion < 0) return json(400, { error: esKaf ? 'Poné cuántas vendió durante la acción.' : 'Poné cuántas vendió por semana con la acción.' });
       const res = Object.assign({}, (f.resultado && typeof f.resultado === 'object') ? f.resultado : {});
       res.copas_accion = accion;
       const normal = Number(b.copas_normal);
       if (!vacio(b.copas_normal) && Number.isFinite(normal) && normal >= 0) res.copas_normal = normal;
       const prod = texto(b.producto, 60);
       if (prod && !res.producto) res.producto = prod;
+      // El resto del Resultado (lo carga el KAF): precio, botellas, repetiría, comentario del cliente. Opcional.
+      for (const p of PREGUNTAS) {
+        if (p.seccion !== 'Resultado' || p.k === 'copas_accion' || vacio(b[p.k])) continue;
+        if (p.tipo === 'num') { const n = /^precio/.test(p.k) ? aPesos(b[p.k]) : Number(b[p.k]); if (Number.isFinite(n) && n >= 0) res[p.k] = n; }
+        else { const t = texto(b[p.k], p.max || 200); if (t) res[p.k] = t; }
+      }
       if (res.copas_normal != null) {
         const base = Number(res.copas_normal);
         res.uplift = Math.round((accion - base) * 10) / 10;
