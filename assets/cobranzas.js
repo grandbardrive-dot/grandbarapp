@@ -467,7 +467,7 @@ async function cobFicha(codigo) {
 
     cq('f-cont').innerHTML = `
       <div class="head"><div><h1>${cesc(c.nombre || c.codigo)}</h1>
-        <div class="head-sub">Código ${cesc(c.codigo)}${c.vendedor ? ' · ' + cesc(c.vendedor) : ''}${c.equipo ? ' · ' + cesc(c.equipo) : ''}</div></div></div>
+        <div class="head-sub">${c.nombre ? cesc(c.nombre) + ' · ' : ''}Código ${cesc(c.codigo)}${c.vendedor ? ' · Vendedor: ' + cesc(c.vendedor_nombre || c.vendedor) : ''}${c.equipo ? ' · Equipo ' + cesc(c.equipo) : ''}</div></div></div>
 
       <div class="pd-acts" style="margin-top:4px">
         ${tel && !cobSoloLectura() ? `<a class="cb-b ok" href="https://wa.me/${cesc(tel)}" target="_blank" rel="noopener">💬 Escribirle por WhatsApp</a>` : ''}

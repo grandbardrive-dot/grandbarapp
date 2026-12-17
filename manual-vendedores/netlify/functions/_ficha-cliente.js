@@ -7,6 +7,8 @@
 //  avisos de efectivo, y lo que el cliente subió y reclamó.
 //  leer(path) → filas de la base de Cobranzas (service role); [] si falla.
 // ============================================================
+const MAN_URL = 'https://fzaxwuuodseyyinveknn.supabase.co';
+const MAN_ANON = 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
 async function fichaCliente(leer, codigo) {
   const cod = encodeURIComponent(codigo);
   const [cuenta, facturas, ficha, cobros] = await Promise.all([
@@ -28,7 +30,19 @@ async function fichaCliente(leer, codigo) {
       leer('reclamos?select=id,asunto,factura,estado,updated_at&cliente_id=eq.' + id + '&order=updated_at.desc&limit=20'),
     ]);
   }
-  return { cuenta: cuenta[0] || null, facturas, ficha: cli, comprobantes, reclamos, cobros };
+  // Nombre del vendedor de la cuenta (17/12/2026): CUBO guarda el código ("007" o "7");
+  // el nombre está en el proyecto del manual, que se lee con la clave pública.
+  const c0 = cuenta[0] || null;
+  if (c0 && c0.vendedor) {
+    const raw = String(c0.vendedor).trim(), pad = raw.replace(/^0+/, '').padStart(3, '0');
+    try {
+      const r = await fetch(MAN_URL + '/rest/v1/vendedores?select=codigo,nombre&codigo=in.(' + [...new Set([raw, pad])].map(encodeURIComponent).join(',') + ')&limit=2',
+        { headers: { apikey: MAN_ANON, Authorization: 'Bearer ' + MAN_ANON } });
+      const v = r.ok ? (await r.json()).find(x => x && x.nombre) : null;
+      if (v) c0.vendedor_nombre = v.nombre;
+    } catch (e) { /* sin nombre: queda el código */ }
+  }
+  return { cuenta: c0, facturas, ficha: cli, comprobantes, reclamos, cobros };
 }
 
 module.exports = { fichaCliente };
