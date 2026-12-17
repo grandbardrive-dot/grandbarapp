@@ -2,16 +2,23 @@
 //  GrandBar Hub · Function · dir-pagos  (Panel de Dirección, 17/12/2026)
 //  Pedido de Fernando: ver EN TIEMPO REAL los pagos que van entrando de los clientes,
 //  antes de que Mónica los impute en el ERP (en CUBO la imputación es a mano, así que
-//  recién ahí aparecen en el ERP; esto muestra el paso anterior).
-//  Fuente: tabla `comprobantes` del Portal/Cobranzas (qpaoyfubyaloyhepatlm), tipo=cliente.
-//  Circuito del comprobante: el cliente lo sube → 'pendiente' (lo tiene el vendedor) →
-//  el vendedor lo pasa → 'procesado' (lo tiene tesorería / Mónica) → aceptado/rechazado.
-//    · EN CAMINO  = pendiente + procesado  (plata informada que todavía NO está imputada).
-//    · CONFIRMADOS HOY = aceptado/revisado con revisado_at de hoy (ya pasó tesorería).
-//  SOLO MIRA: no acepta ni modifica nada (eso lo opera tesorería en cobranzas-tesoreria).
-//  Roles: Dirección (direccion/admin/duenio) + Sebastián (mira dirección). No es confidencial
-//  de caja como gastos, pero se mantiene en el panel de Dirección.
-//  Env: COBRANZAS_SERVICE_ROLE
+//  recién ahí aparecen en el ERP).
+//
+//  OJO (17/12): el portal lo usa ~5% de los clientes, así que NO alcanza con la tabla
+//  `comprobantes`. La plata real entra por la RENDICIÓN de los vendedores:
+//  tabla `planilla_cobranzas` del Portal/Cobranzas (qpaoyfubyaloyhepatlm). Ahí el vendedor
+//  carga lo que cobró (efectivo, cheques, transferencias, e-cheq, tarjeta, retenciones) y
+//  engancha el comprobante (de WhatsApp o del portal). Mónica después genera el recibo en
+//  el ERP y marca la fila como procesada.
+//    · EN CAMINO = planilla_cobranzas con procesado != true  (cobrado, sin imputar en el ERP).
+//    · CONFIRMADOS HOY = procesado = true y procesado_at de hoy (ya con recibo en el ERP).
+//    · SIN ASIGNAR = comprobantes que llegaron por WhatsApp y la IA todavía no pudo asignar
+//      a ningún cliente (comprobantes_vendedor, estado 'sin_asignar').
+//  SOLO MIRA: no modifica nada (rinde el vendedor, imputa tesorería).
+//  Roles: Dirección (direccion/admin/duenio) + Sebastián (mira dirección).
+//  Historial: últimos 3 recibos del cliente (RPC ultimos_pagos_codigos sobre recibos_erp).
+//  Nombre del vendedor: usuarios del Hub (HUB_SERVICE_ROLE).
+//  Env: COBRANZAS_SERVICE_ROLE, HUB_SERVICE_ROLE
 // ============================================================
 
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
@@ -23,22 +30,20 @@ const { traerTodo } = require('./_paginar');
 const { miraDireccion } = require('./_ver-direccion');
 
 const json = (s, b) => ({ statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) });
-const qids = arr => arr.map(x => '"' + String(x).replace(/"/g, '') + '"').join(',');
 
 // Inicio del día de hoy en hora argentina (UTC-3), como ISO UTC.
 function inicioHoyAR() {
-  const ahora = new Date();
-  const ar = new Date(ahora.getTime() - 3 * 3600 * 1000);   // corre a hora AR
-  const fecha = ar.toISOString().slice(0, 10);              // yyyy-mm-dd AR
-  return fecha + 'T03:00:00.000Z';                          // medianoche AR = 03:00 UTC
+  const ar = new Date(Date.now() - 3 * 3600 * 1000);
+  return ar.toISOString().slice(0, 10) + 'T03:00:00.000Z';   // medianoche AR = 03:00 UTC
 }
 
-const ESTADO_LBL = {
-  pendiente: 'Con el vendedor',
-  procesado: 'Con tesorería',
-  aceptado:  'Confirmado',
-  revisado:  'Confirmado',
-};
+const num = v => (v == null || v === '') ? 0 : (Number(v) || 0);
+
+// Qué medios de pago trae la fila (los que tienen importe).
+const MEDIOS = [
+  ['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['cheques', 'Cheque'],
+  ['echeq', 'e-Cheq'], ['tarjeta', 'Tarjeta'], ['retenciones', 'Retención'],
+];
 
 exports.handler = async (event) => {
   try {
@@ -56,61 +61,88 @@ exports.handler = async (event) => {
       return json(403, { error: 'Solo Dirección.' });
     }
 
-    const cob = (path, opts = {}) => fetch(COB_URL + '/rest/v1/' + path, { ...opts, headers: { apikey: service, Authorization: 'Bearer ' + service, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+    const cob = (path, opts = {}) => fetch(COB_URL + '/rest/v1/' + path, { ...opts, headers: { apikey: service, Authorization: 'Bearer ' + service, ...(opts.headers || {}) } });
 
-    const campos = 'id,cliente_id,concepto,monto,fecha_pago,estado,procesado_por,procesado_at,revisado_por,revisado_at,created_at,archivo_url,archivos,total_facturas';
     const hoyISO = inicioHoyAR();
+    const campos = 'id,fecha_rendicion,fecha_pago,vendedor,razon_social,codigo,factura,importe,efectivo,cheques,transferencia,echeq,tarjeta,retenciones,comprobante_url,procesado,procesado_at,recibo_erp,created_at';
 
-    // En camino: todo lo que el cliente informó y todavía no pasó tesorería (sin imputar).
-    const enCaminoRaw = await traerTodo(cob, 'comprobantes?tipo=eq.cliente&estado=in.(pendiente,procesado)&select=' + campos + '&order=created_at.desc', 5000);
-    // Confirmados hoy: ya pasaron tesorería hoy (para ver el movimiento del día completo).
-    const confRes = await cob('comprobantes?tipo=eq.cliente&estado=in.(aceptado,revisado)&revisado_at=gte.' + encodeURIComponent(hoyISO) + '&select=' + campos + '&order=revisado_at.desc&limit=500');
+    // En camino: rendido por el vendedor, Mónica todavía no lo imputó en el ERP.
+    const enCaminoRaw = await traerTodo(cob, 'planilla_cobranzas?procesado=not.eq.true&select=' + campos + '&order=created_at.desc', 5000);
+    // Confirmados hoy: ya procesados hoy (con recibo en el ERP).
+    const confRes = await cob('planilla_cobranzas?procesado=eq.true&procesado_at=gte.' + encodeURIComponent(hoyISO) + '&select=' + campos + '&order=procesado_at.desc&limit=500');
     const confRaw = confRes.ok ? ((await confRes.json()) || []) : [];
+    // Comprobantes de WhatsApp que la IA no pudo asignar a ningún cliente.
+    const saRes = await cob('comprobantes_vendedor?estado=eq.sin_asignar&select=id,vendedor,monto,pagador,banco,nro_operacion,url,recibido_at&order=recibido_at.desc&limit=200');
+    const saRaw = saRes.ok ? ((await saRes.json()) || []) : [];
 
-    const todos = [...(Array.isArray(enCaminoRaw) ? enCaminoRaw : []), ...confRaw];
+    const enArr = Array.isArray(enCaminoRaw) ? enCaminoRaw : [];
 
-    // Nombre del cliente + vendedor asignado (de cuentas_cubo, el dato oficial del sistema).
-    const clienteIds = [...new Set(todos.map(c => c.cliente_id).filter(Boolean))];
-    const cl = clienteIds.length ? (await (await cob('clientes?id=in.(' + qids(clienteIds) + ')&select=id,nombre,comercio,codigo_cubo')).json()) : [];
-    const cmap = {}; (Array.isArray(cl) ? cl : []).forEach(c => { cmap[c.id] = c; });
-    const codigos = [...new Set(Object.values(cmap).map(c => c.codigo_cubo).filter(Boolean))];
-    const vc = codigos.length ? (await (await cob('cuentas_cubo?codigo=in.(' + qids(codigos) + ')&select=codigo,vendedor')).json()) : [];
-    const vmap = {}; (Array.isArray(vc) ? vc : []).forEach(x => { vmap[x.codigo] = x.vendedor; });
+    // Nombre de cada vendedor (código -> nombre), desde el Hub.
+    const vmap = {};
+    const hsrole = process.env.HUB_SERVICE_ROLE;
+    if (hsrole) {
+      const vRes = await fetch(HUB_URL + '/rest/v1/usuarios?select=codigo_vendedor,nombre&codigo_vendedor=not.is.null', { headers: { apikey: hsrole, Authorization: 'Bearer ' + hsrole } });
+      if (vRes.ok) (await vRes.json() || []).forEach(u => { if (u.codigo_vendedor) vmap[String(u.codigo_vendedor)] = u.nombre; });
+    }
 
-    const fila = c => {
-      const cli = cmap[c.cliente_id] || {};
-      const monto = c.monto != null && c.monto !== '' ? Number(c.monto) : null;
+    // Últimos 3 pagos de cada cliente (recibos del ERP), por código.
+    const codigos = [...new Set([...enArr, ...confRaw].map(r => r.codigo).filter(Boolean).map(String))];
+    const histMap = {};
+    if (codigos.length) {
+      const hRes = await cob('rpc/ultimos_pagos_codigos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cods: codigos }) });
+      if (hRes.ok) (await hRes.json() || []).forEach(p => {
+        const k = String(p.codigo); (histMap[k] = histMap[k] || []).push({ fecha: p.fecha, total: num(p.total) });
+      });
+    }
+
+    const fila = r => {
+      const medios = MEDIOS.filter(([k]) => num(r[k]) > 0).map(([, lbl]) => lbl);
+      const cod = r.codigo ? String(r.codigo) : null;
       return {
-        id: c.id,
-        cliente: cli.comercio || cli.nombre || '—',
-        codigo: cli.codigo_cubo || null,
-        vendedor: (cli.codigo_cubo && vmap[cli.codigo_cubo]) || c.procesado_por || null,
-        monto,
-        concepto: c.concepto || null,
-        estado: c.estado,
-        estado_lbl: ESTADO_LBL[c.estado] || c.estado,
-        entro: c.created_at,
-        confirmado: c.revisado_at || null,
-        comprobante_url: c.archivo_url || null,
-        archivos: (Array.isArray(c.archivos) && c.archivos.length) ? c.archivos : (c.archivo_url ? [c.archivo_url] : []),
+        id: r.id,
+        cliente: (r.razon_social || '—').trim(),
+        codigo: cod,
+        vendedor: r.vendedor || null,
+        vendedor_nombre: (r.vendedor && vmap[String(r.vendedor)]) || null,
+        importe: num(r.importe),
+        medio: medios.length === 0 ? '—' : (medios.length === 1 ? medios[0] : 'Mixto'),
+        medios,
+        factura: r.factura || null,
+        fecha_pago: r.fecha_pago || null,
+        entro: r.created_at,
+        procesado_at: r.procesado_at || null,
+        recibo_erp: r.recibo_erp || null,
+        comprobante_url: r.comprobante_url || null,
+        ultimos_pagos: (cod && histMap[cod]) ? histMap[cod].slice(0, 3) : [],
       };
     };
 
-    const en_camino = (Array.isArray(enCaminoRaw) ? enCaminoRaw : []).map(fila);
+    const en_camino = enArr.map(fila);
     const confirmados_hoy = confRaw.map(fila);
+    const sin_asignar = saRaw.map(r => ({
+      id: r.id, vendedor: r.vendedor || null, importe: num(r.monto),
+      pagador: r.pagador || null, banco: r.banco || null, nro_operacion: r.nro_operacion || null,
+      comprobante_url: r.url || null, entro: r.recibido_at,
+    }));
 
-    const sum = arr => arr.reduce((a, x) => a + (x.monto || 0), 0);
+    const sum = arr => arr.reduce((a, x) => a + (x.importe || 0), 0);
+    const porMedio = {};
+    MEDIOS.forEach(([k, lbl]) => {
+      const t = (Array.isArray(enCaminoRaw) ? enCaminoRaw : []).reduce((a, r) => a + num(r[k]), 0);
+      if (t > 0) porMedio[lbl] = t;
+    });
+
     const totales = {
       en_camino_n: en_camino.length,
       en_camino_monto: sum(en_camino),
-      con_vendedor_n: en_camino.filter(x => x.estado === 'pendiente').length,
-      con_tesoreria_n: en_camino.filter(x => x.estado === 'procesado').length,
-      sin_monto_n: en_camino.filter(x => x.monto == null).length,
+      por_medio: porMedio,
       confirmados_hoy_n: confirmados_hoy.length,
       confirmados_hoy_monto: sum(confirmados_hoy),
+      sin_asignar_n: sin_asignar.length,
+      sin_asignar_monto: sum(sin_asignar),
     };
 
-    return json(200, { en_camino, confirmados_hoy, totales, hoy: hoyISO, ahora: new Date().toISOString() });
+    return json(200, { en_camino, confirmados_hoy, sin_asignar, totales, hoy: hoyISO, ahora: new Date().toISOString() });
   } catch (e) {
     return json(500, { error: (e && e.message) || String(e) });
   }

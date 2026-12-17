@@ -13,42 +13,51 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>GrandBar Hub — Pagos ingresando</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-<!-- Pagos ingresando (17/12/2026), pedido de Fernando: ver en tiempo real los pagos que informan
-     los clientes ANTES de que Mónica los impute en el ERP (la imputación en CUBO es a mano).
-     Fuente: tabla comprobantes del Portal/Cobranzas, vía la función dir-pagos (solo lectura).
-     Se refresca solo cada 45 s. Fernando mira, no opera: aceptar/rechazar es de tesorería. -->
+<!-- Pagos ingresando (17/12/2026), pedido de Fernando: ver en tiempo real los pagos que entran
+     ANTES de que Mónica los impute en el ERP. El portal lo usa ~5%, así que la plata real sale de
+     la RENDICIÓN de los vendedores (tabla planilla_cobranzas) vía la función dir-pagos (solo
+     lectura). Se refresca solo cada 45 s. Fernando mira, no opera. -->
 <link rel="stylesheet" href="assets/dir.css" />
 <style>
   .upd{font-size:11.5px;color:var(--muted);margin-left:auto;white-space:nowrap;display:flex;align-items:center;gap:6px}
-  .upd .dot{width:8px;height:8px;border-radius:50%;background:var(--green,#2d8a4f);box-shadow:0 0 0 0 rgba(45,138,79,.5);animation:pz 2s infinite}
+  .upd .dot{width:8px;height:8px;border-radius:50%;background:var(--green,#2d8a4f);animation:pz 2s infinite}
   @keyframes pz{0%{box-shadow:0 0 0 0 rgba(45,138,79,.45)}70%{box-shadow:0 0 0 7px rgba(45,138,79,0)}100%{box-shadow:0 0 0 0 rgba(45,138,79,0)}}
-  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:4px 0 20px}
-  .kpis .kpi .v{font-size:30px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:4px 0 6px}
+  .kpis .kpi .v{font-size:28px}
   .kpis .kpi .v small{font-size:14px;font-weight:700;color:var(--muted);margin-left:4px}
   .kpis .kpi .f{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.4}
   .kpi.big{border-top:3px solid var(--gold,#c69a3e)}
   .kpi.big .v{color:var(--navy,#0d2230)}
+  .kpi.warn{border-top:3px solid #d08b00}
+  .medios{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 18px}
+  .medios .mp{background:var(--card,#fff);border:1px solid var(--line,#e7e2d7);border-radius:999px;
+    padding:5px 12px;font-size:12px;font-weight:600;color:var(--ink);display:flex;gap:6px;align-items:center}
+  .medios .mp b{font-weight:800;font-variant-numeric:tabular-nums}
+  .medios .mp i{width:8px;height:8px;border-radius:50%;background:var(--gold,#c69a3e);font-style:normal}
   .sec{font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:24px 0 10px;display:flex;align-items:center;gap:8px}
+  .sec .c{color:var(--muted);font-weight:600;text-transform:none;letter-spacing:0}
   .feed{display:flex;flex-direction:column;gap:9px}
   .pago{display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:center;
     background:var(--card,#fff);border:1px solid var(--line,#e7e2d7);border-left:4px solid var(--line);
     border-radius:12px;padding:12px 15px}
-  .pago.v{border-left-color:#d6a52b}   /* con el vendedor */
-  .pago.t{border-left-color:#2f6db0}   /* con tesorería   */
-  .pago.ok{border-left-color:#2d8a4f}  /* confirmado       */
+  .pago.cam{border-left-color:#2f6db0}
+  .pago.ok{border-left-color:#2d8a4f}
+  .pago.sa{border-left-color:#d08b00}
   .pago .cli{font-weight:700;font-size:14.5px;color:var(--ink)}
   .pago .meta{font-size:12px;color:var(--muted);margin-top:2px}
   .pago .meta b{color:var(--ink);font-weight:600}
+  .pago .hist{font-size:11.5px;color:var(--muted);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line-2,#eee);font-variant-numeric:tabular-nums}
+  .pago .hist span{font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:10px;margin-right:4px}
+  .pago .hist b{color:var(--ink);font-weight:700}
   .pago .der{text-align:right;white-space:nowrap}
   .pago .monto{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--navy,#0d2230)}
-  .pago .monto.sin{font-size:12.5px;font-weight:600;color:#b08900}
   .chip{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;margin-top:5px}
-  .chip.v{background:#fbf1d8;color:#8a6414}
-  .chip.t{background:#e4eefb;color:#1f497d}
+  .chip.cam{background:#e4eefb;color:#1f497d}
   .chip.ok{background:#e2f3e8;color:#1f7a42}
+  .chip.sa{background:#fbeccf;color:#8a5a00}
   .pago a.ver{font-size:11.5px;color:var(--teal,#2f7d8a);text-decoration:none;font-weight:600}
   .pago a.ver:hover{text-decoration:underline}
-  .vacio{color:var(--muted);font-size:13px;padding:34px 10px;text-align:center;background:var(--card,#fff);border:1px dashed var(--line);border-radius:12px}
+  .vacio{color:var(--muted);font-size:13px;padding:30px 10px;text-align:center;background:var(--card,#fff);border:1px dashed var(--line);border-radius:12px}
   .nota{font-size:11.5px;color:var(--muted);margin-top:16px;line-height:1.55}
   @media(max-width:900px){ .kpis{grid-template-columns:1fr 1fr} }
   @media(max-width:560px){ .kpis{grid-template-columns:1fr} }
@@ -62,7 +71,7 @@
   <div class="main"><div class="wrap">
     <div class="dhead">
       <span class="ic"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg></span>
-      <div><h1>Pagos ingresando</h1><div class="sub">Lo que informan los clientes en tiempo real, antes de que Tesorería lo cargue en el ERP.</div></div>
+      <div><h1>Pagos ingresando</h1><div class="sub">Lo que los vendedores ya cobraron en la calle y Tesorería todavía no cargó en el ERP.</div></div>
       <div class="upd" id="upd"></div>
     </div>
     <div id="cont"><div class="vacio">Cargando pagos…</div></div>
@@ -82,31 +91,42 @@
   const $M=v=>{ if(v==null) return '—'; v=Number(v)||0; const a=Math.abs(v), s=v<0?'−':'';
     if(a>=1e6) return s+'$'+(a/1e6).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})+' M';
     return s+'$'+Math.round(a).toLocaleString('es-AR'); };
-  // Hace cuánto entró, en palabras.
   const hace=iso=>{ if(!iso) return ''; const s=Math.max(0,(Date.now()-new Date(iso).getTime())/1000);
     if(s<90) return 'recién'; const m=Math.round(s/60); if(m<60) return 'hace '+m+' min';
     const h=Math.round(m/60); if(h<24) return 'hace '+h+(h===1?' hora':' horas');
     const d=Math.round(h/24); return 'hace '+d+(d===1?' día':' días'); };
   const horaAR=iso=>{ if(!iso) return ''; try{ return new Date(iso).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Argentina/Buenos_Aires'}); }catch(e){ return ''; } };
+  const dm=f=>{ if(!f) return ''; const s=String(f); return Number(s.slice(8,10))+'/'+Number(s.slice(5,7)); };
+  const histLinea=arr=>{ if(!arr||!arr.length) return '<span style="color:var(--muted)">sin pagos previos</span>';
+    return arr.map(p=>'<b>'+dm(p.fecha)+'</b> '+$M(p.total)).join('&nbsp;·&nbsp;'); };
   const kpi=(cls,lbl,v,f)=>'<div class="kpi '+cls+'"><div class="lbl">'+lbl+'</div><div class="v">'+v+'</div><div class="f">'+f+'</div></div>';
 
-  function tarjeta(p,confirmado){
-    const cls = confirmado ? 'ok' : (p.estado==='pendiente' ? 'v' : 't');
-    const chip = confirmado
-      ? '<span class="chip ok">✓ Confirmado'+(p.confirmado?' · '+horaAR(p.confirmado):'')+'</span>'
-      : '<span class="chip '+(p.estado==='pendiente'?'v':'t')+'">'+esc(p.estado_lbl)+'</span>';
-    const monto = p.monto!=null
-      ? '<div class="monto">'+$M(p.monto)+'</div>'
-      : '<div class="monto sin">sin monto declarado</div>';
-    const ver = (p.comprobante_url) ? '<a class="ver" href="'+esc(p.comprobante_url)+'" target="_blank" rel="noopener">ver comprobante</a>' : '';
-    const meta=[];
-    meta.push('<b>'+esc(hace(p.entro))+'</b> · '+esc(horaAR(p.entro)));
-    if(p.vendedor) meta.push('Vend. '+esc(p.vendedor));
-    if(p.concepto) meta.push(esc(p.concepto));
-    return '<div class="pago '+cls+'">'
-      +'<div><div class="cli">'+esc(p.cliente)+(p.codigo?' <span style="font-weight:500;color:var(--muted);font-size:12px">#'+esc(p.codigo)+'</span>':'')+'</div>'
-      +'<div class="meta">'+meta.join(' · ')+'</div></div>'
-      +'<div class="der">'+monto+chip+'<div>'+ver+'</div></div>'
+  function tarjeta(p,tipo){
+    // tipo: 'cam' (en camino), 'ok' (confirmado hoy), 'sa' (sin asignar)
+    let chip, meta=[];
+    if(tipo==='ok'){
+      chip='<span class="chip ok">✓ En el ERP'+(p.recibo_erp?' · REC '+esc(p.recibo_erp):'')+(p.procesado_at?' · '+horaAR(p.procesado_at):'')+'</span>';
+      meta.push('<b>'+esc(p.medio)+'</b>');
+    } else if(tipo==='sa'){
+      chip='<span class="chip sa">Sin asignar a cliente</span>';
+      if(p.banco) meta.push(esc(p.banco));
+      if(p.nro_operacion) meta.push('Op. '+esc(p.nro_operacion));
+    } else {
+      chip='<span class="chip cam">'+esc(p.medio)+'</span>';
+    }
+    meta.unshift('<b>'+esc(hace(p.entro))+'</b> · '+esc(horaAR(p.entro)));
+    const vend = p.vendedor_nombre || p.vendedor;
+    if(vend) meta.push('Vend. '+esc(vend));
+    if(p.factura) meta.push('Fc '+esc(p.factura));
+    const titulo = tipo==='sa'
+      ? (p.pagador ? esc(p.pagador) : 'Comprobante sin identificar')
+      : esc(p.cliente)+(p.codigo?' <span style="font-weight:500;color:var(--muted);font-size:12px">#'+esc(p.codigo)+'</span>':'');
+    const ver = p.comprobante_url ? '<a class="ver" href="'+esc(p.comprobante_url)+'" target="_blank" rel="noopener">ver comprobante</a>' : '';
+    const hist = tipo==='sa' ? '' :
+      '<div class="hist"><span>Últimos pagos:</span> '+histLinea(p.ultimos_pagos)+'</div>';
+    return '<div class="pago '+tipo+'">'
+      +'<div><div class="cli">'+titulo+'</div><div class="meta">'+meta.join(' · ')+'</div>'+hist+'</div>'
+      +'<div class="der"><div class="monto">'+$M(p.importe)+'</div>'+chip+'<div>'+ver+'</div></div>'
       +'</div>';
   }
 
@@ -114,26 +134,39 @@
     const t=D.totales||{};
     let h='<div class="kpis">'
       +kpi('big','Entrando ahora','<span>'+$M(t.en_camino_monto)+'</span>',
-        (t.en_camino_n||0)+(t.en_camino_n===1?' pago':' pagos')+' sin imputar'+(t.sin_monto_n?' · '+t.sin_monto_n+' sin monto':''))
-      +kpi('','Con el vendedor',(t.con_vendedor_n||0),'Esperando que el vendedor lo pase a Tesorería.')
-      +kpi('','Con Tesorería (Moni)',(t.con_tesoreria_n||0),'Esperando que lo acepten e imputen en el ERP.')
-      +kpi('','Confirmados hoy','<span>'+$M(t.confirmados_hoy_monto)+'</span>',(t.confirmados_hoy_n||0)+(t.confirmados_hoy_n===1?' pago':' pagos')+' que ya pasó Tesorería hoy.')
+        (t.en_camino_n||0)+(t.en_camino_n===1?' cobro':' cobros')+' sin imputar en el ERP')
+      +kpi('','Confirmados hoy','<span>'+$M(t.confirmados_hoy_monto)+'</span>',(t.confirmados_hoy_n||0)+(t.confirmados_hoy_n===1?' cobro':' cobros')+' que Tesorería ya cargó hoy.')
+      +kpi('warn','Comprobantes sin asignar',(t.sin_asignar_n||0),'Llegaron por WhatsApp y falta decir de qué cliente son.')
+      +kpi('','Total del día','<span>'+$M((t.en_camino_monto||0)+(t.confirmados_hoy_monto||0))+'</span>','Entrando + confirmados hoy.')
       +'</div>';
 
+    // Desglose por medio de pago de lo que está entrando.
+    const pm=t.por_medio||{};
+    const claves=Object.keys(pm);
+    if(claves.length){
+      h+='<div class="medios">'+claves.map(k=>'<span class="mp"><i></i>'+esc(k)+' <b>'+$M(pm[k])+'</b></span>').join('')+'</div>';
+    }
+
     const en=D.en_camino||[];
-    h+='<div class="sec">💸 Entrando ahora <span style="color:var(--muted);font-weight:600;text-transform:none;letter-spacing:0">('+en.length+')</span></div>';
-    h+= en.length ? '<div class="feed">'+en.map(p=>tarjeta(p,false)).join('')+'</div>'
-      : '<div class="vacio">No hay pagos sin imputar en este momento. 👌</div>';
+    h+='<div class="sec">💸 Entrando ahora <span class="c">('+en.length+')</span></div>';
+    h+= en.length ? '<div class="feed">'+en.map(p=>tarjeta(p,'cam')).join('')+'</div>'
+      : '<div class="vacio">No hay cobros sin imputar en este momento. 👌</div>';
+
+    const sa=D.sin_asignar||[];
+    if(sa.length){
+      h+='<div class="sec">⚠️ Comprobantes sin asignar <span class="c">('+sa.length+')</span></div>'
+        +'<div class="feed">'+sa.map(p=>tarjeta(p,'sa')).join('')+'</div>';
+    }
 
     const cf=D.confirmados_hoy||[];
     if(cf.length){
-      h+='<div class="sec">✓ Confirmados hoy <span style="color:var(--muted);font-weight:600;text-transform:none;letter-spacing:0">('+cf.length+')</span></div>'
-        +'<div class="feed">'+cf.map(p=>tarjeta(p,true)).join('')+'</div>';
+      h+='<div class="sec">✓ Confirmados hoy <span class="c">('+cf.length+')</span></div>'
+        +'<div class="feed">'+cf.map(p=>tarjeta(p,'ok')).join('')+'</div>';
     }
 
-    h+='<div class="nota">Son los pagos que los clientes informaron por el portal o por WhatsApp (con su comprobante). '
-      +'<b>Todavía no están en el ERP</b>: recién aparecen cuando Tesorería los acepta y los imputa a mano en CUBO. '
-      +'Esta pantalla es solo para mirar; aceptar o rechazar lo hace Tesorería. Se actualiza sola cada 45 segundos.</div>';
+    h+='<div class="nota">Son los pagos que los <b>vendedores ya cobraron</b> (efectivo, transferencia, cheque, e-cheq) y cargaron en su rendición, más los comprobantes que llegan por WhatsApp o por el portal. '
+      +'<b>Todavía no están en el ERP</b>: recién aparecen cuando Tesorería los imputa y genera el recibo. '
+      +'Esta pantalla es solo para mirar. Se actualiza sola cada 45 segundos.</div>';
 
     $('cont').innerHTML=h;
     $('upd').innerHTML='<span class="dot"></span>En vivo · '+horaAR(D.ahora||new Date().toISOString());
@@ -155,7 +188,6 @@
   }
   cargar();
   _t=setInterval(cargar,45000);
-  // Al volver a la pestaña, refresca al toque.
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) cargar(); });
 })();
 </script>
