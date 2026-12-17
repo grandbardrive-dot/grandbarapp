@@ -70,10 +70,20 @@ const el = (tag, props = {}, children = []) => {
   return n;
 };
 
+// Números como se escriben acá (17/12/2026): el punto separa miles y la coma es el
+// decimal. Antes "7.613" se guardaba como 7,613 (el catálogo mostraba "$8") y
+// "7.613,50" se borraba.
+//   "7.613" → 7613 · "1.250.000" → 1250000 · "7.613,50" → 7613.5 · "7613" → 7613
+//   "12,5" → 12.5 · "12.5" → 12.5 (un punto que no separa grupos de 3 cifras es decimal)
+// Lo que ya viene como número (de la base) no se toca.
 const numOrNull = (v) => {
-  const s = String(v).trim();
+  if (v == null) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  let s = String(v).trim().replace(/[\s$%]/g, '');
   if (s === '') return null;
-  const n = Number(s.replace(',', '.'));
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const n = Number(s);
   return Number.isFinite(n) ? n : null;
 };
 const strOrNull = (v) => {
@@ -801,8 +811,10 @@ function abrirNuevaAccion() {
     selProv.appendChild(el('option', { value: p.id }, `${p.nombre} (${p.categoria})`)));
   const nombre = el('input', { type: 'text', placeholder: 'Ej: FERNET BUHERO NEGRO' });
   const sku = el('input', { type: 'text', placeholder: 'SKU promo (opcional)' });
-  const accionado = el('input', { type: 'number', placeholder: 'precio accionado' });
-  const regular = el('input', { type: 'number', placeholder: 'precio regular (opcional)' });
+  // Texto y no "number": el campo de número del navegador devuelve vacío con "7.613,50".
+  // numOrNull() entiende el punto de miles y la coma decimal.
+  const accionado = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'precio accionado (ej: 7.613)' });
+  const regular = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'precio regular (opcional)' });
   const mecanica = el('input', { type: 'text', placeholder: 'mecánica (ej: 5+1)' });
   const infoAd = el('input', { type: 'text', placeholder: 'info adicional (opcional)' });
   const selCanal = el('select', {});
