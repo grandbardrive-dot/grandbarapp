@@ -26,13 +26,37 @@ async function nombresVendedores(codigos) {
     return out;
   } catch (e) { return {}; }
 }
+// Últimos pagos del cliente (17/12/2026): CUBO no da recibos, así que salen de la planilla de
+// cobranzas que rinden los vendedores (desde el 15/10/2026). Un pago = un día: si pagó varias
+// veces el mismo día se suma. El importe es lo que pagó (efectivo + cheques + transferencia +
+// e-cheq + retenciones + tarjeta); si la fila no tiene el desglose, el importe de la fila.
+const FORMAS = { efectivo: 'Efectivo', transferencia: 'Transferencia', cheques: 'Cheque', echeq: 'E-cheq', retenciones: 'Retenciones', tarjeta: 'Tarjeta' };
+function ultimosPagos(filas, cuantos) {
+  const n = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+  const dias = {};
+  (Array.isArray(filas) ? filas : []).forEach(f => {
+    const fecha = String(f.fecha_pago || f.fecha_rendicion || '').slice(0, 10); if (!fecha) return;
+    const desglose = Object.keys(FORMAS).reduce((s, k) => s + n(f[k]), 0);
+    const monto = desglose > 0 ? desglose : n(f.importe); if (!(monto > 0)) return;
+    const d = dias[fecha] = dias[fecha] || { fecha, importe: 0, recibos: [], formas: [] };
+    d.importe += monto;
+    const rec = String(f.recibo || '').trim(); if (rec && !d.recibos.includes(rec)) d.recibos.push(rec);
+    Object.keys(FORMAS).forEach(k => { if (n(f[k]) > 0 && !d.formas.includes(FORMAS[k])) d.formas.push(FORMAS[k]); });
+  });
+  return Object.values(dias).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, cuantos || 3)
+    .map(d => ({ ...d, importe: Math.round(d.importe * 100) / 100 }));
+}
 async function fichaCliente(leer, codigo) {
   const cod = encodeURIComponent(codigo);
-  const [cuenta, facturas, ficha, cobros] = await Promise.all([
+  const sc = String(codigo).trim(), st = sc.replace(/^0+/, '') || '0';
+  const codsPlanilla = [...new Set([sc, st, st.padStart(5, '0')])].map(encodeURIComponent).join(',');
+  const [cuenta, facturas, ficha, cobros, planilla] = await Promise.all([
     leer('cuentas_cubo?select=*&codigo=eq.' + cod),
     leer('facturas?select=*&codigo=eq.' + cod + '&order=vencimiento.asc&limit=300'),
     leer('clientes?select=*&codigo_cubo=eq.' + cod).catch(() => []),
     leer('cobros_efectivo?select=*&codigo=eq.' + cod + '&order=created_at.desc&limit=20').catch(() => []),
+    leer('planilla_cobranzas?select=fecha_pago,fecha_rendicion,recibo,importe,efectivo,cheques,retenciones,transferencia,echeq,tarjeta'
+       + '&codigo=in.(' + codsPlanilla + ')&order=fecha_pago.desc.nullslast,created_at.desc&limit=80').catch(() => []),
   ]);
   const cli = (ficha && ficha[0]) || null;
 
@@ -50,7 +74,7 @@ async function fichaCliente(leer, codigo) {
   // Nombre del vendedor de la cuenta (17/12/2026).
   const c0 = cuenta[0] || null;
   if (c0 && c0.vendedor) { const nv = await nombresVendedores([c0.vendedor]); if (nv[String(c0.vendedor).trim()]) c0.vendedor_nombre = nv[String(c0.vendedor).trim()]; }
-  return { cuenta: c0, facturas, ficha: cli, comprobantes, reclamos, cobros };
+  return { cuenta: c0, facturas, ficha: cli, comprobantes, reclamos, cobros, pagos: ultimosPagos(planilla, 3) };
 }
 
-module.exports = { fichaCliente, nombresVendedores };
+module.exports = { fichaCliente, nombresVendedores, ultimosPagos };

@@ -464,6 +464,21 @@ async function cobFicha(codigo) {
     const tel = f && cwa(f.whatsapp);
     const bloqueado = f && f.estado === 'bloqueado';
     const cobrosPend = (d.cobros || []).filter(x => (x.estado || 'pendiente') === 'pendiente');
+    // Últimos 3 pagos (17/12/2026), de las planillas de cobranza de los vendedores. En Dirección
+    // reemplazan a comprobantes y reclamos; en Cobranzas van arriba de esos dos.
+    const pagos = d.pagos || [];
+    const pagosHtml = `<h2 style="font-size:16px;margin:26px 0 0">Últimos pagos <span class="pv-n">${pagos.length}</span></h2>
+      <p style="margin:4px 0 0;color:var(--muted);font-size:13px">Los que cobraron y rindieron los vendedores en sus planillas de cobranza (desde el 15/10/2026). Si pagó varias veces el mismo día, va sumado.</p>
+      ${pagos.length ? `
+        <table class="cb-tabla">
+          <thead><tr><th>Fecha</th><th class="num">Importe</th><th>Recibo</th><th>Cómo pagó</th></tr></thead>
+          <tbody>${pagos.map(x => `<tr>
+            <td>${cfec(x.fecha)}</td>
+            <td class="num"><b>${cnum(x.importe)}</b></td>
+            <td>${cesc((x.recibos || []).join(', ') || '—')}</td>
+            <td>${cesc((x.formas || []).join(', ') || '—')}</td>
+          </tr>`).join('')}</tbody>
+        </table>` : `<div class="pv-vacio">No hay pagos de este cliente en las planillas de cobranza.</div>`}`;
 
     cq('f-cont').innerHTML = `
       <div class="head"><div><h1>${cesc(c.nombre || c.codigo)}</h1>
@@ -511,7 +526,8 @@ async function cobFicha(codigo) {
           }).join('')}</tbody>
         </table>` : `<div class="pv-vacio">Sin facturas cargadas para este cliente.</div>`}
 
-      <h2 style="font-size:16px;margin:26px 0 0">Comprobantes que subió <span class="pv-n">${(d.comprobantes||[]).length}</span></h2>
+      ${pagosHtml}
+      ${cobSoloLectura() ? '' : `<h2 style="font-size:16px;margin:26px 0 0">Comprobantes que subió <span class="pv-n">${(d.comprobantes||[]).length}</span></h2>
       ${(d.comprobantes || []).length ? `
         <table class="cb-tabla">
           <thead><tr><th>Subió</th><th>Concepto</th><th class="num">Monto</th><th>Estado</th><th>Quién lo cerró</th><th></th></tr></thead>
@@ -536,7 +552,7 @@ async function cobFicha(codigo) {
             <td>${cfec(x.updated_at)}</td>
             ${cobVeId('reclamos') ? `<td><button class="cb-b" onclick="cobReclamo('${x.id}')">Abrir</button></td>` : ''}
           </tr>`).join('')}</tbody>
-        </table>` : `<div class="pv-vacio">Sin reclamos.</div>`}`;
+        </table>` : `<div class="pv-vacio">Sin reclamos.</div>`}`}`;
   } catch (e) { cq('f-cont').innerHTML = cerror(e.message); }
 }
 
