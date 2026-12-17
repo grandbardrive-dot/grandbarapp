@@ -30,6 +30,10 @@
       {h:'dir-diagnostico.html',l:'Diagnóstico de ventas'}
     ]},
     {g:'finanzas',l:'Finanzas y cobranzas',i:I.finanzas,items:[
+      // Pagos ingresando (17/12/2026): los pagos que informan los clientes en tiempo real, antes
+      // de que Tesorería los impute en el ERP. Función dir-pagos (solo lectura). Va primero porque
+      // es lo que Fernando pidió ver de un vistazo.
+      {h:'dir-pagos.html',l:'Pagos ingresando'},
       // Indicadores financieros (24/11/2026): plazo de cobranza y de pago a proveedores.
       {h:'dir-indicadores.html',l:'Indicadores financieros'},
       // Análisis de gastos (03/12/2026): CONFIDENCIAL, solo Fernando (además lo ven Kathy y Sebastián
