@@ -49,7 +49,7 @@ const { armarMoraEquipos } = require('./_mora-equipos');
 const { armarPagoEfectivo, chequesRecibidos } = require('./_pago-efectivo');
 // Deuda por supervisor: la misma cuenta que ve cada supervisor en su panel (07/12/2026).
 const { armarPorSupervisor } = require('./_deuda-supervisores');
-const { fichaCliente } = require('./_ficha-cliente');   // la misma ficha que ve cada supervisor (09/12/2026)
+const { fichaCliente, nombresVendedores } = require('./_ficha-cliente');   // la misma ficha que ve cada supervisor (09/12/2026)
 
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
 const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
@@ -578,6 +578,8 @@ exports.handler = async (event) => {
         { headers: { Prefer: 'count=exact', Range: desde + '-' + (desde + POR_PAGINA - 1) } });
       const filas = r.ok ? await r.json() : [];
       const total = Number((r.headers.get('content-range') || '*/0').split('/')[1]) || 0;
+      // Nombre del vendedor en la lista (17/12/2026); si no se encuentra, queda el código.
+      if (Array.isArray(filas) && filas.length) { const nv = await nombresVendedores(filas.map(f => f.vendedor)); filas.forEach(f => { const k = String(f.vendedor == null ? '' : f.vendedor).trim(); if (nv[k]) f.vendedor_nombre = nv[k]; }); }
       return json(200, { filas, total, pagina, porPagina: POR_PAGINA });
     }
 

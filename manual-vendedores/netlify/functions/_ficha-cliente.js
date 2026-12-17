@@ -9,6 +9,23 @@
 // ============================================================
 const MAN_URL = 'https://fzaxwuuodseyyinveknn.supabase.co';
 const MAN_ANON = 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
+// Nombres de vendedores por código (17/12/2026): CUBO guarda "007" o "7"; el nombre está en
+// el proyecto del manual, que se lee con la clave pública. Devuelve { códigoTalCual: nombre }.
+// Si falla, {} (queda el código). Lo usan la ficha y la lista de clientes de Cobranzas.
+const pad3 = v => String(v).trim().replace(/^0+/, '').padStart(3, '0');
+async function nombresVendedores(codigos) {
+  const raws = [...new Set((codigos || []).map(v => String(v == null ? '' : v).trim()).filter(Boolean))];
+  if (!raws.length) return {};
+  const buscar = [...new Set(raws.concat(raws.map(pad3)))];
+  try {
+    const r = await fetch(MAN_URL + '/rest/v1/vendedores?select=codigo,nombre&codigo=in.(' + buscar.map(encodeURIComponent).join(',') + ')',
+      { headers: { apikey: MAN_ANON, Authorization: 'Bearer ' + MAN_ANON } });
+    const filas = r.ok ? await r.json() : [];
+    const porCod = {}; (Array.isArray(filas) ? filas : []).forEach(x => { if (x && x.nombre) porCod[pad3(x.codigo)] = x.nombre; });
+    const out = {}; raws.forEach(c => { if (porCod[pad3(c)]) out[c] = porCod[pad3(c)]; });
+    return out;
+  } catch (e) { return {}; }
+}
 async function fichaCliente(leer, codigo) {
   const cod = encodeURIComponent(codigo);
   const [cuenta, facturas, ficha, cobros] = await Promise.all([
@@ -30,19 +47,10 @@ async function fichaCliente(leer, codigo) {
       leer('reclamos?select=id,asunto,factura,estado,updated_at&cliente_id=eq.' + id + '&order=updated_at.desc&limit=20'),
     ]);
   }
-  // Nombre del vendedor de la cuenta (17/12/2026): CUBO guarda el código ("007" o "7");
-  // el nombre está en el proyecto del manual, que se lee con la clave pública.
+  // Nombre del vendedor de la cuenta (17/12/2026).
   const c0 = cuenta[0] || null;
-  if (c0 && c0.vendedor) {
-    const raw = String(c0.vendedor).trim(), pad = raw.replace(/^0+/, '').padStart(3, '0');
-    try {
-      const r = await fetch(MAN_URL + '/rest/v1/vendedores?select=codigo,nombre&codigo=in.(' + [...new Set([raw, pad])].map(encodeURIComponent).join(',') + ')&limit=2',
-        { headers: { apikey: MAN_ANON, Authorization: 'Bearer ' + MAN_ANON } });
-      const v = r.ok ? (await r.json()).find(x => x && x.nombre) : null;
-      if (v) c0.vendedor_nombre = v.nombre;
-    } catch (e) { /* sin nombre: queda el código */ }
-  }
+  if (c0 && c0.vendedor) { const nv = await nombresVendedores([c0.vendedor]); if (nv[String(c0.vendedor).trim()]) c0.vendedor_nombre = nv[String(c0.vendedor).trim()]; }
   return { cuenta: c0, facturas, ficha: cli, comprobantes, reclamos, cobros };
 }
 
-module.exports = { fichaCliente };
+module.exports = { fichaCliente, nombresVendedores };

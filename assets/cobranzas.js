@@ -431,7 +431,7 @@ async function cobClientes(pag) {
         <tbody>${d.filas.map(c => `<tr>
           <td>${cesc(c.codigo || '—')}</td>
           <td><b>${cesc(c.nombre || '—')}</b></td>
-          <td>${cesc(c.vendedor || '—')}</td>
+          <td>${cesc(c.vendedor_nombre || c.vendedor || '—')}</td>
           <td>${cesc(c.equipo || '—')}</td>
           <td class="num">${cnum(c.saldo)}</td>
           <td class="num ${Number(c.vencida) > 0 ? 'rojo' : ''}">${cnum(c.vencida)}</td>
