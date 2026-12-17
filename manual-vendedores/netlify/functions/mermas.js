@@ -49,19 +49,34 @@ exports.handler = async (event) => {
     const srole = process.env.HUB_SERVICE_ROLE;
     if (!srole) return json(500, { error: 'Falta HUB_SERVICE_ROLE' });
     const token = (event.headers.authorization || event.headers.Authorization || '').replace(/^Bearer\s+/i, '').trim();
-    if (!token || token === 'null' || token === 'undefined') return json(401, { error: 'Sin sesión' });
-    const uRes = await fetch(HUB_URL + '/auth/v1/user', { headers: { apikey: HUB_ANON, Authorization: 'Bearer ' + token } });
-    if (!uRes.ok) return json(401, { error: 'Sesión inválida' });
-    const user = await uRes.json();
+    // Link de solo vista que se actualiza (17/12/2026, Francisco): mermas.html?link=TOKEN manda el
+    // token en X-Vista-Link. Vale lo que diga vistas_fijas (tipo mermas_vivo, sin vencer): perfil
+    // lectura y solo GET. Se da de baja con update vistas_fijas set vence = now() where token = '...'.
+    const linkTok = String(event.headers['x-vista-link'] || event.headers['X-Vista-Link'] || '').trim().toLowerCase();
     const sb = (p, o = {}) => fetch(HUB_URL + '/rest/v1/' + p, { ...o, headers: { apikey: srole, Authorization: 'Bearer ' + srole, 'Content-Type': 'application/json', ...(o.headers || {}) } });
     const leer = async p => { const r = await sb(p); if (!r.ok) throw new Error(p.split('?')[0] + ': ' + (await r.text()).slice(0, 160)); return r.json(); };
     const man = (fn, args) => fetch(MAN_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
 
-    const perfilU = (await leer('usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=nombre,activo,email'))[0] || {};
-    if (perfilU.activo === false) return json(403, { error: 'Tu usuario está desactivado.' });
+    let user, perfilU = {}, acc;
+    if (linkTok && (!token || token === 'null' || token === 'undefined')) {
+      if (!/^[a-f0-9]{48,64}$/.test(linkTok)) return json(403, { error: 'Este link ya no está disponible.' });
+      const v = (await leer('vistas_fijas?token=eq.' + linkTok + '&tipo=eq.mermas_vivo&vence=gt.' + encodeURIComponent(new Date().toISOString()) + '&select=para'))[0];
+      if (!v) return json(403, { error: 'Este link ya no está disponible.' });
+      if (event.httpMethod !== 'GET') return json(403, { error: 'Este link es solo para mirar.' });
+      user = { id: 'link', email: '' };
+      acc = { perfil: 'lectura', nombre: v.para || 'Solo vista' };
+    } else {
+      if (!token || token === 'null' || token === 'undefined') return json(401, { error: 'Sin sesión' });
+      const uRes = await fetch(HUB_URL + '/auth/v1/user', { headers: { apikey: HUB_ANON, Authorization: 'Bearer ' + token } });
+      if (!uRes.ok) return json(401, { error: 'Sesión inválida' });
+      user = await uRes.json();
+      perfilU = (await leer('usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=nombre,activo,email'))[0] || {};
+      if (perfilU.activo === false) return json(403, { error: 'Tu usuario está desactivado.' });
+      const email = String(user.email || perfilU.email || '').toLowerCase();
+      acc = (await leer('mermas_acceso?email=eq.' + encodeURIComponent(email) + '&select=perfil,nombre'))[0];
+      if (!acc) return json(403, { error: 'No tenés acceso a Mermas y roturas.' });
+    }
     const email = String(user.email || perfilU.email || '').toLowerCase();
-    const acc = (await leer('mermas_acceso?email=eq.' + encodeURIComponent(email) + '&select=perfil,nombre'))[0];
-    if (!acc) return json(403, { error: 'No tenés acceso a Mermas y roturas.' });
     const perfil = acc.perfil;
     const nombre = acc.nombre || perfilU.nombre || email;
     const esCarga = perfil === 'carga', esBajas = perfil === 'bajas', esAdmin = perfil === 'admin', esDash = perfil === 'dashboard', esLectura = perfil === 'lectura';
