@@ -63,6 +63,22 @@ exports.handler = async (event) => {
 
     const cob = (path, opts = {}) => fetch(COB_URL + '/rest/v1/' + path, { ...opts, headers: { apikey: service, Authorization: 'Bearer ' + service, ...(opts.headers || {}) } });
 
+    // Historial completo de UN cliente (para el detalle por carpetas de mes).
+    const q = event.queryStringParameters || {};
+    if (q.historial) {
+      const cod = String(q.historial);
+      const hr = await cob('recibos_erp?cliente=eq.' + encodeURIComponent(cod) + '&anulado=not.eq.true&select=fecha,hora,total,numero,serie,sucursal,cliente_nombre,vendedor&order=fecha.desc,hora.desc&limit=800');
+      const rows = hr.ok ? ((await hr.json()) || []) : [];
+      return json(200, {
+        codigo: cod,
+        cliente: (rows[0] && rows[0].cliente_nombre) || null,
+        pagos: rows.map(x => ({
+          fecha: x.fecha, hora: x.hora, total: num(x.total),
+          recibo: [x.sucursal, x.numero].filter(v => v != null && v !== '').join('-') || null,
+        })),
+      });
+    }
+
     const hoyISO = inicioHoyAR();
     const campos = 'id,fecha_rendicion,fecha_pago,vendedor,razon_social,codigo,factura,importe,efectivo,cheques,transferencia,echeq,tarjeta,retenciones,comprobante_url,procesado,procesado_at,recibo_erp,created_at';
 
