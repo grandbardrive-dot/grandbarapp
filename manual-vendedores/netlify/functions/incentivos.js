@@ -55,14 +55,19 @@ async function clientesDelEquipo(codigos) {
     if (!Array.isArray(vends) || !vends.length) return out;
     const codOf = {}; vends.forEach(v => { codOf[v.id] = String(v.codigo); });
     const ids = vends.map(v => '"' + v.id + '"').join(',');
-    const [cli, est] = await Promise.all([
+    // Clientes que NO van en Convivencia Campari (autoservicios/bajas). Tabla editable en el HUB.
+    const hubKey = process.env.HUB_SERVICE_ROLE || HUB_ANON;
+    const [cli, est, excl] = await Promise.all([
       traerTodo(man, 'clientes?vendedor_id=in.(' + ids + ')&select=codigo_cliente,nombre,vendedor_id,activo&order=codigo_cliente.asc'),
       traerTodo(man, 'clientes_estado?select=codigo,activo&order=codigo.asc'),
+      (await fetch(HUB_URL + '/rest/v1/campari_convivencia_excluidos?activo=eq.true&select=codigo_cliente', { headers: { apikey: hubKey, Authorization: 'Bearer ' + hubKey } })).json(),
     ]);
     const estMap = {}; (Array.isArray(est) ? est : []).forEach(r => { estMap[String(r.codigo)] = r.activo; });
+    const excluidos = new Set((Array.isArray(excl) ? excl : []).map(r => String(r.codigo_cliente)));
     (Array.isArray(cli) ? cli : []).forEach(c => {
       const vcod = codOf[c.vendedor_id]; if (!vcod) return;
       const k = String(c.codigo_cliente);
+      if (excluidos.has(k)) return; // autoservicios / bajas que no cuentan para Convivencia Campari
       const activo = (k in estMap) ? estMap[k] : (c.activo !== false);
       if (activo && !out.has(k)) out.set(k, { nombre: c.nombre || ('Cliente ' + k), vcod });
     });
