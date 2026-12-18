@@ -31,6 +31,7 @@
   .tabs button.on{background:var(--navy);color:#fff}
   .tabs .n{display:inline-block;min-width:18px;padding:0 6px;margin-left:5px;border-radius:999px;background:var(--gold-s);color:var(--gold-d);font-size:11px;text-align:center}
   .tabs button.on .n{background:rgba(255,255,255,.2);color:#fff}
+  .barra select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:13.5px;background:#fff;color:var(--ink);max-width:100%}
   .cuenta{font-size:13px;color:var(--muted);margin:-6px 0 12px}
   .btn{border:0;border-radius:10px;padding:9px 14px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;white-space:nowrap}
   .btn.ok{background:var(--green);color:#fff} .btn.claro{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
@@ -94,7 +95,9 @@
     <h1>Validar ejecuciones</h1>
     <p>Aprobá las ejecuciones que cumplen el estándar. Si no, pedí rehacerla con un motivo.</p>
   </div>
-  <div class="barra"><div class="tabs" id="filtros"></div></div>
+  <div class="barra"><div class="tabs" id="filtros"></div>
+    <select id="fProv" aria-label="Proveedor"><option value="">Todos los proveedores</option></select>
+    <select id="fQuien" aria-label="Vendedor o KAF"><option value="">Todos los vendedores y KAF</option></select></div>
   <div class="cuenta" id="cuenta"></div>
   <div class="lista" id="list"><div class="vacio">Cargando…</div></div>
 </div>
@@ -138,10 +141,31 @@ async function cargar(){
   // contador de pendientes (siempre)
   try{ const rp=await fetch(FN+'?vista=cola&estado=pendiente',{headers:{Authorization:'Bearer '+tok}}); const dp=await rp.json(); PEND=(dp.ejecuciones||[]).length; }catch(e){}
   pintarFiltros();
-  const l=d.ejecuciones||[];
-  $('cuenta').textContent=l.length+(l.length===1?' ejecución':' ejecuciones');
-  $('list').innerHTML = l.length ? l.map(c=>card(c,d.puedeValidar)).join('') : '<div class="vacio">No hay ejecuciones '+(FILTRO==='pendiente'?'pendientes. ¡Al día!':'en este estado.')+'</div>';
+  LISTA=d.ejecuciones||[]; PUEDE=d.puedeValidar;
+  pintarSelects(); pintarLista();
 }
+// Filtro por proveedor y por quién la cargó, vendedor o KAF (18/12/2026, pedido de Juan Pablo).
+// Se filtra en el navegador sobre la lista del estado elegido; la elección queda al cambiar de estado.
+let LISTA=[], PUEDE=false, F_PROV='', F_QUIEN='';
+const quienDe=c=>(c.fuente==='kaf'?'kaf:':'v:')+(c.vendedor_nombre||'');
+const quienTxt=k=>{ const i=k.indexOf(':'); return (k.slice(i+1)||'Sin nombre')+(k.startsWith('kaf:')?' (KAF)':''); };
+function pintarSelects(){
+  const opts=(sel,vals,todos,txt,elegido)=>{
+    const l=[...new Set(vals.concat(elegido?[elegido]:[]))].sort((a,b)=>txt(a).localeCompare(txt(b),'es'));
+    $(sel).innerHTML='<option value="">'+todos+'</option>'+l.map(v=>'<option value="'+esc(v)+'"'+(v===elegido?' selected':'')+'>'+esc(txt(v))+'</option>').join('');
+  };
+  opts('fProv',LISTA.map(c=>c.proveedor||'').filter(Boolean),'Todos los proveedores',v=>v,F_PROV);
+  opts('fQuien',LISTA.map(quienDe),'Todos los vendedores y KAF',quienTxt,F_QUIEN);
+}
+function pintarLista(){
+  const l=LISTA.filter(c=>(!F_PROV||(c.proveedor||'')===F_PROV)&&(!F_QUIEN||quienDe(c)===F_QUIEN));
+  const filtrado=F_PROV||F_QUIEN;
+  $('cuenta').textContent=l.length+(l.length===1?' ejecución':' ejecuciones')+(filtrado&&LISTA.length?' de '+LISTA.length:'');
+  $('list').innerHTML = l.length ? l.map(c=>card(c,PUEDE)).join('')
+    : '<div class="vacio">'+(filtrado&&LISTA.length?'No hay ejecuciones con ese filtro en este estado.':'No hay ejecuciones '+(FILTRO==='pendiente'?'pendientes. ¡Al día!':'en este estado.'))+'</div>';
+}
+$('fProv').onchange=e=>{ F_PROV=e.target.value; pintarLista(); };
+$('fQuien').onchange=e=>{ F_QUIEN=e.target.value; pintarLista(); };
 function pintarFiltros(){
   const fs=[['pendiente','Pendientes',PEND],['aprobada','Aprobadas'],['rehacer','A rehacer'],['rechazada','No aprobadas'],['','Todas']];
   $('filtros').innerHTML=fs.map(f=>'<button type="button" class="'+(FILTRO===f[0]?'on':'')+'" data-f="'+f[0]+'">'+f[1]+(f.length>2?'<span class="n">'+f[2]+'</span>':'')+'</button>').join('');
