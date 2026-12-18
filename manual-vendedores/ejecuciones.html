@@ -119,6 +119,17 @@
   .ev .lg{align-self:flex-start;margin-top:8px;background:#fff;color:var(--ink);border:1.5px solid var(--ink);font-family:'Archivo';font-weight:800;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:6px 10px;cursor:pointer}
   .ev .lg:hover{background:var(--ink);color:#fff}
   .qnota{font-size:12px;color:var(--mut);margin-top:10px;line-height:1.4}
+  /* Resumen de la ejecución del KAF (18/12/2026): lo que cargó, para mirarlo después. */
+  .ev .btns{display:flex;flex-wrap:wrap;gap:6px}
+  .sumf{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:7px 0;border-bottom:1px solid #ece5d4;font-size:13px}
+  .sumf:last-child{border-bottom:0}
+  .sumf span{color:var(--mut)}
+  .sumf b{text-align:right;font-weight:700;color:var(--ink);white-space:pre-wrap}
+  .sumf.largo{flex-direction:column;gap:3px}.sumf.largo b{text-align:left;font-weight:600}
+  .sumpend{font-size:12.5px;color:var(--amber);font-weight:700;margin-top:9px}
+  .sumfotos{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .sumfotos a{width:84px;height:84px;display:block;overflow:hidden;background:var(--ink);border:1.5px solid #ddd5c2}
+  .sumfotos img,.sumfotos video{width:100%;height:100%;object-fit:cover;display:block}
   /* cómo funciona */
   .steps{background:#fff;border:1px solid #d9d2c3;box-shadow:0 8px 18px rgba(0,0,0,.1)}
   .step{display:flex;gap:14px;padding:15px;border-bottom:2px solid var(--ink)}
@@ -212,6 +223,12 @@
     <div class="msg" id="resMsg"></div>
   </div>
   <div class="mfoot"><button class="bigbtn" id="resOk">Guardar</button></div>
+</div></div>
+
+<div class="ov" id="ovSum" hidden><div class="md">
+  <div class="mh"><b>Resumen de la ejecución</b><button class="x" data-cerrar="ovSum" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mb" id="sumBody"></div>
+  <div class="mfoot" id="sumFoot"></div>
 </div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -416,7 +433,10 @@ function misHTML(){
     const foto=m0?(/\.(mp4|webm|mov|m4v)(\?|$)/i.test(m0)?'<video src="'+esc(m0)+'" muted playsinline></video>':'<img src="'+esc(m0)+'" alt="">'):IC.cam;
     const sub=(e.cliente_nombre?esc(e.cliente_nombre):'Sin cliente')+' · '+fcorta(e.created_at)+(!ESKAF&&e.estado!=='pendiente'&&e.validacion_comentario?' · '+esc(e.validacion_comentario):'');
     const fb=e.proveedor_feedback?'<div class="fbnote"><b>💬 '+esc(e.proveedor_feedback_por||'La marca')+' te comentó:</b> '+esc(e.proveedor_feedback)+'</div>':'';
-    return '<div class="ev"><div class="ph">'+foto+'</div><div class="in"><b>'+esc(e.tipo_nombre||'Ejecución')+'</b><small>'+sub+'</small>'+fb+luegoHTML(e)+'</div>'+
+    // KAF (18/12/2026): al lado de "Cargar el resultado", "Ver resumen" con todo lo que cargó.
+    const lh=luegoHTML(e), esBoton=lh.indexOf('data-luego')>=0;
+    const extra=ESKAF?(esBoton?'':lh)+'<div class="btns">'+(esBoton?lh:'')+'<button type="button" class="lg" data-sum="'+esc(e.id)+'">Ver resumen</button></div>':lh;
+    return '<div class="ev"><div class="ph">'+foto+'</div><div class="in"><b>'+esc(e.tipo_nombre||'Ejecución')+'</b><small>'+sub+'</small>'+fb+extra+'</div>'+
       '<div class="rt"><span class="st '+st[0]+'">'+st[1]+'</span>'+(!ESKAF&&e.estado==='aprobada'?'<span class="pp">+'+(e.puntos||0)+'</span>':'')+'</div></div>';
   }).join('');
 }
@@ -579,6 +599,36 @@ async function guardarResultado(){
   }catch(err){ msg.textContent=err.message||String(err); }
   finally{ btn.disabled=false; btn.textContent=t0; }
 }
+// Resumen de la ejecución (18/12/2026, pedido de Nahuel): lo que cargó el KAF, con las mismas
+// preguntas del formulario (Antecedente y Qué se hizo) y el Resultado de la visita siguiente.
+function abrirResumen(id){
+  const e=(DATA.mias||[]).find(x=>x.id===id); if(!e) return;
+  const r=(e.resultado&&typeof e.resultado==='object')?e.resultado:{}, canal=r._canal||'';
+  const hay=v=>v!=null&&String(v).trim()!=='';
+  const val=(p,v)=>/^precio/.test(p.k)?'$ '+Number(v).toLocaleString('es-AR'):(p.tipo==='num'&&!isNaN(Number(v))?Number(v).toLocaleString('es-AR'):String(v));
+  const preg=(DATA.preguntas||[]).concat(preguntasLuego()).filter((p,i,a)=>a.findIndex(x=>x.k===p.k)===i);
+  const secs=[];
+  preg.forEach(p=>{ const s=p.seccion||'Datos'; let g=secs.find(x=>x.s===s); if(!g) secs.push(g={s,l:[]}); g.l.push(p); });
+  const urls=e.fotos_url||[];
+  let h='<div class="carbox"><div><b>'+esc(e.tipo_nombre||'Ejecución')+'</b><small>'+esc([e.proveedor,e.cliente_nombre||'Sin cliente',fcorta(e.created_at)].filter(Boolean).join(' · '))+'</small></div></div>';
+  if(urls.length) h+='<div class="sumfotos">'+urls.map((u,i)=>'<a href="'+esc(u)+'" target="_blank" rel="noopener" title="Ver la foto '+(i+1)+'">'+(/\.(mp4|webm|mov|m4v)(\?|$)/i.test(u)?'<video src="'+esc(u)+'" muted playsinline></video>':'<img src="'+esc(u)+'" alt="Foto '+(i+1)+'" loading="lazy">')+'</a>').join('')+'</div>';
+  let faltaRes=false;
+  secs.forEach(g=>{
+    const filas=g.l.filter(p=>hay(r[p.k]));
+    h+='<div class="qbox"><div class="qsec" style="margin-top:0;border-top:0;padding-top:0">'+esc(g.s)+'</div>';
+    if(filas.length) h+=filas.map(p=>'<div class="sumf'+((p.max||0)>100?' largo':'')+'"><span>'+esc(qTextCanal(p.t,canal))+'</span><b>'+esc(val(p,r[p.k]))+'</b></div>').join('');
+    if(g.s==='Resultado'&&!hay(r.copas_accion)){ faltaRes=true; h+='<div class="sumpend">Pendiente: lo cargás en la próxima visita a este punto de venta.</div>'; }
+    else if(!filas.length) h+='<div class="qnota" style="margin-top:6px">Sin datos cargados.</div>';
+    h+='</div>';
+  });
+  if(hay(e.comentario)) h+='<div class="qbox"><div class="qsec" style="margin-top:0;border-top:0;padding-top:0">Comentario</div><div class="sumf largo"><b>'+esc(e.comentario)+'</b></div></div>';
+  if(e.proveedor_feedback) h+='<div class="qbox"><div class="qsec" style="margin-top:0;border-top:0;padding-top:0">'+esc(e.proveedor_feedback_por||'La marca')+' te comentó</div><div class="sumf largo"><b>'+esc(e.proveedor_feedback)+'</b></div></div>';
+  document.getElementById('sumBody').innerHTML=h;
+  const foot=document.getElementById('sumFoot');
+  foot.innerHTML=faltaRes&&e.estado!=='rechazada'?'<button class="bigbtn" type="button" data-luego="'+esc(e.id)+'">Cargar el resultado</button>':'';
+  foot.hidden=!foot.innerHTML;
+  abrir('ovSum');
+}
 async function cargarCartera(){
   try{
     let v=null; try{ v=JSON.parse(sessionStorage.getItem('vendedor')||'null'); }catch(e){}
@@ -594,7 +644,8 @@ document.getElementById('carFile').addEventListener('change',e=>{ sumarFotos(e.t
 document.getElementById('carOk').addEventListener('click',enviar);
 document.getElementById('resOk').addEventListener('click',guardarResultado);
 document.addEventListener('click',e=>{
-  const lg=e.target.closest&&e.target.closest('[data-luego]'); if(lg){ abrirResultado(lg.dataset.luego); return; }
+  const lg=e.target.closest&&e.target.closest('[data-luego]'); if(lg){ if(!document.getElementById('ovSum').hidden) cerrar('ovSum'); abrirResultado(lg.dataset.luego); return; }
+  const sm=e.target.closest&&e.target.closest('[data-sum]'); if(sm){ abrirResumen(sm.dataset.sum); return; }
   const x=e.target.closest&&e.target.closest('.ov .x'); if(x){ const ov=x.closest('.ov'); if(ov){ cerrar(ov.id); } return; }
   const ov=e.target.closest&&e.target.closest('.ov'); if(ov && e.target===ov) cerrar(ov.id);
 });

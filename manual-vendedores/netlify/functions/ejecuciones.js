@@ -201,7 +201,7 @@ exports.handler = async (event) => {
         if (esKaf && provKaf && prov && !matchProv(prov)) return json(403, { error: 'Solo ves las ejecuciones de ' + provKaf + '.' });
         const fProv = prov ? '&proveedor=eq.' + encodeURIComponent(prov) : '';
         const tipos = await hub('ejecuciones_tipos?activo=eq.true' + fProv + fCanal + '&select=id,proveedor,marca,nombre,categoria,canal,descripcion,puntos,icono,manual_objetivo,manual_si,manual_no,foto_si,foto_no,orden&order=orden.asc,nombre.asc');
-        const mias0 = await hub('ejecuciones?usuario_id=eq.' + encodeURIComponent(user.id) + fProv + '&select=id,tipo_nombre,proveedor,puntos,cliente_nombre,cliente_codigo,fotos,estado,validacion_comentario,resultado,created_at,validado_at,proveedor_feedback,proveedor_feedback_por,proveedor_feedback_at&order=created_at.desc&limit=100');
+        const mias0 = await hub('ejecuciones?usuario_id=eq.' + encodeURIComponent(user.id) + fProv + '&select=id,tipo_nombre,proveedor,puntos,cliente_nombre,cliente_codigo,fotos,estado,validacion_comentario,resultado,comentario,created_at,validado_at,proveedor_feedback,proveedor_feedback_por,proveedor_feedback_at&order=created_at.desc&limit=100');
         let tiposF = (esKaf && provKaf) ? (Array.isArray(tipos) ? tipos : []).filter(t => matchProv(t.proveedor)) : (Array.isArray(tipos) ? tipos : []);
         // Logo por marca (para dividir el catálogo por marca en el front).
         const marcasLogo = await hub('ejecuciones_marcas?select=marca,logo_url');
