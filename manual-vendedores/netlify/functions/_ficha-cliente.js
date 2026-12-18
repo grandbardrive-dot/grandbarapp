@@ -27,11 +27,15 @@ async function nombresVendedores(codigos) {
   } catch (e) { return {}; }
 }
 // Pagos y ventas de los últimos 30 días (17/12/2026, pedido de Fernando Malanca).
-// · Pagos: CUBO no da recibos, así que salen de la planilla de cobranzas que rinden los
-//   vendedores (desde el 15/10/2026). Detalle por recibo: si un recibo tiene varias filas
-//   (efectivo y transferencia, por ejemplo) va en una línea. El importe es lo que pagó
-//   (efectivo + cheques + transferencia + e-cheq + retenciones + tarjeta); si la fila no
-//   tiene el desglose, el importe de la fila. Las filas sin recibo van cada una por su lado.
+// · Pagos (18/12, pedido del usuario): de la MISMA fuente que «Pagos ingresando» (dir-pagos):
+//     - CON RECIBO: los recibos de CUBO (recibos_erp, los baja recibos-erp-background cada 15 min;
+//       hay desde el 28/10/2026), como el historial del cliente en esa sección. Importe, fecha y
+//       facturas que cancela salen del recibo.
+//     - EN CAMINO: lo que el vendedor ya rindió en planilla_cobranzas y Tesorería todavía no
+//       procesó (procesado no es true). Se saltean las filas cuyo recibo ya está en CUBO (si no,
+//       se contaría dos veces) y las repetidas. Importe = el desglose (efectivo + cheques + ...),
+//       que coincide con CUBO más seguido que la columna importe (89% contra 80%, 18/12).
+//   «Cómo pagó» sale de la planilla (CUBO no lo dice), cuando el número de recibo coincide.
 // · Ventas: comprobantes_venta (cabeceras de CUBO, con impuestos): facturas menos notas de
 //   crédito, sin las anuladas y sin notas de débito (como las ventas del panel).
 // El período es de hoy (hora de Argentina) hacia atrás: 30 días contando hoy.
@@ -39,28 +43,58 @@ const FORMAS = { efectivo: 'Efectivo', transferencia: 'Transferencia', cheques: 
 const DIAS = 30;
 const num = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
 const red2 = v => Math.round(v * 100) / 100;
+const sinCeros = v => String(v == null ? '' : v).trim().replace(/^0+/, '');
 function periodo30(hoy) {
   const h = hoy || new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
   const d = new Date(h + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - (DIAS - 1));
   return { desde: d.toISOString().slice(0, 10), hasta: h, dias: DIAS };
 }
-function pagosDetalle(filas, per) {
-  const grupos = new Map();
-  (Array.isArray(filas) ? filas : []).forEach((f, i) => {
-    const fecha = String(f.fecha_pago || f.fecha_rendicion || '').slice(0, 10); if (!fecha) return;
-    if (per && (fecha < per.desde || fecha > per.hasta)) return;
-    const desglose = Object.keys(FORMAS).reduce((s, k) => s + num(f[k]), 0);
-    const monto = desglose > 0 ? desglose : num(f.importe); if (!(monto > 0)) return;
-    const rec = String(f.recibo || '').trim();
-    const k = rec ? fecha + '|' + rec : 'fila|' + i;
-    const g = grupos.get(k) || { fecha, recibo: rec, importe: 0, formas: [], facturas: [] };
-    g.importe += monto;
-    Object.keys(FORMAS).forEach(c => { if (num(f[c]) > 0 && !g.formas.includes(FORMAS[c])) g.formas.push(FORMAS[c]); });
-    String(f.factura || '').split(/[;,]/).map(x => x.trim()).filter(Boolean).forEach(x => { if (!g.facturas.includes(x)) g.facturas.push(x); });
-    grupos.set(k, g);
+// Números de recibo de una fila de la planilla: los que se escribieron ("13197 + 13198",
+// "RBO 12917") y los que completó recibos-erp-background en recibo_erp.
+function numerosDeRecibo(f) {
+  const out = new Set((String(f.recibo || '').match(/\d+/g) || []).map(sinCeros).filter(Boolean));
+  (Array.isArray(f.recibo_erp) ? f.recibo_erp : []).forEach(r => { if (r && r.n != null) out.add(sinCeros(r.n)); if (r && r.numero) out.add(sinCeros(r.numero)); });
+  return out;
+}
+function pagosCubo(recibos, planilla, per) {
+  const formasPor = new Map();
+  (Array.isArray(planilla) ? planilla : []).forEach(f => {
+    const fs = Object.keys(FORMAS).filter(k => num(f[k]) > 0).map(k => FORMAS[k]); if (!fs.length) return;
+    numerosDeRecibo(f).forEach(k => { const s = formasPor.get(k) || []; fs.forEach(x => { if (!s.includes(x)) s.push(x); }); formasPor.set(k, s); });
   });
-  return [...grupos.values()].map(g => ({ ...g, importe: red2(g.importe) }))
-    .sort((a, b) => b.fecha.localeCompare(a.fecha) || String(b.recibo).localeCompare(String(a.recibo), 'es', { numeric: true }));
+  const vistos = new Set();
+  return (Array.isArray(recibos) ? recibos : []).filter(r => {
+    const fecha = String(r.fecha || '').slice(0, 10);
+    if (r.anulado || !fecha || (per && (fecha < per.desde || fecha > per.hasta))) return false;
+    const k = [r.serie, r.empresa, r.sucursal, r.numero].join('|'); if (vistos.has(k)) return false; vistos.add(k); return true;
+  }).map(r => {
+    const n = sinCeros(r.n), nu = sinCeros(r.numero);
+    return { estado: 'confirmado', fecha: String(r.fecha).slice(0, 10), recibo: n || nu, importe: red2(num(r.total)),
+      facturas: (Array.isArray(r.facturas) ? r.facturas : []).filter(Boolean), formas: formasPor.get(n) || formasPor.get(nu) || [] };
+  }).sort((a, b) => b.fecha.localeCompare(a.fecha) || String(b.recibo).localeCompare(String(a.recibo), 'es', { numeric: true }));
+}
+// Cobros rendidos por el vendedor que todavía no tienen recibo en CUBO («en camino»).
+function enCamino(planilla, recibos, per) {
+  const enCubo = new Set();
+  (Array.isArray(recibos) ? recibos : []).forEach(r => { if (r.n != null) enCubo.add(sinCeros(r.n)); if (r.numero) enCubo.add(sinCeros(r.numero)); });
+  const vistos = new Set();
+  return (Array.isArray(planilla) ? planilla : []).filter(f => {
+    if (f.procesado === true) return false;
+    if (Array.isArray(f.recibo_erp) && f.recibo_erp.length) return false;
+    if ([...numerosDeRecibo(f)].some(k => enCubo.has(k))) return false;
+    const fecha = String(f.fecha_pago || f.fecha_rendicion || '').slice(0, 10), cargada = String(f.created_at || '').slice(0, 10);
+    return !per || (fecha >= per.desde && fecha <= per.hasta) || cargada >= per.desde;
+  }).map(f => {
+    const desglose = Object.keys(FORMAS).reduce((s, k) => s + num(f[k]), 0);
+    return { estado: 'en_camino', fecha: String(f.fecha_pago || f.fecha_rendicion || f.created_at || '').slice(0, 10),
+      recibo: String(f.recibo || '').trim(), importe: red2(desglose > 0 ? desglose : num(f.importe)),
+      formas: Object.keys(FORMAS).filter(k => num(f[k]) > 0).map(k => FORMAS[k]),
+      facturas: String(f.factura || '').split(/[;,]/).map(x => x.trim()).filter(Boolean) };
+  }).filter(x => {
+    if (!(x.importe > 0)) return false;
+    if (!x.recibo) return true;
+    const k = [x.fecha, x.recibo, x.importe, x.formas.join('+')].join('|'); if (vistos.has(k)) return false; vistos.add(k); return true;
+  });
 }
 function ventasPeriodo(comps) {
   let facturado = 0, notas = 0, nf = 0, nn = 0;
@@ -76,15 +110,19 @@ async function fichaCliente(leer, codigo) {
   const sc = String(codigo).trim(), st = sc.replace(/^0+/, '') || '0';
   const codsPlanilla = [...new Set([sc, st, st.padStart(5, '0')])].map(encodeURIComponent).join(',');
   const per = periodo30();
-  const [cuenta, facturas, ficha, cobros, planilla, comps] = await Promise.all([
+  // La planilla solo pone «cómo pagó»: el cliente paga unos días antes de que salga el recibo.
+  const dp = new Date(per.desde + 'T12:00:00Z'); dp.setUTCDate(dp.getUTCDate() - 45); const desdePlanilla = dp.toISOString().slice(0, 10);
+  const [cuenta, facturas, ficha, cobros, planilla, comps, recibos] = await Promise.all([
     leer('cuentas_cubo?select=*&codigo=eq.' + cod),
     leer('facturas?select=*&codigo=eq.' + cod + '&order=vencimiento.asc&limit=300'),
     leer('clientes?select=*&codigo_cubo=eq.' + cod).catch(() => []),
     leer('cobros_efectivo?select=*&codigo=eq.' + cod + '&order=created_at.desc&limit=20').catch(() => []),
-    leer('planilla_cobranzas?select=fecha_pago,fecha_rendicion,recibo,factura,importe,efectivo,cheques,retenciones,transferencia,echeq,tarjeta'
-       + '&codigo=in.(' + codsPlanilla + ')&or=(fecha_pago.gte.' + per.desde + ',and(fecha_pago.is.null,fecha_rendicion.gte.' + per.desde + '))'
-       + '&order=fecha_pago.desc.nullslast,created_at.desc&limit=500').catch(() => []),
+    leer('planilla_cobranzas?select=recibo,recibo_erp,procesado,fecha_pago,fecha_rendicion,created_at,importe,factura,efectivo,cheques,retenciones,transferencia,echeq,tarjeta'
+       + '&codigo=in.(' + codsPlanilla + ')&or=(fecha_pago.gte.' + desdePlanilla + ',and(fecha_pago.is.null,fecha_rendicion.gte.' + desdePlanilla + '),procesado.not.is.true)'
+       + '&order=created_at.desc&limit=500').catch(() => []),
     leer('comprobantes_venta?select=tipo,fecha,total,anulado&codigo=in.(' + codsPlanilla + ')&fecha=gte.' + per.desde + '&fecha=lte.' + per.hasta + '&limit=2000').catch(() => null),
+    leer('recibos_erp?select=serie,empresa,sucursal,numero,n,fecha,total,facturas,anulado&cliente=in.(' + codsPlanilla + ')'
+       + '&anulado=is.false&fecha=gte.' + desdePlanilla + '&fecha=lte.' + per.hasta + '&order=fecha.desc,n.desc&limit=800').catch(() => []),
   ]);
   const cli = (ficha && ficha[0]) || null;
 
@@ -103,7 +141,7 @@ async function fichaCliente(leer, codigo) {
   const c0 = cuenta[0] || null;
   if (c0 && c0.vendedor) { const nv = await nombresVendedores([c0.vendedor]); if (nv[String(c0.vendedor).trim()]) c0.vendedor_nombre = nv[String(c0.vendedor).trim()]; }
   return { cuenta: c0, facturas, ficha: cli, comprobantes, reclamos, cobros,
-    periodo: per, pagos: pagosDetalle(planilla, per), ventas: comps ? ventasPeriodo(comps) : null };
+    periodo: per, pagos: [...pagosCubo(recibos, planilla, per), ...enCamino(planilla, recibos, per)].sort((a, b) => b.fecha.localeCompare(a.fecha)), ventas: comps ? ventasPeriodo(comps) : null };
 }
 
-module.exports = { fichaCliente, nombresVendedores, pagosDetalle, ventasPeriodo, periodo30 };
+module.exports = { fichaCliente, nombresVendedores, pagosCubo, enCamino, ventasPeriodo, periodo30 };
