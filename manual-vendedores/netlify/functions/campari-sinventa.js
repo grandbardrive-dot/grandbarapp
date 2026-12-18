@@ -45,12 +45,15 @@ async function calcular() {
   const mesDesde = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-01';
 
   // 1) Cartera vigente: cliente -> vendedor (código) + nombre, solo clientes ACTIVOS.
-  const [vends, clientes, est, usuarios] = await Promise.all([
+  const [vends, clientes, est, usuarios, excl] = await Promise.all([
     todo(man, 'vendedores?select=id,codigo'),
     todo(man, 'clientes?select=codigo_cliente,nombre,vendedor_id,activo,tipo&order=codigo_cliente.asc'),
     todo(man, 'clientes_estado?select=codigo,activo'),
     (await hub('usuarios?rol=eq.ventas&select=codigo_vendedor,nombre')).json(),
+    // Clientes que NO van en el objetivo de Convivencia (autoservicios/bajas mal cargados). Tabla editable en el HUB.
+    (await hub('campari_convivencia_excluidos?activo=eq.true&select=codigo_cliente')).json(),
   ]);
+  const excluidos = new Set((Array.isArray(excl) ? excl : []).map(r => String(r.codigo_cliente)));
   const codOf = {}; vends.forEach(v => { codOf[v.id] = String(v.codigo); });
   const estMap = {}; (Array.isArray(est) ? est : []).forEach(r => { estMap[String(r.codigo)] = r.activo; });
   const nombreDeCod = {}; (Array.isArray(usuarios) ? usuarios : []).forEach(u => { if (u.codigo_vendedor) nombreDeCod[String(u.codigo_vendedor)] = u.nombre; });
@@ -61,6 +64,7 @@ async function calcular() {
     const k = String(c.codigo_cliente);
     const activo = (k in estMap) ? estMap[k] : (c.activo !== false);
     if (!activo || cliVend.has(k)) return;
+    if (excluidos.has(k)) return; // autoservicios / bajas que no cuentan para Convivencia Campari
     // OFF Mza: solo vinotecas (es a quien le puede vender Campari).
     if (OFF_MZA.has(vc) && String(c.tipo || '').toLowerCase() !== 'vinoteca') return;
     cliVend.set(k, vc); cliNombre.set(k, c.nombre || ('Cliente ' + k));
