@@ -89,6 +89,32 @@ function vendedorDe(comp, cab) {
   return { codigo: cod ? (/^\d+$/.test(cod) ? cod.padStart(3, '0') : cod) : '?', nombre };
 }
 
+// Candado por día (21/12/2026). El 14/12 dos descargas del mismo día grabaron a la vez: una borraba
+// lo que la otra iba grabando de a 500 renglones, y el 13, 21 y 24/10/2026 quedaron incompletos en
+// ventas_cliente. Ahora, antes de borrar y grabar un día, se toma su candado (ventas_sync_candado, RPC
+// ventas_dia_tomar). Si lo tiene otra descarga, esta espera a que termine (opts.esperaMs, 2 min por
+// defecto); si sigue ocupado, el día no se toca y se reintenta en la próxima corrida. El candado vence
+// solo a los CANDADO_SEG, por si una corrida se corta sin soltarlo.
+const CANDADO_SEG = 180;
+async function rpcManual(fn, args) {
+  const r = await sb('rpc/' + fn, { method: 'POST', body: JSON.stringify(args) });
+  if (!r.ok) throw new Error(fn + ' ' + r.status + ': ' + (await r.text()).slice(0, 120));
+  return r.json();
+}
+async function tomarDia(fISO, dueno, esperaMs) {
+  const limite = Date.now() + esperaMs;
+  for (;;) {
+    if ((await rpcManual('ventas_dia_tomar', { p_fecha: fISO, p_dueno: dueno, p_seg: CANDADO_SEG })) === true) return;
+    if (Date.now() >= limite) {
+      const e = new Error(`${fISO}: otra descarga está grabando este día; no se toca y se reintenta en la próxima corrida.`);
+      e.ocupado = true;
+      throw e;
+    }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+const soltarDia = (fISO, dueno) => rpcManual('ventas_dia_soltar', { p_fecha: fISO, p_dueno: dueno }).catch(() => false); // si falla, vence solo
+
 // opts.parcial (14/10/2026): el día de HOY, que se vuelve a bajar en cada corrida para el
 // panel de Dirección. No deja fila "v2" en ventas_sync_log: mañana se baja completo como "ayer".
 async function sincronizarDia(ctxs, fechaStr, opts = {}) {
@@ -195,9 +221,13 @@ async function sincronizarDia(ctxs, fechaStr, opts = {}) {
   }
 
   const fISO = ddmmToISO(fechaStr);
+  const dueno = require('crypto').randomUUID();
+  await tomarDia(fISO, dueno, opts.esperaMs == null ? 120000 : opts.esperaMs);
+  let filas = [], filasCli = [];
+  try {
   const del = await sb(`ventas_articulos?fecha=eq.${fISO}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
   if (!del.ok && del.status !== 404) throw new Error('DELETE día ' + fISO + ': ' + (await del.text()).slice(0, 140));
-  const filas = [...agg.values()].map((r) => ({
+  filas = [...agg.values()].map((r) => ({
     ...r,
     unidades: Math.round(r.unidades * 100) / 100,
     importe: Math.round(r.importe), importe_iva: Math.round(r.importe_iva),
@@ -214,13 +244,16 @@ async function sincronizarDia(ctxs, fechaStr, opts = {}) {
   if (!delc.ok && delc.status !== 404) throw new Error('DELETE cliente día ' + fISO + ': ' + (await delc.text()).slice(0, 120));
   // Con venta y costo netos (sin IVA) por cliente: así el panel de Dirección suma ventas y
   // margen por vendedor con los mismos números que el total (14/10/2026).
-  const filasCli = [...aggCli.entries()].map(([k, o]) => { const p = k.split('|'); return { cliente_codigo: p[0], sku: p[1], fecha: p[2], vendedor: p[3], vendedor_nombre: o.vn, unidades: Math.round(o.u * 100) / 100, importe: Math.round(o.imp), costo: Math.round(o.cst), percep: Math.round(o.per * 100) / 100 }; })
+  filasCli = [...aggCli.entries()].map(([k, o]) => { const p = k.split('|'); return { cliente_codigo: p[0], sku: p[1], fecha: p[2], vendedor: p[3], vendedor_nombre: o.vn, unidades: Math.round(o.u * 100) / 100, importe: Math.round(o.imp), costo: Math.round(o.cst), percep: Math.round(o.per * 100) / 100 }; })
     // También los renglones que quedan en 0 unidades y $0 pero con percepción: una factura anulada
     // con NC y vuelta a hacer deja solo la percepción (1/10/2026: $1,9 M que faltaban contra la planilla).
     .filter((x) => x.unidades !== 0 || x.importe !== 0 || x.percep !== 0);
   for (let i = 0; i < filasCli.length; i += 500) {
     const ins = await sb('ventas_cliente', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(filasCli.slice(i, i + 500)) });
     if (!ins.ok) throw new Error('INSERT cliente día ' + fISO + ': ' + (await ins.text()).slice(0, 160));
+  }
+  } finally {
+    await soltarDia(fISO, dueno);
   }
   // Marca el día como completo (v2 = las dos empresas) para sync-ventas-cron.
   const res = { comprobantes: totalUtiles, renglones, skus: filas.length, clientes: filasCli.length, por_empresa: porEmpresa };
@@ -253,7 +286,7 @@ exports.handler = async (event) => {
     while (cur.getTime() <= hasta.getTime()) {
       if (dias.length && Date.now() - start > BUDGET) break; // procesamos al menos 1 día
       const f = fmtFecha(cur);
-      const r = await sincronizarDia(ctxs, f);
+      const r = await sincronizarDia(ctxs, f, { esperaMs: 5000 }); // función normal (~26 s): no puede esperar mucho
       dias.push({ fecha: f, ...r });
       comprTot += r.comprobantes; renglTot += r.renglones; skusTot += r.skus;
       cur = new Date(cur.getTime() + 24 * 3600 * 1000);
@@ -283,6 +316,8 @@ exports.handler = async (event) => {
 module.exports.sincronizarDia = sincronizarDia;
 module.exports.loginTodas = loginTodas;
 module.exports.fmtFecha = fmtFecha;
+module.exports.tomarDia = tomarDia;
+module.exports.soltarDia = soltarDia;
 
 // Estado del sistema (11/10/2026): los errores internos quedan en sistema_errores (ver _errores.js).
 module.exports.handler = require('./_errores').conErrores('sync-ventas', module.exports.handler);

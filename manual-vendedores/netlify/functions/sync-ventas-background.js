@@ -20,6 +20,8 @@
 //         Además, en cada corrida baja HOY (parcial, 14/10/2026): así el panel de
 //         Dirección ve la venta del día con no más de 20 min de atraso. Hoy no
 //         deja fila "v2": mañana se baja completo como "ayer".
+//  Candado por día (21/12/2026, ver sync-ventas.js): si el botón y la corrida
+//  automática bajan el mismo día a la vez, graba una y la otra espera.
 //  Responde 202 al instante; el avance se ve en ventas_sync_log.
 //  Env: AIKON_* (+ VENTAS_EMPRESAS, default 3333), VENTAS_DESDE, VENTAS_BG_BUDGET_MS.
 // ============================================================
@@ -113,7 +115,8 @@ exports.handler = async (event) => {
       } catch (e) {
         // Si falla, la próxima corrida (20 min) lo vuelve a intentar. No se anota como día fallido.
         // La mezcla de empresas de CUBO (17/11/2026) es pasajera: aviso, no falla de la tarea.
-        (e && e.mezcla ? console.warn : console.error)('sync-ventas-background hoy:', (e && e.message) || e);
+        // Lo mismo si otra descarga estaba grabando el día (candado, 21/12/2026).
+        (e && (e.mezcla || e.ocupado) ? console.warn : console.error)('sync-ventas-background hoy:', (e && e.message) || e);
       }
     }
     for (const [i, d] of dias.entries()) {
@@ -123,7 +126,7 @@ exports.handler = async (event) => {
         hechos.push(`${isoDe(d)} ${JSON.stringify(res.por_empresa)}`);
       } catch (e) {
         // Un día que falla no frena el resto; queda pendiente para la próxima corrida.
-        (e && e.mezcla ? console.warn : console.error)('sync-ventas-background:', isoDe(d), (e && e.message) || e);
+        (e && (e.mezcla || e.ocupado) ? console.warn : console.error)('sync-ventas-background:', isoDe(d), (e && e.message) || e);
         await fetch(`${SB_URL}/rest/v1/ventas_sync_log`, { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
           body: JSON.stringify({ desde: isoDe(d), hasta: isoDe(d), comprobantes: 0, renglones: 0, skus: 0, ok: false, detalle: ('ERROR bg: ' + ((e && e.message) || e)).slice(0, 900) }) }).catch(() => {});
       }
