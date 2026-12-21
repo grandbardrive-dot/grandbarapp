@@ -3200,7 +3200,7 @@ body { background:transparent !important; }
         <div class="plan-body" id="pb-${sec.id}__${p.id}">
           <div class="plan-desc">${esc(p.desc)}</div>
           ${planReglasHtml(p)}
-          ${(widgetDe(sec) || {}).tipo === 'p11t' ? '' : `<div class="tags-row">${p.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`}
+          <div class="tags-row">${p.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>${/* 11T también muestra las líneas participantes del plan (21/12/2026) */''}
           ${/degustaci/i.test(sec.titulo || '') ? botonDegustacion({ t: 'plan', id: p.id, titulo: p.titulo, prov: p.proveedor, req: p.requiere_evidencia === true }) : ''}
           ${sec.especial === 'vt_partners' || /beneficios?\s+exclusiv/i.test(sec.titulo || '') ? `<div class="resv" data-plan="${esc(p.id)}" data-titulo="${esc(p.titulo)}" data-prov="${esc(p.proveedor)}"><button type="button" class="resv-btn" onclick="abrirReserva(this)">🎟️ Reservar</button></div>` : ''}
           ${(window.GBEvid ? GBEvid.boton({ t: 'plan', id: p.id, titulo: p.titulo, prov: p.proveedor, req: p.requiere_evidencia === true, placa: p.placa_url || null }) : '')}
@@ -5230,7 +5230,8 @@ body { background:transparent !important; }
   // Las líneas 11T con objetivo en el canal del cliente este mes (penaflor_11t_reporte, que
   // arma plan11t-background con los objetivos de Peñaflor) que el cliente NO compró en los
   // últimos 6 meses (ventas_cliente + penaflor_11t_skus), como dice la condición del plan 11T.
-  // El plan de la sección va arriba, sin su lista de líneas: la lista es esta.
+  // El plan de la sección va arriba CON sus líneas participantes (las carga Luciana; desde el
+  // 21/12/2026, antes se escondían) y esta lista dice cuáles ofrecerle a este cliente.
   const _CANAL_11T = { restaurante: 'on_premise', hotel: 'on_premise', bar: 'on_premise_noche', disco: 'on_premise_noche',
     vinoteca: 'vinotecas', 'tienda de bebidas': 'tienda_bebidas', tienda_bebidas: 'tienda_bebidas' };
   const _CANAL_11T_TX = { on_premise: 'restaurantes y hoteles', on_premise_noche: 'bares y discos', vinotecas: 'vinotecas', tienda_bebidas: 'tiendas de bebidas' };
