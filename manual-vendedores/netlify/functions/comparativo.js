@@ -114,11 +114,14 @@ function inflacionEntre(ipc, a, b) {
 // grupo y el nombre unido ("Vodka Sky Raspberry x 750/700ml"). En la vista Artículos esas filas se suman
 // en una sola: los Skyy de 700 son otro código en CUBO; si el código es el mismo (Bacardi, Bombay,
 // Absolut de sabores) queda la misma fila con el nombre unido. Si la RPC falla, el Comparativo sale
-// igual, con las presentaciones separadas como antes (y no se reintenta por 15 minutos).
+// igual: se unen por el nombre de las filas que vinieron (ver presentacionesPorNombre).
+// 21/12/2026 (2.ª versión): la primera no unió en producción. Tope de 2,5 s y, si fallaba, 15 minutos
+// sin reintentar: en un arranque en frío no llegó y quedó así. Ahora: se pide al empezar y se espera
+// recién al armar las filas (tope 6 s), si falla se reintenta al minuto y el error va al registro.
 let presFallo = 0;
 async function presentaciones() {
   const key = process.env.MANUAL_SERVICE_ROLE || MAN_KEY;
-  const r = await fetch(MAN_URL + '/rest/v1/rpc/articulos_750_700', { method: 'POST', signal: AbortSignal.timeout(2500),
+  const r = await fetch(MAN_URL + '/rest/v1/rpc/articulos_750_700', { method: 'POST', signal: AbortSignal.timeout(6000),
     headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: '{}' });
   if (!r.ok) throw new Error('articulos_750_700 ' + r.status);
   const m = new Map();
@@ -126,12 +129,29 @@ async function presentaciones() {
   return m;
 }
 async function presentacionesSeguras() {
-  if (Date.now() - presFallo < 15 * 60e3) return null;
+  if (Date.now() - presFallo < 60e3) return null;
   try { return await guardado('presentaciones-750-700', 30 * 60e3, presentaciones); }
-  catch (e) { presFallo = Date.now(); return null; }
+  catch (e) { presFallo = Date.now(); console.log('[comparativo] articulos_750_700 falló: ' + ((e && e.message) || e)); return null; }
+}
+// Respaldo sin la RPC: une las filas que vinieron cuyo nombre, sin " x 750ml" / " x 700ml", aparece
+// en las dos medidas (alcanza para los Skyy, que traen las dos en el mismo período).
+const RE_750_700 = /\s*x\s*(750|700)\s*ml\.?\s*$/i;
+function presentacionesPorNombre(filas) {
+  const g = new Map();
+  filas.forEach(f => {
+    const n = String(f.n || ''), m = n.match(RE_750_700);
+    if (!m) return;
+    const base = n.replace(RE_750_700, '').trim(), clave = base.toLowerCase().replace(/\s+/g, ' ');
+    const x = g.get(clave) || { ml: new Set(), base, skus: [] };
+    x.ml.add(m[1]); x.skus.push(String(f.k)); g.set(clave, x);
+  });
+  const out = new Map();
+  g.forEach((x, clave) => { if (x.ml.size === 2) x.skus.forEach(s => out.set(s, { sku: s, grupo: clave, nombre: x.base + ' x 750/700ml' })); });
+  return out;
 }
 function unirPresentaciones(filas, pres) {
-  if (!pres || !pres.size) return filas;
+  if (!pres || !pres.size) pres = presentacionesPorNombre(filas);
+  if (!pres.size) return filas;
   const grupos = new Map(), out = [];
   filas.forEach(f => {
     const p = pres.get(String(f.k));
@@ -268,10 +288,11 @@ exports.handler = async (event) => {
     // y en un arranque en frío sumaban segundos).
     const cliP = guardado('clientes', 30 * 60e3, clientes);
     cliP.catch(() => {});   // si falla la fuente antes, que no quede un rechazo suelto
-    const [src, ipc, pres] = await Promise.all([
+    // Presentaciones 750/700: se piden ya y se esperan recién al armar las filas (no rechaza nunca).
+    const presP = modo === 'articulo' ? presentacionesSeguras() : Promise.resolve(null);
+    const [src, ipc] = await Promise.all([
       guardado('fuente', 30 * 60e3, fuente),
       inflacionSegura(),
-      modo === 'articulo' ? presentacionesSeguras() : Promise.resolve(null),
     ]);
     const [vend, cli] = await Promise.all([
       guardado('vendedores', 30 * 60e3, () => vendedores(src)),
@@ -343,7 +364,7 @@ exports.handler = async (event) => {
       return out;
     });
     // 750 y 700 ml en una sola fila "… x 750/700ml" (21/12/2026, ver unirPresentaciones).
-    if (modo === 'articulo') filas = unirPresentaciones(filas, pres);
+    if (modo === 'articulo') filas = unirPresentaciones(filas, await presP);
     // Equipos: la suma de sus vendedores; el que no tiene equipo en Presupuesto Ventas va a "Sin equipo"
     // (k vacío: no se puede tocar para abrirlo, porque no hay filtro para eso).
     if (modo === 'equipo') {
