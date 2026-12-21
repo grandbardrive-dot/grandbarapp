@@ -265,6 +265,46 @@ async function datosRangos(cuerpo, limite) {
   return x;
 }
 
+// 21/12/2026 (pedido del usuario: "este año contra el año pasado... cuando marco los 12 meses en ambos años
+// no carga, dice que es mucha info"). La base corta a los 3 s con la clave pública y 12 contra 12 en una
+// sola consulta los pasaba. Ahora un pedido grande va en dos consultas, una por período y una después de
+// la otra (probadas a la vez, se pisaban: la base es chica y las dos pasaban los 3 s).
+// Lo que devuelve la RPC de un período no depende del otro (el factor de impuestos, los clientes con
+// compra y los totales son de cada período), así que juntar las dos da lo mismo que una sola consulta.
+// El nombre de cada fila sale del período más nuevo (b), como la RPC, que toma la última descripción.
+function juntarPeriodos(da, db) {
+  const filas = new Map();
+  (db.filas || []).forEach(f => filas.set(f.k, { k: f.k, n: f.n, ua: 0, ma: 0, ub: f.ub, mb: f.mb }));
+  (da.filas || []).forEach(f => {
+    const x = filas.get(f.k);
+    if (x) { x.ua = f.ua; x.ma = f.ma; if (x.n == null) x.n = f.n; }
+    else filas.set(f.k, { k: f.k, n: f.n, ua: f.ua, ma: f.ma, ub: 0, mb: 0 });
+  });
+  const unir = (x, y) => [...new Set([...(x || []), ...(y || [])])].sort();
+  return {
+    resumen: { a: (da.resumen || {}).a || null, b: (db.resumen || {}).b || null },
+    filas: [...filas.values()].sort((x, y) => (y.mb - x.mb) || (y.ma - x.ma)),
+    proveedores: unir(da.proveedores, db.proveedores),
+    vendedores: unir(da.vendedores, db.vendedores),
+  };
+}
+
+// Lo que ya se calculó queda 10 minutos en memoria: si un pedido grande se corta en el segundo período,
+// al reintentar el primero ya está y el segundo tiene todo el tiempo para él.
+const RANGOS_GUARDADOS = new Map();
+async function datosRangosGuardados(cuerpo, limite) {
+  const clave = JSON.stringify(cuerpo);
+  const c = RANGOS_GUARDADOS.get(clave);
+  if (c && Date.now() - c.t < 10 * 60e3) return { r: { ok: true, status: 200 }, d: c.d };
+  const x = await datosRangos(cuerpo, limite);
+  if (x.r.ok && x.d) {
+    RANGOS_GUARDADOS.set(clave, { t: Date.now(), d: x.d });
+    if (RANGOS_GUARDADOS.size > 40) RANGOS_GUARDADOS.delete(RANGOS_GUARDADOS.keys().next().value);
+  }
+  return x;
+}
+const diasDe = R => R.reduce((s, x) => s + Math.round((Date.parse(x.hasta) - Date.parse(x.desde)) / 864e5) + 1, 0);
+
 exports.handler = async (event) => {
   const limite = Date.now() + 9000;   // ver datosRangos
   try {
@@ -338,11 +378,19 @@ exports.handler = async (event) => {
       if (!clientesFiltro.length) clientesFiltro = ['__ninguno__'];
     }
 
-    const { r, d } = await datosRangos({
-      p_a_desde: P.a.rangos.map(x => x.desde), p_a_hasta: P.a.rangos.map(x => x.hasta),
-      p_b_desde: P.b.rangos.map(x => x.desde), p_b_hasta: P.b.rangos.map(x => x.hasta),
-      p_modo: modo === 'equipo' ? 'vendedor' : modo, p_f1: f1, p_f2: f2, p_f3: f3, p_vend_incl: incl, p_vend_excl: [...excluidos], p_clientes: clientesFiltro }, limite);
-    if (!r.ok && d && d.code === '57014') return json(504, { error: 'Son muchos meses para calcular de una vez. Probá con menos meses o con algún filtro (vendedor, equipo, proveedor).' });
+    // Hasta unos 6 meses entre los dos períodos, una sola consulta; más, una por período (ver juntarPeriodos).
+    const comun = { p_modo: modo === 'equipo' ? 'vendedor' : modo, p_f1: f1, p_f2: f2, p_f3: f3, p_vend_incl: incl, p_vend_excl: [...excluidos], p_clientes: clientesFiltro };
+    const desde = R => R.map(x => x.desde), hasta = R => R.map(x => x.hasta);
+    let r, d;
+    if (diasDe(P.a.rangos) + diasDe(P.b.rangos) <= 186) {
+      ({ r, d } = await datosRangosGuardados({ ...comun, p_a_desde: desde(P.a.rangos), p_a_hasta: hasta(P.a.rangos),
+        p_b_desde: desde(P.b.rangos), p_b_hasta: hasta(P.b.rangos) }, limite));
+    } else {
+      const xa = await datosRangosGuardados({ ...comun, p_a_desde: desde(P.a.rangos), p_a_hasta: hasta(P.a.rangos), p_b_desde: [], p_b_hasta: [] }, limite);
+      const xb = xa.r.ok && xa.d ? await datosRangosGuardados({ ...comun, p_a_desde: [], p_a_hasta: [], p_b_desde: desde(P.b.rangos), p_b_hasta: hasta(P.b.rangos) }, limite) : xa;
+      ({ r, d } = !(xa.r.ok && xa.d) ? xa : !(xb.r.ok && xb.d) ? xb : { r: xb.r, d: juntarPeriodos(xa.d, xb.d) });
+    }
+    if (!r.ok && d && d.code === '57014') return json(504, { error: 'Son muchos meses para calcular de una vez. Volvé a intentar en unos segundos: lo que ya se calculó queda guardado y la segunda vez suele salir. Si sigue, probá con menos meses o con algún filtro (vendedor, equipo, proveedor).' });
     if (!r.ok || !d) return json(502, { error: 'No se pudieron leer las ventas (' + r.status + ').' });
 
     // Nombres que la base no tiene: proveedor (Familia 2) y clientes que no están en el Manual.

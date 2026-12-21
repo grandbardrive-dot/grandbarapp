@@ -410,8 +410,14 @@
     if (ESTADO.penaflor) p.set('penaflor', '1');
     if (!ESTADO.mismoDia) p.set('mismo_dia', '0');
     try{
-      const r = await fetch('/.netlify/functions/comparativo?' + p.toString(), { headers:{ Authorization:'Bearer ' + TOKEN } });
-      const d = await r.json().catch(() => ({}));
+      // 21/12/2026: si la función avisa que se cortó por tiempo (504, pedido grande como 12 meses contra 12),
+      // se pide otra vez sola: lo que ya calculó queda guardado allá unos minutos y la segunda vez suele salir.
+      let r, d;
+      for (let intento = 1; intento <= 2; intento++) {
+        r = await fetch('/.netlify/functions/comparativo?' + p.toString(), { headers:{ Authorization:'Bearer ' + TOKEN } });
+        d = await r.json().catch(() => ({}));
+        if (r.status !== 504) break;
+      }
       if (!r.ok) throw new Error(d.error || ('Error ' + r.status));
       D = d; ESTADO.meses = (d.meses || []).join(','); ESTADO.contra = (d.contra || []).join(','); ESTADO.modo = d.modo;
       // La casilla aparece solo si está el mes en curso (es el único que no va completo).
