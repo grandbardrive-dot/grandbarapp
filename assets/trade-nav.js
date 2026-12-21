@@ -43,6 +43,8 @@
       ['trade-materiales.html', 'Materiales', 'materiales'],
       ['trade-evidencias.html', 'Evidencias de acciones', 'evidencias'],
       ['trade-ejecuciones.html', 'Ejecuciones a validar', 'ejecuciones'],
+      // Cargar modelo de ejecución (21/12/2026): JP arma/edita el catálogo de ejecuciones.
+      ['trade-modelos-ejecuciones.html', 'Cargar modelo de ejecución', 'catalogo'],
       // Baja rotación (30/11/2026): lo que marcan los vendedores en la visita.
       ['trade-baja-rotacion.html', 'Baja rotación', 'baja']
     ] },

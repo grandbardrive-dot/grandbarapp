@@ -27,6 +27,9 @@ const CARGAN = ['ventas', 'mayorista', 'desarrollo', 'diseno'];
 const KAF = ['kaf'];
 const VALIDAN = ['torneo', 'desarrollo', 'diseno'];
 const ADMIN = ['compras', 'admin', 'direccion', 'desarrollo', 'diseno', 'marketing'];
+// Catálogo de ejecuciones (crear/editar/borrar modelos): además del equipo admin, Juan Pablo (torneo).
+// El valor del punto ($) sigue siendo solo del equipo admin (config).
+const CATALOGO = ['compras', 'admin', 'direccion', 'desarrollo', 'diseno', 'marketing', 'torneo'];
 const VEN_COLA = ['torneo', 'compras', 'admin', 'direccion', 'desarrollo', 'diseno', 'marketing'];
 
 // Cuestionario de resultado (fijo, Campari). Lo completan el KAF y el vendedor.
@@ -149,7 +152,7 @@ exports.handler = async (event) => {
     const perfil = (await hub('usuarios?id=eq.' + encodeURIComponent(user.id) + '&select=nombre,rol,codigo_vendedor,canal,activo'))[0] || {};
     if (perfil.activo === false) return json(403, { error: 'Tu usuario está desactivado.' });
     const rol = String(perfil.rol || '').toLowerCase();
-    const esVend = CARGAN.includes(rol), esKaf = KAF.includes(rol), esValida = VALIDAN.includes(rol), esAdmin = ADMIN.includes(rol), verCola = VEN_COLA.includes(rol);
+    const esVend = CARGAN.includes(rol), esKaf = KAF.includes(rol), esValida = VALIDAN.includes(rol), esAdmin = ADMIN.includes(rol), verCola = VEN_COLA.includes(rol), esCatalogo = CATALOGO.includes(rol);
     // El vendedor ve las ejecuciones de SU canal (ON/OFF) + las 'ambos'.
     const canal = String(perfil.canal || '').toLowerCase();
     const fCanal = (!esKaf && (canal === 'on' || canal === 'off')) ? '&or=(canal.eq.ambos,canal.eq.' + canal + ')' : '';
@@ -220,7 +223,7 @@ exports.handler = async (event) => {
       }
 
       if (qp.vista === 'catalogo') {
-        if (!esAdmin) return json(403, { error: 'No autorizado.' });
+        if (!esCatalogo) return json(403, { error: 'No autorizado.' });
         const tipos = await hub('ejecuciones_tipos?select=*&order=proveedor.asc,orden.asc');
         return json(200, { config: await config(), tipos: Array.isArray(tipos) ? tipos : [] });
       }
@@ -408,7 +411,7 @@ exports.handler = async (event) => {
 
     // ============ Catálogo: guardar tipo (admin) ============
     if (b.accion === 'tipo_guardar') {
-      if (!esAdmin) return json(403, { error: 'No autorizado.' });
+      if (!esCatalogo) return json(403, { error: 'No autorizado.' });
       const fila = {
         proveedor: texto(b.proveedor, 120) || 'Campari', nombre: texto(b.nombre, 200), descripcion: texto(b.descripcion, 300),
         puntos: intOf(b.puntos, 0), icono: texto(b.icono, 8), orden: intOf(b.orden, 0), activo: b.activo !== false,
@@ -427,7 +430,7 @@ exports.handler = async (event) => {
       return json(200, { ok: true, tipo: (await r.json())[0] });
     }
     if (b.accion === 'tipo_borrar') {
-      if (!esAdmin) return json(403, { error: 'No autorizado.' });
+      if (!esCatalogo) return json(403, { error: 'No autorizado.' });
       if (!esUuid(b.id)) return json(400, { error: 'Falta el tipo.' });
       await sb('ejecuciones_tipos?id=eq.' + b.id, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
       return json(200, { ok: true });
