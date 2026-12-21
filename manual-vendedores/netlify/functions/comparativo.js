@@ -107,6 +107,65 @@ function inflacionEntre(ipc, a, b) {
   return { pct: Math.round((pb / pa - 1) * 1000) / 10, hasta: ipc.mes, estimado: a.concat(b).some(m => m > ipc.mes) };
 }
 
+// ── Presentaciones de 750 y 700 ml como un solo artículo (21/12/2026) ──
+// Pedido del usuario para el panel de Fernando: "hubo un cambio en ml, antes eran 750 ahora 700 ... quiere
+// ver ambas presentaciones como si fueran una ... skyy raspberry 750/700ml". RPC articulos_750_700 (base
+// del Manual): los artículos cuyo nombre sin " x 750ml" / " x 700ml" se vendió en las dos medidas, con un
+// grupo y el nombre unido ("Vodka Sky Raspberry x 750/700ml"). En la vista Artículos esas filas se suman
+// en una sola: los Skyy de 700 son otro código en CUBO; si el código es el mismo (Bacardi, Bombay,
+// Absolut de sabores) queda la misma fila con el nombre unido. Si la RPC falla, el Comparativo sale
+// igual: se unen por el nombre de las filas que vinieron (ver presentacionesPorNombre).
+// 21/12/2026 (2.ª versión): la primera no unió en producción. Tope de 2,5 s y, si fallaba, 15 minutos
+// sin reintentar: en un arranque en frío no llegó y quedó así. Ahora: se pide al empezar y se espera
+// recién al armar las filas (tope 6 s), si falla se reintenta al minuto y el error va al registro.
+let presFallo = 0;
+async function presentaciones() {
+  const key = process.env.MANUAL_SERVICE_ROLE || MAN_KEY;
+  const r = await fetch(MAN_URL + '/rest/v1/rpc/articulos_750_700', { method: 'POST', signal: AbortSignal.timeout(6000),
+    headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: '{}' });
+  if (!r.ok) throw new Error('articulos_750_700 ' + r.status);
+  const m = new Map();
+  ((await r.json()) || []).forEach(x => { if (x && x.sku && x.grupo) m.set(String(x.sku), x); });
+  return m;
+}
+async function presentacionesSeguras() {
+  if (Date.now() - presFallo < 60e3) return null;
+  try { return await guardado('presentaciones-750-700', 30 * 60e3, presentaciones); }
+  catch (e) { presFallo = Date.now(); console.log('[comparativo] articulos_750_700 falló: ' + ((e && e.message) || e)); return null; }
+}
+// Respaldo sin la RPC: une las filas que vinieron cuyo nombre, sin " x 750ml" / " x 700ml", aparece
+// en las dos medidas (alcanza para los Skyy, que traen las dos en el mismo período).
+const RE_750_700 = /\s*x\s*(750|700)\s*ml\.?\s*$/i;
+function presentacionesPorNombre(filas) {
+  const g = new Map();
+  filas.forEach(f => {
+    const n = String(f.n || ''), m = n.match(RE_750_700);
+    if (!m) return;
+    const base = n.replace(RE_750_700, '').trim(), clave = base.toLowerCase().replace(/\s+/g, ' ');
+    const x = g.get(clave) || { ml: new Set(), base, skus: [] };
+    x.ml.add(m[1]); x.skus.push(String(f.k)); g.set(clave, x);
+  });
+  const out = new Map();
+  g.forEach((x, clave) => { if (x.ml.size === 2) x.skus.forEach(s => out.set(s, { sku: s, grupo: clave, nombre: x.base + ' x 750/700ml' })); });
+  return out;
+}
+function unirPresentaciones(filas, pres) {
+  if (!pres || !pres.size) pres = presentacionesPorNombre(filas);
+  if (!pres.size) return filas;
+  const grupos = new Map(), out = [];
+  filas.forEach(f => {
+    const p = pres.get(String(f.k));
+    if (!p) { out.push(f); return; }
+    let g = grupos.get(p.grupo);
+    if (!g) { g = { k: '', n: p.nombre, ua: 0, ma: 0, ub: 0, mb: 0, cods: [] }; grupos.set(p.grupo, g); out.push(g); }
+    g.cods.push(String(f.k));
+    g.ua += Number(f.ua) || 0; g.ma += Number(f.ma) || 0; g.ub += Number(f.ub) || 0; g.mb += Number(f.mb) || 0;
+  });
+  // k = los códigos sumados (el buscador encuentra la fila por cualquiera de los dos).
+  grupos.forEach(g => { g.k = g.cods.sort().join(' '); delete g.cods; });
+  return out;
+}
+
 // ── Meses de cada período (27/11/2026) ──
 const MES_MIN = '2025-01';          // desde acá hay ventas cargadas (ventas_cliente arranca el 02/01/2025)
 const MAX_MESES = 12;               // por lado
@@ -229,6 +288,8 @@ exports.handler = async (event) => {
     // y en un arranque en frío sumaban segundos).
     const cliP = guardado('clientes', 30 * 60e3, clientes);
     cliP.catch(() => {});   // si falla la fuente antes, que no quede un rechazo suelto
+    // Presentaciones 750/700: se piden ya y se esperan recién al armar las filas (no rechaza nunca).
+    const presP = modo === 'articulo' ? presentacionesSeguras() : Promise.resolve(null);
     const [src, ipc] = await Promise.all([
       guardado('fuente', 30 * 60e3, fuente),
       inflacionSegura(),
@@ -302,6 +363,8 @@ exports.handler = async (event) => {
       if (modo === 'clientes') out.t = cli.tipo[f.k] || null;
       return out;
     });
+    // 750 y 700 ml en una sola fila "… x 750/700ml" (21/12/2026, ver unirPresentaciones).
+    if (modo === 'articulo') filas = unirPresentaciones(filas, await presP);
     // Equipos: la suma de sus vendedores; el que no tiene equipo en Presupuesto Ventas va a "Sin equipo"
     // (k vacío: no se puede tocar para abrirlo, porque no hay filtro para eso).
     if (modo === 'equipo') {

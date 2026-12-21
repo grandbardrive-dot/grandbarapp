@@ -464,36 +464,38 @@ async function cobFicha(codigo) {
     const tel = f && cwa(f.whatsapp);
     const bloqueado = f && f.estado === 'bloqueado';
     const cobrosPend = (d.cobros || []).filter(x => (x.estado || 'pendiente') === 'pendiente');
-    // Pagos y ventas de los últimos 30 días (17/12/2026, pedido de Fernando). Pagos: de las planillas
-    // de cobranza de los vendedores, uno por recibo. En Dirección reemplazan a comprobantes y
+    // Pagos y ventas de los últimos 30 días (17/12/2026, pedido de Fernando). Pagos (18/12): la misma
+    // fuente que «Pagos ingresando»: recibos de CUBO + lo rendido que Tesorería todavía no cargó (en camino). En Dirección reemplazan a comprobantes y
     // reclamos y al final va «Ventas vs pagos»; en Cobranzas los pagos van arriba de esos dos.
     const pagos = d.pagos || [], per = d.periodo || {};
     const dm = x => x ? cfec(x).slice(0, 5) : '';
     const rango = per.desde ? `del ${dm(per.desde)} al ${dm(per.hasta)}` : 'de los últimos 30 días';
     const totPagos = pagos.reduce((s, x) => s + Number(x.importe || 0), 0);
+    const camino = pagos.filter(x => x.estado === 'en_camino'), totCamino = camino.reduce((s, x) => s + Number(x.importe || 0), 0);
+    const nRec = pagos.length - camino.length;
     const pagosHtml = `<h2 style="font-size:16px;margin:26px 0 0">Pagos de los últimos 30 días <span class="pv-n">${pagos.length}</span></h2>
-      <p style="margin:4px 0 0;color:var(--muted);font-size:13px">Uno por recibo, ${rango}. Salen de las planillas de cobranza que rinden los vendedores.</p>
+      <p style="margin:4px 0 0;color:var(--muted);font-size:13px">Igual que «Pagos ingresando», ${rango}: los recibos de CUBO y lo que el vendedor ya rindió y Tesorería todavía no cargó (en camino). «Cómo pagó» sale de la planilla del vendedor.</p>
       ${pagos.length ? `
         <table class="cb-tabla">
           <thead><tr><th>Fecha</th><th>Recibo</th><th>Cómo pagó</th><th class="num">Importe</th></tr></thead>
           <tbody>${pagos.map(x => `<tr>
             <td>${cfec(x.fecha)}</td>
-            <td>${cesc(x.recibo || '—')}${(x.facturas || []).length ? `<div style="color:var(--muted);font-size:12px">Cancela ${cesc(x.facturas.join(', '))}</div>` : ''}</td>
+            <td>${cesc(x.recibo || '—')}${x.estado === 'en_camino' ? ' <span style="display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--gold-soft,#f7efda);border:1px solid #e6d5a8;font-size:11px;font-weight:700;color:#7a5c12">En camino</span>' : ''}${(x.facturas || []).length ? `<div style="color:var(--muted);font-size:12px">Cancela ${cesc(x.facturas.join(', '))}</div>` : ''}</td>
             <td>${cesc((x.formas || []).join(', ') || '—')}</td>
             <td class="num"><b>${cnum(x.importe)}</b></td>
           </tr>`).join('')}
-          <tr><td colspan="3"><b>Total pagado ${rango}</b></td><td class="num"><b>${cnum(totPagos)}</b></td></tr></tbody>
-        </table>` : `<div class="pv-vacio">No hay pagos de este cliente en las planillas de cobranza ${rango}.</div>`}`;
+          <tr><td colspan="3"><b>Total pagado ${rango}</b>${camino.length ? `<div style="color:var(--muted);font-size:12px">Con recibo en CUBO ${cnum(totPagos - totCamino)} · En camino ${cnum(totCamino)}</div>` : ''}</td><td class="num"><b>${cnum(totPagos)}</b></td></tr></tbody>
+        </table>` : `<div class="pv-vacio">No hay pagos de este cliente ${rango}: ni recibos en CUBO ni cobros rendidos por el vendedor.</div>`}`;
     const v = d.ventas, dif = v ? Number(v.total || 0) - totPagos : 0;
     const ventasHtml = !cobSoloLectura() || !v ? '' : `<h2 style="font-size:16px;margin:26px 0 0">Ventas vs pagos · últimos 30 días</h2>
-      <p style="margin:4px 0 0;color:var(--muted);font-size:13px">${rango.charAt(0).toUpperCase() + rango.slice(1)}. Ventas: facturas menos notas de crédito, con impuestos (comprobantes de CUBO). Pagos: los de arriba.</p>
+      <p style="margin:4px 0 0;color:var(--muted);font-size:13px">${rango.charAt(0).toUpperCase() + rango.slice(1)}. Ventas: facturas menos notas de crédito, con impuestos (comprobantes de CUBO). Pagos: los de arriba, con recibo y en camino.</p>
       <div class="cb-cards" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-top:12px">
         <div class="cb-card" style="cursor:default"><h3>Ventas</h3>
           <div style="font-size:26px;font-weight:800;margin-top:6px">${cnum(v.total)}</div>
           <p>${v.facturas} ${v.facturas === 1 ? 'factura' : 'facturas'}${v.notas ? ' menos ' + v.notas + (v.notas === 1 ? ' nota' : ' notas') + ' de crédito (' + cnum(v.notas_credito) + ')' : ''}</p></div>
         <div class="cb-card" style="cursor:default"><h3>Pagos</h3>
           <div style="font-size:26px;font-weight:800;margin-top:6px">${cnum(totPagos)}</div>
-          <p>${pagos.length} ${pagos.length === 1 ? 'pago' : 'pagos'}</p></div>
+          <p>${nRec} ${nRec === 1 ? 'recibo' : 'recibos'}${camino.length ? ' + ' + camino.length + ' en camino' : ''}</p></div>
         <div class="cb-card" style="cursor:default;border-top-color:${dif > 0 ? 'var(--red)' : 'var(--green)'}"><h3>Diferencia</h3>
           <div style="font-size:26px;font-weight:800;margin-top:6px" class="${dif > 0 ? 'rojo' : ''}">${cnum(Math.abs(dif))}</div>
           <p>${!Number(v.total) && !totPagos ? 'No compró ni pagó en estos 30 días.' : Math.round(dif) === 0 ? 'Pagó lo mismo que compró.' : dif > 0 ? 'Compró más de lo que pagó.' : 'Pagó más de lo que compró.'}${Number(v.total) > 0 ? ' Pagó el ' + Math.round(totPagos / Number(v.total) * 100) + '% de lo que compró.' : ''}</p></div>

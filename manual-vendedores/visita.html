@@ -231,6 +231,15 @@
   .prop-add { flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; border: none; background: var(--azul); color: #fff; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; border-bottom: 2px solid var(--dorado); -webkit-tap-highlight-color: transparent; transition: transform .1s, background .15s; }
   .prop-add:active { transform: scale(.92); }
   .prop-add.added { background: var(--green); border-bottom-color: var(--green); }
+  /* Sección revisada (21/12/2026): todas las del módulo tienen que estarlo para abrir el siguiente. */
+  .rev-zone { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
+  .rev-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 11px 14px; border-radius: 12px; border: 1.5px solid var(--azul); background: #fff; color: var(--azul); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .rev-btn:active { transform: scale(.98); }
+  .rev-box { width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--azul); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; flex-shrink: 0; }
+  .rev-btn.on { background: var(--green); border-color: var(--green); color: #fff; }
+  .rev-btn.on .rev-box { background: #fff; border-color: #fff; color: var(--green); }
+  .rev-badge { display: none; font-size: 11px; font-weight: 700; color: var(--green); white-space: nowrap; }
+  .rev-badge.on { display: inline; }
   .prop-loading { font-size: 11px; color: var(--text3); font-style: italic; padding: 4px 0; }
   /* Acordeones anidados: proveedor → grupo → productos */
   .prop-acc { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: #fff; }
@@ -3095,7 +3104,7 @@ body { background:transparent !important; }
       const total = itemsPropios + sec.subsecciones.reduce((a, ss) => a + ss.items.length, 0);
       // Contenido propio de la madre: si tiene ítems → seccionContenido (ítems+nota+obs).
       // Sin el texto de aclaración (intro): se sacó en todos los manuales el 30/11/2026.
-      const ownHtml = itemsPropios ? seccionContenido(sec) : '';
+      const ownHtml = itemsPropios ? seccionContenido(sec) + revisadaHtml(sec) : '';
       return `<div class="section" id="sec-${sec.id}">
         <div class="sec-header" onclick="toggleSec('${sec.id}')">
           <div class="sec-icon" style="background:${sec.iconoBg};color:${sec.iconoColor}">${sec.icono}</div>
@@ -3120,12 +3129,13 @@ body { background:transparent !important; }
         <div class="sec-icon" style="background:${sec.iconoBg};color:${sec.iconoColor}">${sec.icono}</div>
         <div class="sec-info"><h3>${esc(sec.titulo)}</h3><p>${esc(sec.subtitulo)}</p></div>
         <div class="sec-right">
-          ${sec.items.length ? `<span class="badge" id="bc-${sec.id}">0/${sec.items.length}</span><span class="badge done" id="bd-${sec.id}">✓ Listo</span>` : ``}
+          ${sec.items.length ? `<span class="badge" id="bc-${sec.id}">0/${sec.items.length}</span><span class="badge done" id="bd-${sec.id}">✓ Listo</span>` : ``}${revisadaBadgeHtml(sec)}
           <span class="chevron" id="ch-${sec.id}">⌄</span>
         </div>
       </div>
       <div class="sec-body" id="sb-${sec.id}">
         ${seccionContenido(sec)}
+        ${revisadaHtml(sec)}
       </div>
     </div>`;
   }
@@ -3166,11 +3176,12 @@ body { background:transparent !important; }
         <div class="subsec-info"><h4>${esc(sub.titulo)}</h4><p>${esc(sub.subtitulo)}</p></div>
         <div class="sec-right">
           ${sub.items.length ? `<span class="badge" id="bc-${sub.id}">0/${sub.items.length}</span><span class="badge done" id="bd-${sub.id}">✓</span>` : ``}
-          <span class="chevron" id="ch-${sub.id}">⌄</span>
+          ${revisadaBadgeHtml(sub)}<span class="chevron" id="ch-${sub.id}">⌄</span>
         </div>
       </div>
       <div class="subsec-body" id="sb-${sub.id}">
         ${seccionContenido(sub)}
+        ${revisadaHtml(sub)}
       </div>
     </div>`;
   }
@@ -3189,7 +3200,7 @@ body { background:transparent !important; }
     // (Nieto, Etchart, Doña Paula, Peñaflor 11T…). Auditoría 22/09/2026.
     // En las secciones con la lista de bodegas y productos (propuestas) los planes van adentro de
     // esa lista, en su bodega (11/11/2026): acá se veían arriba y otra vez abajo.
-    const planesHtml = (sec.planes && sec.planes.length && sec.id !== 'dc_eventos_mes' && (widgetDe(sec) || {}).tipo !== 'propuestas') ? `<div class="plans-zone">
+    const planesHtml = (sec.planes && sec.planes.length && sec.id !== 'dc_eventos_mes' && !['propuestas', 'p11t'].includes((widgetDe(sec) || {}).tipo)) ? `<div class="plans-zone">
       <div class="plans-zone-label">Planes activos</div>
       ${sec.planes.map(p=>`<div class="plan-card">
         <div class="plan-header" onclick="togglePlan('${sec.id}__${p.id}')">
@@ -3200,7 +3211,7 @@ body { background:transparent !important; }
         <div class="plan-body" id="pb-${sec.id}__${p.id}">
           <div class="plan-desc">${esc(p.desc)}</div>
           ${planReglasHtml(p)}
-          ${(widgetDe(sec) || {}).tipo === 'p11t' ? '' : `<div class="tags-row">${p.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`}
+          <div class="tags-row">${p.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
           ${/degustaci/i.test(sec.titulo || '') ? botonDegustacion({ t: 'plan', id: p.id, titulo: p.titulo, prov: p.proveedor, req: p.requiere_evidencia === true }) : ''}
           ${sec.especial === 'vt_partners' || /beneficios?\s+exclusiv/i.test(sec.titulo || '') ? `<div class="resv" data-plan="${esc(p.id)}" data-titulo="${esc(p.titulo)}" data-prov="${esc(p.proveedor)}"><button type="button" class="resv-btn" onclick="abrirReserva(this)">🎟️ Reservar</button></div>` : ''}
           ${(window.GBEvid ? GBEvid.boton({ t: 'plan', id: p.id, titulo: p.titulo, prov: p.proveedor, req: p.requiere_evidencia === true, placa: p.placa_url || null }) : '')}
@@ -3358,11 +3369,61 @@ body { background:transparent !important; }
   document.addEventListener('click', e => {
     const t = e.target;
     if (!t || !t.closest || t.closest('.sec-header, .subsec-header, .plan-header')) return;
+    if (t.closest('.rev-btn')) return;   // la marca de revisada no cuenta como trabajada
     if (t.closest('button, .chkbox, .chk-label, label, input')) _marcarTrabajada(t);
   }, true);
   document.addEventListener('input', e => { if (e.target && e.target.value) _marcarTrabajada(e.target); }, true);
   function _hojaTrabajada(sec) {
     return _secTrabajadas.has(sec.id) || !!(document.getElementById('obs-' + sec.id)?.value.trim());
+  }
+
+  // ── Sección REVISADA (21/12/2026) ──
+  // Pedido del usuario: "para desbloquear el siguiente módulo, cada sección tiene que tener un
+  // check de revisado". Cada sección (hoja o subsección) tiene al final "Marcar como revisada" y
+  // un módulo queda completo cuando TODAS sus secciones lo tienen. Antes alcanzaba con tocar algo
+  // adentro de una sola. El cierre de la visita no lo lleva: es el último módulo y no abre nada.
+  // Lo marcado se guarda en progreso._revisadas.
+  const _secRevisadas = new Set();
+  const _ESPECIAL_SIN_REVISION = new Set(['cierre_resumen', 'vt_cierre']);
+  const pideRevision = sec => !!sec && !_ESPECIAL_SIN_REVISION.has(sec.especial);
+  function revisadaHtml(sec) {
+    if (!pideRevision(sec)) return '';
+    return `<div class="rev-zone"><button type="button" class="rev-btn" id="rvb-${sec.id}" aria-pressed="false" onclick="toggleRevisada('${sec.id}')"><span class="rev-box"></span><span class="rev-txt">Marcar como revisada</span></button></div>`;
+  }
+  function revisadaBadgeHtml(sec) {
+    return pideRevision(sec) ? `<span class="rev-badge" id="rvh-${sec.id}">✓ Revisada</span>` : '';
+  }
+  function _pintarRevisada(id) {
+    const on = _secRevisadas.has(id);
+    const b = document.getElementById('rvb-' + id);
+    if (b) {
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.querySelector('.rev-box').textContent = on ? '✓' : '';
+      b.querySelector('.rev-txt').textContent = on ? 'Revisada' : 'Marcar como revisada';
+    }
+    const hd = document.getElementById('rvh-' + id);
+    if (hd) hd.classList.toggle('on', on);
+  }
+  // Secciones que hay que revisar en un módulo (la madre con sus hijas, o la sección sola).
+  function hojasDeModulo(m) {
+    if (!m) return [];
+    if (!(m.subsecciones && m.subsecciones.length)) return [m];
+    return (m.items && m.items.length ? [m] : []).concat(m.subsecciones);
+  }
+  const _faltanRevisar = m => hojasDeModulo(m).filter(x => pideRevision(x) && !_secRevisadas.has(x.id));
+  function toggleRevisada(id) {
+    const ya = _secRevisadas.has(id);
+    if (ya) _secRevisadas.delete(id); else _secRevisadas.add(id);
+    _pintarRevisada(id);
+    if (ya) return;
+    const modulo = madreDe(id) || buscarSec(id);
+    const faltan = _faltanRevisar(modulo).length;
+    if (faltan) { showToast(`Revisada. ${faltan === 1 ? 'Falta 1 sección' : 'Faltan ' + faltan + ' secciones'} de este módulo.`); return; }
+    const secs = checklist.secciones, i = secs.findIndex(s => s.id === (modulo && modulo.id));
+    const sig = i >= 0 ? secs[i + 1] : null;
+    if (sig && typeof estacionBloqueada === 'function' && !estacionBloqueada(sig.id)) showToast(`Módulo completo: ya podés abrir «${sig.titulo}».`, 'success');
+    else showToast('Módulo completo.', 'success');
   }
 
   function updProg() {
@@ -3726,6 +3787,7 @@ body { background:transparent !important; }
     if (matsSolic.length) progreso['materiales_solicitados'] = matsSolic;
     // Secciones trabajadas (para el % de los manuales sin ítems)
     progreso['_trabajadas'] = seccionesHoja(checklist).filter(_hojaTrabajada).map(s => s.id);
+    progreso['_revisadas'] = [..._secRevisadas];   // secciones marcadas como revisadas (21/12/2026)
 
     // Mejora 3: registrar lo OFRECIDO en esta visita (propuestas + ofertas mostradas)
     // para poder calcular a futuro "ofrecido y no cerrado".
@@ -4788,7 +4850,7 @@ body { background:transparent !important; }
     const lista = document.getElementById('checklist-container');
     if (lista && lista.style.display === 'none' && typeof abrirEstacion === 'function') {
       const madre = madreDe(id);
-      if (estacionBloqueada(madre ? madre.id : id)) { showToast(AVISO_BLOQUEO); return; }
+      if (estacionBloqueada(madre ? madre.id : id)) { showToast(avisoBloqueo()); return; }
       if (_estacionAbierta) cerrarEstacion();
       abrirEstacion(madre ? madre.id : id);
       if (madre) {
@@ -5226,56 +5288,79 @@ body { background:transparent !important; }
     })());
   }
 
-  // ── Peñaflor · 11T (30/11/2026, revisión del manual) ──────────────────────
-  // Las líneas 11T con objetivo en el canal del cliente este mes (penaflor_11t_reporte, que
-  // arma plan11t-background con los objetivos de Peñaflor) que el cliente NO compró en los
-  // últimos 6 meses (ventas_cliente + penaflor_11t_skus), como dice la condición del plan 11T.
-  // El plan de la sección va arriba, sin su lista de líneas: la lista es esta.
-  const _CANAL_11T = { restaurante: 'on_premise', hotel: 'on_premise', bar: 'on_premise_noche', disco: 'on_premise_noche',
-    vinoteca: 'vinotecas', 'tienda de bebidas': 'tienda_bebidas', tienda_bebidas: 'tienda_bebidas' };
-  const _CANAL_11T_TX = { on_premise: 'restaurantes y hoteles', on_premise_noche: 'bares y discos', vinotecas: 'vinotecas', tienda_bebidas: 'tiendas de bebidas' };
+  // ── Peñaflor · 11T (30/11/2026; desde el 21/12/2026 igual que Innovaciones) ──────────
+  // Pedido del usuario (21/12): las líneas 11T "con check para agregar, como innovaciones" y
+  // "las que no compró" tomadas de las 11T nuevas que se cargaron. Las líneas salen del plan de la
+  // sección (lineas_participantes, las carga Luciana) y no del reporte de objetivos de Peñaflor.
+  // Cada plan va en su bloque con su condición y sus reglas; abajo, con [+]/✓, las líneas que el
+  // cliente NO compró en los últimos 6 meses (la condición del plan) y una nota con las que sí.
+  // ¿Compró la línea? Por los SKU de penaflor_11t_skus si el nombre de la línea coincide con uno
+  // de esa tabla ("JOHNNIE WALKER BLACK" = "JW BLACK", "TRAPICHE MEDALLA" = "MEDALLA"…); si no,
+  // por el nombre del artículo facturado, como Innovaciones.
+  const P11T_CARRITO = '11T Peñaflor';
+  function _canon11t(s) {
+    let t = String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    t = t.replace(/^(johnnie|jhonnie|johnny|jhonny|j) walker\b/, 'jw')
+      .replace(/^trapiche medalla\b/, 'medalla')
+      .replace(/^navarro correas? espumantes?\b/, 'nc espumantes')
+      .replace(/\bflavours\b/, 'flavors')
+      .replace(/^dada vinos?$/, 'dada')
+      .replace(/^(el|la|los|las) /, '');
+    return t.replace(/ /g, '');
+  }
   async function cargarPenaflor11T(secId) {
     const el = document.getElementById(`p11t-${secId}`);
     if (!el) return;
-    const canal = _CANAL_11T[String(cliente.tipo || '').toLowerCase()];
-    if (!canal) { el.innerHTML = `<div class="prop-loading">Este tipo de cliente no tiene líneas 11T.</div>`; return; }
-    const ar = new Date(Date.now() - 3 * 3600e3).toISOString();
-    const mes = ar.slice(0, 7), desdeMes = mes + '-01';
+    const planes = (buscarSec(secId) || {}).planes || [];
+    if (!planes.length) { el.innerHTML = `<div class="prop-loading">Todavía no hay líneas 11T cargadas para esta sección.</div>`; return; }
     const DIAS = 183;   // 6 meses
-    const mesTx = new Date(desdeMes + 'T12:00:00').toLocaleDateString('es-AR', { month: 'long' });
-    let lineas = [];
-    try {
-      const { data } = await sb.from('penaflor_11t_reporte').select('data').eq('mes', mes).maybeSingle();
-      // Regla del 11T: la línea se ofrece como 1+1 si el cliente NO la compró en los últimos 6
-      // meses. NO depende del objetivo del mes (antes filtraba por objetivo>0 y en los meses sin
-      // objetivos cargados no mostraba nada). Son las líneas 11T del canal del cliente.
-      lineas = [...new Set(((data && data.data && data.data.lineas) || [])
-        .filter(l => l.canal === canal && String(l.tipo || '11t') === '11t')
-        .map(l => l.linea))];
-    } catch (e) {}
-    if (!lineas.length) { el.innerHTML = `<div class="prop-loading">Todavía no hay líneas 11T cargadas para este canal.</div>`; return; }
     const skusDe = {};
     try {
-      const { data } = await sb.from('penaflor_11t_skus').select('sku,linea').in('linea', lineas);
-      (data || []).forEach(r => (skusDe[r.linea] = skusDe[r.linea] || new Set()).add(String(r.sku)));
+      const { data } = await sb.from('penaflor_11t_skus').select('sku,linea');
+      (data || []).forEach(r => { const k = _canon11t(r.linea); if (k) (skusDe[k] = skusDe[k] || new Set()).add(String(r.sku)); });
     } catch (e) {}
     try { await cargarHistorialCompra(); } catch (e) {}
-    const compradas = new Set(lineas.filter(l => (_histProductos || []).some(p => p.diasUlt <= DIAS && skusDe[l] && skusDe[l].has(String(p.sku)))));
-    const faltan = lineas.filter(l => !compradas.has(l));
-    const label = '11T Peñaflor';
-    el.innerHTML = `<div class="prop-head">🎯 Líneas 11T de ${esc(_CANAL_11T_TX[canal] || canal)} que no compró en los últimos 6 meses:</div>`
-      + (faltan.length ? faltan.map((l, i) => {
-          const ya = !!cartFind(label, l);
-          return `<div class="cmp-li"><div class="t"><b>${esc(l)}</b><span>No la compró en los últimos 6 meses · se ofrece 1+1</span></div>`
-            + `<button type="button" class="cmp-btn" ${ya ? 'disabled' : ''} onclick="p11tOfrecer(this,'${escJs(l)}')">${ya ? '✓ En el carrito' : '+ Ofrecer'}</button></div>`;
-        }).join('') : `<div class="prop-loading">Ya compró todas las líneas 11T de su canal en los últimos 6 meses.</div>`)
-      + (compradas.size ? `<div class="cmp-nota">Compró en los últimos 6 meses: ${[...compradas].map(esc).join(', ')}.</div>` : '');
-    faltan.forEach(l => marcarOfrecido(l, label));
-  }
-  function p11tOfrecer(btn, linea) {
-    cartAdd('11T Peñaflor', linea, 'Presentada', 1, 'cajas');
-    if (btn) { btn.textContent = '✓ En el carrito'; btn.disabled = true; }
-    showToast(`🛒 Presentada: ${linea}`, 'success');
+    const skusLinea = l => {
+      const k = _canon11t(l);
+      if (!k) return null;
+      if (skusDe[k]) return skusDe[k];
+      // "JOHNNIE WALKER GOLD" = "JW GOLD Reserve": la línea del plan es el principio de la de la tabla.
+      const pref = k.length >= 4 ? Object.keys(skusDe).filter(x => x.startsWith(k)) : [];
+      if (!pref.length) return null;
+      const s = new Set(); pref.forEach(x => skusDe[x].forEach(v => s.add(v)));
+      return s;
+    };
+    const compro = l => {
+      const s = skusLinea(l);
+      return s ? (_histProductos || []).some(p => p.diasUlt <= DIAS && s.has(String(p.sku))) : _compradoReciente(l, DIAS);
+    };
+    let inner = '';
+    planes.forEach(pl => {
+      const lineas = [...new Set((pl.tags || []).map(t => String(t).trim()).filter(Boolean))];
+      const compradas = lineas.filter(compro), faltan = lineas.filter(l => !compradas.includes(l));
+      faltan.forEach(l => marcarOfrecido(l, P11T_CARRITO));
+      inner += `
+        <div class="prop-acc prop-acc-grupo">
+          <div class="prop-acc-head grupo fijo"><span class="prop-grupo-title">${esc((pl.titulo || 'Plan') + (pl.pill && pl.pill !== 'Plan' ? ' · ' + pl.pill : ''))}</span></div>
+          <div class="prop-acc-body open">
+            ${pl.desc ? `<div class="prop-plan-desc">${esc(pl.desc)}</div>` : ''}
+            ${planReglasHtml(pl)}
+            ${!lineas.length ? ''
+              : faltan.length ? `<div class="prop-list">${propListaProductos(faltan.map(l => ({ nombre: l })), P11T_CARRITO)}</div>`
+              : `<div class="prop-loading">Ya compró todas las líneas de este plan en los últimos 6 meses.</div>`}
+            ${compradas.length ? `<div class="cmp-nota">Compró en los últimos 6 meses: ${compradas.map(esc).join(', ')}.</div>` : ''}
+            ${window.GBEvid ? GBEvid.boton({ t: 'plan', id: pl.id, titulo: pl.titulo, prov: pl.proveedor, req: pl.requiere_evidencia === true, placa: pl.placa_url || null }) : ''}
+            ${pl.pdf_url ? `<a class="prop-plan-pdf" href="${esc(pl.pdf_url)}" target="_blank" rel="noopener">📄 Ver plan completo</a>` : ''}
+          </div>
+        </div>`;
+    });
+    const prov = (planes.find(pl => pl.proveedor) || {}).proveedor || 'Peñaflor';
+    el.innerHTML = `
+      <div class="prop-acc prop-acc-prov">
+        <div class="prop-acc-head prov fijo"><span class="prop-prov-name">${esc(prov)}</span></div>
+        <div class="prop-acc-body open">${inner}</div>
+      </div>`;
   }
 
   async function cargarPropuestasIncorp(secId, categoria, cartLabel, opts) {
@@ -8632,12 +8717,12 @@ Cualquier consulta estoy a disposición. ${vend} - GrandBar Distribuciones`;
   const VISTA_CAMINO = true;
 
   // ¿La sección (madre o hoja) está completa? Mismo criterio que el contador X/Y.
+  // Desde el 21/12/2026: completa = TODAS sus secciones marcadas como revisadas (antes alcanzaba
+  // con trabajar una sola). Las que no llevan la marca (el cierre) cuentan si se trabajaron.
   function esSeccionCompleta(sec) {
-    const esMadre = sec.subsecciones && sec.subsecciones.length;
-    const { done, tot } = esMadre ? contarAgregado(sec) : (sec.items ? contarSec(sec) : { done:0, tot:0 });
-    // Sin ítems para tildar: cuenta como hecha si el vendedor la trabajó
-    if (!tot) return esMadre ? sec.subsecciones.some(_hojaTrabajada) || _hojaTrabajada(sec) : _hojaTrabajada(sec);
-    return done === tot;
+    const hojas = hojasDeModulo(sec);
+    if (!hojas.length) return false;
+    return hojas.every(x => pideRevision(x) ? _secRevisadas.has(x.id) : _hojaTrabajada(x));
   }
 
   function _caminoInjectCSS() {
@@ -8807,7 +8892,13 @@ Cualquier consulta estoy a disposición. ${vend} - GrandBar Distribuciones`;
     const idx = secs.findIndex(s => s.id === secId);
     return idx > frontera;
   }
-  const AVISO_BLOQUEO = '🔒 Completá el módulo actual para desbloquear el siguiente';
+  function avisoBloqueo() {
+    const actual = checklist.secciones.find(s => !esSeccionCompleta(s));
+    const faltan = actual ? _faltanRevisar(actual).length : 0;
+    return faltan
+      ? `Para seguir, marcá como revisadas las secciones de «${actual.titulo}» (${faltan === 1 ? 'falta 1' : 'faltan ' + faltan}).`
+      : 'Completá el módulo actual para desbloquear el siguiente.';
+  }
 
   // Abrir una estación = MOVER la sección real (con todo su contenido) a un MODAL por encima
   // del recorrido. El recorrido queda intacto debajo (no se pierde el scroll). Reutiliza el
@@ -8820,7 +8911,7 @@ Cualquier consulta estoy a disposición. ${vend} - GrandBar Distribuciones`;
     const secEl = document.getElementById('sec-' + secId);
     if (!secEl) return;
     // Bloqueo en orden: si viene después de la estación actual, no se abre.
-    if (estacionBloqueada(secId)) { showToast(AVISO_BLOQUEO); return; }
+    if (estacionBloqueada(secId)) { showToast(avisoBloqueo()); return; }
     const sec = buscarSec(secId);
     // Abrir el body de la sección para ver su contenido dentro del modal
     const body = document.getElementById('sb-' + secId);
