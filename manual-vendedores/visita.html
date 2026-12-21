@@ -231,6 +231,15 @@
   .prop-add { flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; border: none; background: var(--azul); color: #fff; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; border-bottom: 2px solid var(--dorado); -webkit-tap-highlight-color: transparent; transition: transform .1s, background .15s; }
   .prop-add:active { transform: scale(.92); }
   .prop-add.added { background: var(--green); border-bottom-color: var(--green); }
+  /* Sección revisada (21/12/2026): todas las del módulo tienen que estarlo para abrir el siguiente. */
+  .rev-zone { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
+  .rev-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 11px 14px; border-radius: 12px; border: 1.5px solid var(--azul); background: #fff; color: var(--azul); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .rev-btn:active { transform: scale(.98); }
+  .rev-box { width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--azul); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; flex-shrink: 0; }
+  .rev-btn.on { background: var(--green); border-color: var(--green); color: #fff; }
+  .rev-btn.on .rev-box { background: #fff; border-color: #fff; color: var(--green); }
+  .rev-badge { display: none; font-size: 11px; font-weight: 700; color: var(--green); white-space: nowrap; }
+  .rev-badge.on { display: inline; }
   .prop-loading { font-size: 11px; color: var(--text3); font-style: italic; padding: 4px 0; }
   /* Acordeones anidados: proveedor → grupo → productos */
   .prop-acc { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: #fff; }
@@ -3095,7 +3104,7 @@ body { background:transparent !important; }
       const total = itemsPropios + sec.subsecciones.reduce((a, ss) => a + ss.items.length, 0);
       // Contenido propio de la madre: si tiene ítems → seccionContenido (ítems+nota+obs).
       // Sin el texto de aclaración (intro): se sacó en todos los manuales el 30/11/2026.
-      const ownHtml = itemsPropios ? seccionContenido(sec) : '';
+      const ownHtml = itemsPropios ? seccionContenido(sec) + revisadaHtml(sec) : '';
       return `<div class="section" id="sec-${sec.id}">
         <div class="sec-header" onclick="toggleSec('${sec.id}')">
           <div class="sec-icon" style="background:${sec.iconoBg};color:${sec.iconoColor}">${sec.icono}</div>
@@ -3120,12 +3129,13 @@ body { background:transparent !important; }
         <div class="sec-icon" style="background:${sec.iconoBg};color:${sec.iconoColor}">${sec.icono}</div>
         <div class="sec-info"><h3>${esc(sec.titulo)}</h3><p>${esc(sec.subtitulo)}</p></div>
         <div class="sec-right">
-          ${sec.items.length ? `<span class="badge" id="bc-${sec.id}">0/${sec.items.length}</span><span class="badge done" id="bd-${sec.id}">✓ Listo</span>` : ``}
+          ${sec.items.length ? `<span class="badge" id="bc-${sec.id}">0/${sec.items.length}</span><span class="badge done" id="bd-${sec.id}">✓ Listo</span>` : ``}${revisadaBadgeHtml(sec)}
           <span class="chevron" id="ch-${sec.id}">⌄</span>
         </div>
       </div>
       <div class="sec-body" id="sb-${sec.id}">
         ${seccionContenido(sec)}
+        ${revisadaHtml(sec)}
       </div>
     </div>`;
   }
@@ -3166,11 +3176,12 @@ body { background:transparent !important; }
         <div class="subsec-info"><h4>${esc(sub.titulo)}</h4><p>${esc(sub.subtitulo)}</p></div>
         <div class="sec-right">
           ${sub.items.length ? `<span class="badge" id="bc-${sub.id}">0/${sub.items.length}</span><span class="badge done" id="bd-${sub.id}">✓</span>` : ``}
-          <span class="chevron" id="ch-${sub.id}">⌄</span>
+          ${revisadaBadgeHtml(sub)}<span class="chevron" id="ch-${sub.id}">⌄</span>
         </div>
       </div>
       <div class="subsec-body" id="sb-${sub.id}">
         ${seccionContenido(sub)}
+        ${revisadaHtml(sub)}
       </div>
     </div>`;
   }
@@ -3358,11 +3369,61 @@ body { background:transparent !important; }
   document.addEventListener('click', e => {
     const t = e.target;
     if (!t || !t.closest || t.closest('.sec-header, .subsec-header, .plan-header')) return;
+    if (t.closest('.rev-btn')) return;   // la marca de revisada no cuenta como trabajada
     if (t.closest('button, .chkbox, .chk-label, label, input')) _marcarTrabajada(t);
   }, true);
   document.addEventListener('input', e => { if (e.target && e.target.value) _marcarTrabajada(e.target); }, true);
   function _hojaTrabajada(sec) {
     return _secTrabajadas.has(sec.id) || !!(document.getElementById('obs-' + sec.id)?.value.trim());
+  }
+
+  // ── Sección REVISADA (21/12/2026) ──
+  // Pedido del usuario: "para desbloquear el siguiente módulo, cada sección tiene que tener un
+  // check de revisado". Cada sección (hoja o subsección) tiene al final "Marcar como revisada" y
+  // un módulo queda completo cuando TODAS sus secciones lo tienen. Antes alcanzaba con tocar algo
+  // adentro de una sola. El cierre de la visita no lo lleva: es el último módulo y no abre nada.
+  // Lo marcado se guarda en progreso._revisadas.
+  const _secRevisadas = new Set();
+  const _ESPECIAL_SIN_REVISION = new Set(['cierre_resumen', 'vt_cierre']);
+  const pideRevision = sec => !!sec && !_ESPECIAL_SIN_REVISION.has(sec.especial);
+  function revisadaHtml(sec) {
+    if (!pideRevision(sec)) return '';
+    return `<div class="rev-zone"><button type="button" class="rev-btn" id="rvb-${sec.id}" aria-pressed="false" onclick="toggleRevisada('${sec.id}')"><span class="rev-box"></span><span class="rev-txt">Marcar como revisada</span></button></div>`;
+  }
+  function revisadaBadgeHtml(sec) {
+    return pideRevision(sec) ? `<span class="rev-badge" id="rvh-${sec.id}">✓ Revisada</span>` : '';
+  }
+  function _pintarRevisada(id) {
+    const on = _secRevisadas.has(id);
+    const b = document.getElementById('rvb-' + id);
+    if (b) {
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.querySelector('.rev-box').textContent = on ? '✓' : '';
+      b.querySelector('.rev-txt').textContent = on ? 'Revisada' : 'Marcar como revisada';
+    }
+    const hd = document.getElementById('rvh-' + id);
+    if (hd) hd.classList.toggle('on', on);
+  }
+  // Secciones que hay que revisar en un módulo (la madre con sus hijas, o la sección sola).
+  function hojasDeModulo(m) {
+    if (!m) return [];
+    if (!(m.subsecciones && m.subsecciones.length)) return [m];
+    return (m.items && m.items.length ? [m] : []).concat(m.subsecciones);
+  }
+  const _faltanRevisar = m => hojasDeModulo(m).filter(x => pideRevision(x) && !_secRevisadas.has(x.id));
+  function toggleRevisada(id) {
+    const ya = _secRevisadas.has(id);
+    if (ya) _secRevisadas.delete(id); else _secRevisadas.add(id);
+    _pintarRevisada(id);
+    if (ya) return;
+    const modulo = madreDe(id) || buscarSec(id);
+    const faltan = _faltanRevisar(modulo).length;
+    if (faltan) { showToast(`Revisada. ${faltan === 1 ? 'Falta 1 sección' : 'Faltan ' + faltan + ' secciones'} de este módulo.`); return; }
+    const secs = checklist.secciones, i = secs.findIndex(s => s.id === (modulo && modulo.id));
+    const sig = i >= 0 ? secs[i + 1] : null;
+    if (sig && typeof estacionBloqueada === 'function' && !estacionBloqueada(sig.id)) showToast(`Módulo completo: ya podés abrir «${sig.titulo}».`, 'success');
+    else showToast('Módulo completo.', 'success');
   }
 
   function updProg() {
@@ -3726,6 +3787,7 @@ body { background:transparent !important; }
     if (matsSolic.length) progreso['materiales_solicitados'] = matsSolic;
     // Secciones trabajadas (para el % de los manuales sin ítems)
     progreso['_trabajadas'] = seccionesHoja(checklist).filter(_hojaTrabajada).map(s => s.id);
+    progreso['_revisadas'] = [..._secRevisadas];   // secciones marcadas como revisadas (21/12/2026)
 
     // Mejora 3: registrar lo OFRECIDO en esta visita (propuestas + ofertas mostradas)
     // para poder calcular a futuro "ofrecido y no cerrado".
@@ -4788,7 +4850,7 @@ body { background:transparent !important; }
     const lista = document.getElementById('checklist-container');
     if (lista && lista.style.display === 'none' && typeof abrirEstacion === 'function') {
       const madre = madreDe(id);
-      if (estacionBloqueada(madre ? madre.id : id)) { showToast(AVISO_BLOQUEO); return; }
+      if (estacionBloqueada(madre ? madre.id : id)) { showToast(avisoBloqueo()); return; }
       if (_estacionAbierta) cerrarEstacion();
       abrirEstacion(madre ? madre.id : id);
       if (madre) {
@@ -8655,12 +8717,12 @@ Cualquier consulta estoy a disposición. ${vend} - GrandBar Distribuciones`;
   const VISTA_CAMINO = true;
 
   // ¿La sección (madre o hoja) está completa? Mismo criterio que el contador X/Y.
+  // Desde el 21/12/2026: completa = TODAS sus secciones marcadas como revisadas (antes alcanzaba
+  // con trabajar una sola). Las que no llevan la marca (el cierre) cuentan si se trabajaron.
   function esSeccionCompleta(sec) {
-    const esMadre = sec.subsecciones && sec.subsecciones.length;
-    const { done, tot } = esMadre ? contarAgregado(sec) : (sec.items ? contarSec(sec) : { done:0, tot:0 });
-    // Sin ítems para tildar: cuenta como hecha si el vendedor la trabajó
-    if (!tot) return esMadre ? sec.subsecciones.some(_hojaTrabajada) || _hojaTrabajada(sec) : _hojaTrabajada(sec);
-    return done === tot;
+    const hojas = hojasDeModulo(sec);
+    if (!hojas.length) return false;
+    return hojas.every(x => pideRevision(x) ? _secRevisadas.has(x.id) : _hojaTrabajada(x));
   }
 
   function _caminoInjectCSS() {
@@ -8830,7 +8892,13 @@ Cualquier consulta estoy a disposición. ${vend} - GrandBar Distribuciones`;
     const idx = secs.findIndex(s => s.id === secId);
     return idx > frontera;
   }
-  const AVISO_BLOQUEO = '🔒 Completá el módulo actual para desbloquear el siguiente';
+  function avisoBloqueo() {
+    const actual = checklist.secciones.find(s => !esSeccionCompleta(s));
+    const faltan = actual ? _faltanRevisar(actual).length : 0;
+    return faltan
+      ? `Para seguir, marcá como revisadas las secciones de «${actual.titulo}» (${faltan === 1 ? 'falta 1' : 'faltan ' + faltan}).`
+      : 'Completá el módulo actual para desbloquear el siguiente.';
+  }
 
   // Abrir una estación = MOVER la sección real (con todo su contenido) a un MODAL por encima
   // del recorrido. El recorrido queda intacto debajo (no se pierde el scroll). Reutiliza el
@@ -8843,7 +8911,7 @@ Cualquier consulta estoy a disposición. ${vend} - GrandBar Distribuciones`;
     const secEl = document.getElementById('sec-' + secId);
     if (!secEl) return;
     // Bloqueo en orden: si viene después de la estación actual, no se abre.
-    if (estacionBloqueada(secId)) { showToast(AVISO_BLOQUEO); return; }
+    if (estacionBloqueada(secId)) { showToast(avisoBloqueo()); return; }
     const sec = buscarSec(secId);
     // Abrir el body de la sección para ver su contenido dentro del modal
     const body = document.getElementById('sb-' + secId);
