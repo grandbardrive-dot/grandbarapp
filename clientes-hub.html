@@ -142,6 +142,28 @@
       repeating-linear-gradient(90deg,#eef2ee 0 15px,#e6ebe6 15px 16px);
       display:grid;place-items:center;color:var(--green)}
     .comm-note{font-size:11px;color:var(--muted);background:var(--cream);border:1px dashed var(--line);border-radius:8px;padding:8px 10px;margin-top:4px}
+    /* Detalle de lo vencido (22/12/2026) */
+    .vc-tramos{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:4px}
+    .vc-tramos>div{padding:8px 10px;min-width:0}
+    .vc-tramos>div+div{border-left:1px solid var(--line)}
+    .vc-tramos span{display:block;font-size:11px;color:var(--muted)}
+    .vc-tramos b{display:block;font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .vc-tramos b.cero{color:var(--muted);font-weight:500}
+    .vc-fila{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 12px;padding:9px 0;border-top:1px solid var(--line-2)}
+    .vc-num{font-size:13px;font-weight:700;min-width:0;overflow-wrap:anywhere}
+    .vc-monto{font-size:13px;font-weight:700;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .vc-sub{font-size:11.5px;color:var(--muted)}
+    .vc-sub b{color:#a8452a}
+    .vc-desc{justify-self:end;background:none;border:1px solid var(--line);color:#1f447f;border-radius:7px;padding:5px 12px;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
+    .vc-desc:hover{background:var(--cream)}
+    .vc-mas{width:100%;margin-top:4px;background:none;border:1px dashed var(--line);border-radius:8px;padding:8px;font:inherit;font-size:12px;font-weight:700;color:var(--ink);cursor:pointer}
+    .vc-mas:hover{background:var(--cream)}
+    .vc-desc:focus-visible,.vc-mas:focus-visible{outline:2px solid #1f447f;outline-offset:2px}
+    .vc-linea{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);padding-top:6px;font-variant-numeric:tabular-nums}
+    .vc-linea span:last-child,.vc-tot b{white-space:nowrap}
+    .vc-tot{display:flex;justify-content:space-between;gap:12px;margin-top:8px;padding-top:9px;border-top:2px solid var(--line);font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums}
+    .vc-tot b{color:#a8452a}
+    @media(max-width:420px){ .vc-tramos>div{padding:7px 8px} .vc-tramos b{font-size:12px} }
     .btn-visit{width:100%;margin-top:6px;background:linear-gradient(180deg,var(--gold),var(--gold-d));color:#241a06;border:0;cursor:pointer;font:inherit;font-weight:700;padding:14px;border-radius:11px;display:flex;align-items:center;justify-content:center;gap:8px}
     .d-empty{padding:60px 24px;text-align:center;color:var(--muted)}
 
@@ -581,6 +603,10 @@
           </div>
           ${sd ? '' : '<div class="comm-note">No hay datos de cuenta corriente de este cliente en el sistema de la empresa.</div>'}
         </div>
+        <div class="d-block" id="vencBox" ${sd && sd.vencida > 0 ? '' : 'hidden'}>
+          <h4>Detalle de lo vencido</h4>
+          <div class="venc-body"><div class="v pend">Cargando…</div></div>
+        </div>
         <div class="d-block" id="factBox">
           <h4>📄 Facturas</h4>
           <div class="fact-body" style="max-height:300px;overflow-y:auto;overflow-x:hidden;padding-right:4px"><div class="v pend">Cargando…</div></div>
@@ -607,21 +633,73 @@
     try { _facSbCli = _facSbCli || supabase.createClient(HUB.url, HUB.key); const { data } = await _facSbCli.auth.getSession(); return (data && data.session && data.session.access_token) || null; }
     catch(e){ return null; }
   }
+  // Detalle de lo vencido (22/12/2026): las facturas con saldo que ya vencieron, de la más vieja a la
+  // más nueva, con los días de atraso. Misma regla que "Deuda vencida" (trigger de cuentas_cubo):
+  // facturas vencidas − saldo a favor, nunca menos de cero.
+  const VENC_VISIBLES = 10;
+  function hoyAR(){ try{ return new Date().toLocaleDateString('en-CA',{ timeZone:'America/Argentina/Buenos_Aires' }); }catch(_){ return new Date().toISOString().slice(0,10); } }
+  const diaISO = d => String(d||'').slice(0,10);
+  const diasDesde = (iso, hoy) => Math.round((Date.parse(hoy+'T12:00:00Z') - Date.parse(diaISO(iso)+'T12:00:00Z')) / 864e5);
+  function vencAviso(txt){
+    const box = document.getElementById('vencBox'); if(!box || box.hidden) return;
+    box.querySelector('.venc-body').innerHTML = '<div class="v pend">' + _e(txt) + '</div>';
+  }
+  function renderVencido(fs, cr, cod){
+    const box = document.getElementById('vencBox'); if(!box) return;
+    const hoy = hoyAR();
+    const venc = fs.filter(f => f.vencimiento && diaISO(f.vencimiento) < hoy)
+      .map(f => Object.assign({}, f, { dias: diasDesde(f.vencimiento, hoy) }))
+      .sort((a, b) => b.dias - a.dias);
+    const suma = l => l.reduce((s, f) => s + (Number(f.saldo) || 0), 0);
+    const bruto = suma(venc);
+    const favor = cr.reduce((s, f) => s + Math.abs(Number(f.saldo) || 0), 0);
+    const neto = Math.max(0, bruto - favor);
+    if(!venc.length || neto <= 0){ box.hidden = true; return; }
+    const tramos = [
+      ['1 a 30 días', f => f.dias <= 30],
+      ['31 a 60 días', f => f.dias > 30 && f.dias <= 60],
+      ['Más de 60 días', f => f.dias > 60],
+    ].map(([t, fn]) => { const m = suma(venc.filter(fn)); return '<div><span>' + t + '</span><b' + (m > 0 ? '' : ' class="cero"') + '>' + (m > 0 ? fmtMoney(m) : '—') + '</b></div>'; }).join('');
+    const fila = f => '<div class="vc-fila">'
+      + '<div class="vc-num">' + _e(f.tipo || '') + ' ' + _e(f.numero || '') + '</div>'
+      + '<div class="vc-monto">' + fmtMoney(f.saldo) + '</div>'
+      + '<div class="vc-sub">Venció el ' + fmtFecha(f.vencimiento) + ' · <b>' + f.dias + (f.dias === 1 ? ' día' : ' días') + '</b></div>'
+      + '<button type="button" class="vc-desc" onclick="descargarFacturaCli(\'' + _e(f.tipo || 'FAC') + '\',\'' + _e(f.numero || '') + '\',\'' + _e(cod) + '\')">Descargar</button>'
+      + '</div>';
+    let html = '<div class="vc-tramos">' + tramos + '</div>';
+    html += venc.slice(0, VENC_VISIBLES).map(fila).join('');
+    const resto = venc.length - VENC_VISIBLES;
+    if(resto > 0){
+      html += '<div class="vc-resto" hidden>' + venc.slice(VENC_VISIBLES).map(fila).join('') + '</div>'
+        + '<button type="button" class="vc-mas" onclick="this.previousElementSibling.hidden=false;this.remove()">Ver las ' + resto + ' facturas vencidas que faltan</button>';
+    }
+    if(favor > 0){
+      html += '<div class="vc-linea" style="margin-top:8px"><span>Facturas vencidas (' + venc.length + ')</span><span>' + fmtMoney(bruto) + '</span></div>'
+        + '<div class="vc-linea"><span>Saldo a favor (notas de crédito y anticipos)</span><span>− ' + fmtMoney(Math.min(favor, bruto)) + '</span></div>'
+        + '<div class="vc-tot"><span>Deuda vencida</span><b>' + fmtMoney(neto) + '</b></div>';
+    } else {
+      html += '<div class="vc-tot"><span>Total vencido · ' + venc.length + (venc.length === 1 ? ' factura' : ' facturas') + '</span><b>' + fmtMoney(neto) + '</b></div>';
+    }
+    box.querySelector('.venc-body').innerHTML = html;
+    box.hidden = false;
+  }
   async function cargarFacturasCli(c){
     const box = document.getElementById('factBox'); if(!box) return;
     const cuerpo = box.querySelector('.fact-body'); if(!cuerpo) return;
     const cod = String((c && c.codigo_cliente) || '').trim();
-    if(!cod){ cuerpo.innerHTML = '<div class="v pend">Sin código de cliente.</div>'; return; }
+    if(!cod){ cuerpo.innerHTML = '<div class="v pend">Sin código de cliente.</div>'; vencAviso('Sin código de cliente.'); return; }
     cuerpo.innerHTML = '<div class="v pend">Cargando facturas…</div>';
     try{
       const tok = await _facTok();
-      if(!tok){ cuerpo.innerHTML = '<div class="v pend">Volvé a iniciar sesión.</div>'; return; }
+      if(!tok){ cuerpo.innerHTML = '<div class="v pend">Volvé a iniciar sesión.</div>'; vencAviso('Volvé a iniciar sesión.'); return; }
       const r = await fetch('/.netlify/functions/factura-vendedor?que=lista&codigo=' + encodeURIComponent(cod), { headers:{ Authorization:'Bearer ' + tok } });
       const j = await r.json();
-      if(j && j.error){ cuerpo.innerHTML = '<div class="v pend">' + _e(j.error) + '</div>'; return; }
+      if(j && j.error){ cuerpo.innerHTML = '<div class="v pend">' + _e(j.error) + '</div>'; vencAviso(j.error); return; }
       const fs = (j && j.facturas) || [];
       const cr = (j && j.creditos) || [];
       const pg = (j && j.pagadas) || [];
+      renderVencido(fs, cr, cod);
+      const hoyF = hoyAR();
       if(!fs.length && !cr.length && !pg.length){ cuerpo.innerHTML = '<div class="v pend">Sin facturas con saldo ni pagadas en el último año.</div>'; return; }
       // Botón de descarga: las NC/ND son comprobantes descargables; el anticipo (ANT) no.
       const btnDesc = (tipo, numero) => '<button onclick="descargarFacturaCli(\'' + _e(tipo||'FAC') + '\',\'' + _e(numero||'') + '\',\'' + _e(cod) + '\')" style="background:#1f447f;color:#fff;border:none;border-radius:9px;padding:7px 11px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap">📄 Descargar</button>';
@@ -643,10 +721,11 @@
       if(fs.length){
         html += fs.map(f=>{
           const venc = f.vencimiento ? fmtFecha(f.vencimiento) : '';
+          const yaVencio = !!(f.vencimiento && diaISO(f.vencimiento) < hoyF);
           return '<div style="padding:8px 0;border-top:1px solid var(--line,#eee)">'
             + '<div style="display:flex;align-items:center;gap:10px">'
             + '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px">' + _e(f.tipo||'') + ' ' + _e(f.numero||'') + '</div>'
-            + '<div style="font-size:11.5px;color:var(--muted,#888)">' + (venc ? ('vence ' + venc + ' · ') : '') + 'saldo ' + fmtMoney(f.saldo) + '</div></div>'
+            + '<div style="font-size:11.5px;color:var(--muted,#888)">' + (venc ? (yaVencio ? ('<b style="color:#a8452a">venció ' + venc + '</b> · ') : ('vence ' + venc + ' · ')) : '') + 'saldo ' + fmtMoney(f.saldo) + '</div></div>'
             + btnDesc(f.tipo||'FAC', f.numero) + '</div>'
             + ncrSub(f.numero) + '</div>';
         }).join('');
@@ -678,7 +757,7 @@
         }).join('');
       }
       cuerpo.innerHTML = html;
-    }catch(e){ cuerpo.innerHTML = '<div class="v pend">No pude traer las facturas.</div>'; }
+    }catch(e){ cuerpo.innerHTML = '<div class="v pend">No pude traer las facturas.</div>'; vencAviso('No pude traer el detalle. Probá de nuevo en un momento.'); }
   }
   async function descargarFacturaCli(tipo, numero, cod){
     const w = window.open('', '_blank');
