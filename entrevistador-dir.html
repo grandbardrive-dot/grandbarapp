@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perfiles del equipo</title>
+<link rel="icon" href="/assets/favicon.svg">
+<style>
+  :root { --ink:#0d2230; --ink2:#15323f; --teal:#2f8f6e; --gold:#c89b3c; --cream:#fbfaf7; --line:#e7ded0; --muted:#6d7d85; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter,system-ui,-apple-system,sans-serif; background:var(--cream); color:#1b2a32; }
+  header { background:linear-gradient(145deg,var(--ink2),var(--ink)); color:#fff; padding:20px 20px 18px; }
+  header h1 { margin:0; font-size:20px; letter-spacing:-.01em; }
+  header p { margin:4px 0 0; font-size:13px; opacity:.72; }
+  .wrap { max-width:1180px; margin:0 auto; padding:18px; display:grid; grid-template-columns:340px 1fr; gap:18px; align-items:start; }
+  @media (max-width:860px){ .wrap { grid-template-columns:1fr; } .detalle.vacio{ display:none; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; }
+  .lista { overflow:hidden; }
+  .persona { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid #f0e9dc; background:none; padding:12px 14px; cursor:pointer; font:inherit; }
+  .persona:hover { background:#f8f4ec; }
+  .persona.sel { background:#eef6f2; box-shadow:inset 3px 0 0 var(--teal); }
+  .persona .nom { font-weight:700; font-size:14px; }
+  .persona .rol { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  .persona .res { font-size:12.5px; color:#5a6870; margin-top:3px; line-height:1.35; }
+  .chips { margin-top:6px; display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { font-size:11px; font-weight:700; padding:2px 8px; border-radius:20px; background:#eef3f7; color:#3a5a6e; }
+  .chip.g { background:#eaf6ef; color:#1f7a54; }
+  .detalle { padding:20px; min-height:300px; }
+  .detalle.vacio { display:flex; align-items:center; justify-content:center; color:#9a9187; font-size:14px; text-align:center; }
+  h2 { margin:0 0 2px; font-size:19px; }
+  .sub { color:var(--muted); font-size:12.5px; margin-bottom:16px; text-transform:uppercase; letter-spacing:.05em; }
+  .bloque { margin-bottom:20px; }
+  .bloque h3 { font-size:12px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); margin:0 0 8px; border-bottom:1px solid #f0e9dc; padding-bottom:5px; }
+  .resumen { font-size:15.5px; line-height:1.45; background:#f8f4ec; border-left:3px solid var(--gold); padding:10px 14px; border-radius:0 8px 8px 0; }
+  ul.limpia { margin:0; padding-left:18px; } ul.limpia li { margin-bottom:4px; font-size:13.5px; line-height:1.4; }
+  .tags { display:flex; gap:7px; flex-wrap:wrap; } .tag { font-size:12.5px; background:#eef3f7; color:#2c5a80; border-radius:8px; padding:4px 10px; }
+  .proc { border:1px solid var(--line); border-radius:11px; padding:11px 13px; margin-bottom:9px; }
+  .proc .t { font-weight:700; font-size:14px; } .proc .d { font-size:12.5px; color:#5a6870; margin-top:2px; }
+  .proc .m { font-size:11.5px; color:var(--muted); margin-top:5px; display:flex; gap:10px; flex-wrap:wrap; }
+  .est { font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; padding:2px 7px; border-radius:6px; }
+  .est.propuesto { background:#fdf2e0; color:#9a6b1a; } .est.convertido { background:#eaf6ef; color:#1f7a54; } .est.descartado { background:#f1eded; color:#8a7a7a; }
+  .conoc li { font-size:13px; color:#3f4c54; margin-bottom:5px; }
+  .chat { max-height:320px; overflow:auto; border:1px solid var(--line); border-radius:11px; padding:12px; background:#fcfbf8; display:none; flex-direction:column; gap:8px; }
+  .chat.abierto { display:flex; }
+  .msg { max-width:88%; font-size:13px; line-height:1.4; padding:7px 11px; border-radius:12px; }
+  .msg.yo { align-self:flex-end; background:var(--teal); color:#fff; } .msg.as { align-self:flex-start; background:#fff; border:1px solid var(--line); }
+  .verchat { background:none; border:0; color:var(--teal); font:inherit; font-weight:700; font-size:12.5px; cursor:pointer; padding:0; }
+  .nada { color:#9a9187; font-size:13px; }
+  .cargando { text-align:center; color:var(--muted); padding:40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Perfiles del equipo</h1>
+  <p>Lo que <b>Sara</b> va aprendiendo del trabajo de cada persona, charlando. Solo lo ve Direcci&oacute;n.</p>
+</header>
+<div class="wrap">
+  <div class="card lista" id="lista"><div class="cargando">Cargando&hellip;</div></div>
+  <div class="card detalle vacio" id="detalle">Eleg&iacute; una persona para ver su perfil.</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/assets/auth-persist.js"></script>
+<script src="/assets/supabase-config.js"></script>
+<script src="/assets/auth.js"></script>
+<script>
+const FN = '/.netlify/functions/entrevistador';
+const ROLES_DIR = ['direccion','duenio','desarrollo','admin'];
+let hub, TOKEN = null, GENTE = [], sel = null;
+
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fechaCorta = s => { if(!s) return ''; try { return new Date(s).toLocaleDateString('es-AR',{day:'2-digit',month:'short',year:'2-digit'}); } catch(e){ return ''; } };
+
+async function tok(){ try { const s = await hub.auth.getSession(); return s.data.session ? s.data.session.access_token : null; } catch(e){ return null; } }
+async function api(qs){ const t = await tok(); if(!t) return null; const r = await fetch(FN + qs, { headers:{ Authorization:'Bearer '+t } }); return r.json().catch(()=>null); }
+
+async function init(){
+  try {
+    const cfg = window.GB_SUPABASE || {};
+    hub = supabase.createClient(cfg.SUPABASE_URL || 'https://xqhyemccbwmzxqzkrtwa.supabase.co', cfg.SUPABASE_ANON_KEY || 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc');
+    const s = await hub.auth.getSession();
+    if(!s.data.session){ location.href = '/index.html'; return; }
+    const uid = s.data.session.user.id;
+    const p = await hub.from('usuarios').select('rol').eq('id', uid).maybeSingle();
+    const rol = String((p.data && p.data.rol) || '').toLowerCase();
+    if(!ROLES_DIR.includes(rol)){ document.getElementById('lista').innerHTML = '<div class="cargando">Esta p&aacute;gina es solo para Direcci&oacute;n.</div>'; return; }
+    cargarLista();
+  } catch(e){ document.getElementById('lista').innerHTML = '<div class="cargando">No se pudo cargar.</div>'; }
+}
+
+async function cargarLista(){
+  const d = await api('?que=direccion');
+  if(!d || !d.gente){ document.getElementById('lista').innerHTML = '<div class="cargando">No se pudo cargar.</div>'; return; }
+  GENTE = d.gente;
+  const cont = document.getElementById('lista');
+  if(!GENTE.length){ cont.innerHTML = '<div class="cargando">Todav&iacute;a no hay nada aprendido.</div>'; return; }
+  cont.innerHTML = GENTE.map(g =>
+    '<button class="persona" data-u="'+esc(g.usuario_id)+'">'
+    + '<div class="nom">'+esc(g.nombre||'—')+'</div>'
+    + '<div class="rol">'+esc(g.rol||'')+'</div>'
+    + (g.resumen ? '<div class="res">'+esc(g.resumen)+'</div>' : '<div class="res" style="color:#b7ab97">Sin perfil todav&iacute;a</div>')
+    + '<div class="chips">'
+      + '<span class="chip'+(g.n_conocimiento?' g':'')+'">'+g.n_conocimiento+' datos</span>'
+      + '<span class="chip'+(g.n_procesos?' g':'')+'">'+g.n_procesos+' tareas</span>'
+      + (g.charlo ? '<span class="chip">'+fechaCorta(g.charlo)+'</span>' : '')
+    + '</div></button>'
+  ).join('');
+  Array.prototype.forEach.call(cont.querySelectorAll('.persona'), el => el.onclick = () => abrir(el.dataset.u, el));
+}
+
+async function abrir(usuario, el){
+  Array.prototype.forEach.call(document.querySelectorAll('.persona'), e => e.classList.remove('sel'));
+  if(el) el.classList.add('sel');
+  const det = document.getElementById('detalle');
+  det.classList.remove('vacio'); det.innerHTML = '<div class="cargando">Cargando&hellip;</div>';
+  const d = await api('?que=persona&usuario=' + encodeURIComponent(usuario));
+  if(!d){ det.innerHTML = '<div class="cargando">No se pudo cargar.</div>'; return; }
+  const per = d.persona || {}, pf = d.perfil, conoc = d.conocimiento || [], procs = d.procesos || [], chat = d.charla || [];
+  const lista = arr => (arr && arr.length) ? '<ul class="limpia">'+arr.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>' : '<div class="nada">—</div>';
+  const tags = arr => (arr && arr.length) ? '<div class="tags">'+arr.map(x=>'<span class="tag">'+esc(x)+'</span>').join('')+'</div>' : '<div class="nada">—</div>';
+  const fr = (pf && pf.frecuencias) || {};
+
+  let h = '<h2>'+esc(per.nombre||'—')+'</h2><div class="sub">'+esc(per.rol||'')+'</div>';
+
+  if(pf && pf.resumen) h += '<div class="bloque"><div class="resumen">'+esc(pf.resumen)+'</div></div>';
+  else h += '<div class="bloque"><div class="nada">Todav&iacute;a no hay un perfil armado. Va a aparecer a medida que la persona charle con su asistente.</div></div>';
+
+  if(pf){
+    h += '<div class="bloque"><h3>De lo que se ocupa</h3>'+lista(pf.responsabilidades)+'</div>';
+    h += '<div class="bloque"><h3>Sistemas y herramientas</h3>'+tags(pf.herramientas)+'</div>';
+    if((fr.diario&&fr.diario.length)||(fr.semanal&&fr.semanal.length)||(fr.mensual&&fr.mensual.length)){
+      h += '<div class="bloque"><h3>Ritmo</h3>'
+        + (fr.diario&&fr.diario.length ? '<div style="margin-bottom:6px"><b style="font-size:12.5px">A diario:</b> '+esc(fr.diario.join(', '))+'</div>' : '')
+        + (fr.semanal&&fr.semanal.length ? '<div style="margin-bottom:6px"><b style="font-size:12.5px">Cada semana:</b> '+esc(fr.semanal.join(', '))+'</div>' : '')
+        + (fr.mensual&&fr.mensual.length ? '<div><b style="font-size:12.5px">Cada mes:</b> '+esc(fr.mensual.join(', '))+'</div>' : '')
+        + '</div>';
+    }
+  }
+
+  h += '<div class="bloque"><h3>Tareas descubiertas ('+procs.length+')</h3>';
+  if(procs.length){
+    h += procs.map(p => '<div class="proc"><div style="display:flex;gap:8px;align-items:center"><div class="t" style="flex:1">'+esc(p.nombre)+'</div><span class="est '+esc(p.estado)+'">'+esc(p.estado)+'</span></div>'
+      + (p.detalle?'<div class="d">'+esc(p.detalle)+'</div>':'')
+      + '<div class="m">'+(p.frecuencia?'<span>'+esc(p.frecuencia)+'</span>':'')+((p.horarios&&p.horarios.length)?'<span>'+esc(p.horarios.join(', '))+'</span>':'')+(p.fuente_sugerida?'<span>se podr&iacute;a controlar desde: '+esc(p.fuente_sugerida)+'</span>':'')+'</div></div>').join('');
+  } else h += '<div class="nada">Todav&iacute;a ninguna.</div>';
+  h += '</div>';
+
+  h += '<div class="bloque"><h3>Otras cosas que aprendi&oacute; ('+conoc.length+')</h3>';
+  h += conoc.length ? '<ul class="limpia conoc">'+conoc.map(c=>'<li>'+esc(c.texto)+(c.tema?' <span style="color:#b7ab97">('+esc(c.tema)+')</span>':'')+'</li>').join('')+'</ul>' : '<div class="nada">—</div>';
+  h += '</div>';
+
+  if(chat.length){
+    h += '<div class="bloque"><h3>Conversaci&oacute;n <button class="verchat" id="vc">ver / ocultar</button></h3>'
+      + '<div class="chat" id="chat">'+chat.map(m=>'<div class="msg '+(m.de==='yo'?'yo':'as')+'">'+esc(m.texto)+'</div>').join('')+'</div></div>';
+  }
+
+  det.innerHTML = h;
+  const vc = document.getElementById('vc'); if(vc) vc.onclick = () => document.getElementById('chat').classList.toggle('abierto');
+}
+
+if(document.readyState!=='loading') init(); else document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

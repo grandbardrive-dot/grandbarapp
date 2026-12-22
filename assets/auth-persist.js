@@ -204,3 +204,22 @@
     window.addEventListener('online', renovar);
   }
 })();
+
+// ─── El asistente que aprende ────────────────────────────────────────────────
+// Carga la burbuja flotante (assets/entrevistador.js) en todas las paginas que
+// tienen sesion, desde un solo punto, sin tener que tocar cada HTML. La burbuja
+// se auto-oculta sin sesion y en los paneles embebidos (?embed=1).
+(function () {
+  try {
+    if (new URLSearchParams(location.search).get('embed')) return;
+    if (window.__gbEntLoader) return; window.__gbEntLoader = true;
+    var cargar = function () {
+      if (document.getElementById('gbent-loader')) return;
+      var s = document.createElement('script');
+      s.id = 'gbent-loader'; s.src = '/assets/entrevistador.js?v=1'; s.defer = true;
+      document.head.appendChild(s);
+    };
+    if (document.readyState !== 'loading') cargar();
+    else document.addEventListener('DOMContentLoaded', cargar);
+  } catch (e) { /* si falla, no rompe la pagina */ }
+})();
