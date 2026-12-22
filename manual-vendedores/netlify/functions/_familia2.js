@@ -19,6 +19,7 @@ module.exports = {
   '0110': "BODEGA MUMM",
   '0111': "BODEGA LA RURAL",
   '0112': "BODEGA FINCA LAS MORAS",
+  '0113': "BODEGA PASCUAL TOSO",   // 22/12/2026: Federico de Alvear y Pascual Toso Alta; proveedor 01308 de CUBO (lo pasó el usuario)
   '0114': "BODEGA FABRE MONTMAYOU",
   '0115': "BODEGA HUENTALA WINES",
   '0116': "BODEGA BIANCHI",
