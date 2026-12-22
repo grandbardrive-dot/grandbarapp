@@ -118,6 +118,11 @@
 
     /* Detalle */
     .detail{background:var(--card);border:1px solid var(--line);border-radius:14px;position:sticky;top:16px;overflow:hidden}
+    /* La ficha baja sola, sin mover la lista (22/12/2026): en computadora ocupa como mucho
+       el alto de la pantalla y tiene su propio scroll; al llegar al final no arrastra la página. */
+    @media(min-width:961px){
+      .detail{max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+    }
     .d-head{padding:20px;display:flex;gap:14px;align-items:flex-start;border-bottom:1px solid var(--line-2)}
     .d-head .num{width:44px;height:44px;border-radius:50%;background:var(--navy);color:#fff;font-weight:700;display:grid;place-items:center;flex:none}
     .d-head .nm{font-size:18px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -177,7 +182,7 @@
       body.gb-ficha-open{overflow:hidden}
       body.gb-ficha-open .detail{
         display:block;position:fixed;left:0;right:0;bottom:0;top:38px;z-index:9860;
-        border-radius:18px 18px 0 0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+        border-radius:18px 18px 0 0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
         box-shadow:0 -10px 44px rgba(0,0,0,.4);animation:fichaSube .2s ease
       }
       @keyframes fichaSube{from{transform:translateY(26px);opacity:.6}to{transform:none;opacity:1}}
@@ -494,6 +499,24 @@
     _drop(ev, Object.keys(L).map(v=>({v,l:L[v]})), orden, v=>{ orden=v; _pill('sortBtn','Ordenar: '+L[v]); sel=-1; renderList(); });
   }
 
+  // ── Alto de la ficha en computadora (22/12/2026) ────────────────────────────
+  // La ficha tiene su propio scroll. Su alto llega justo hasta el borde de abajo de la
+  // pantalla: con la lista arriba de todo empieza más abajo (después de los recuadros) y,
+  // con un alto fijo, el final quedaba fuera de la pantalla.
+  const esCompu = () => window.matchMedia('(min-width:961px)').matches;
+  let _altoPend = false;
+  function altoFicha(){
+    _altoPend = false;
+    const d = document.getElementById('detail'); if(!d) return;
+    if(!esCompu()){ d.style.maxHeight = ''; return; }
+    const r = d.getBoundingClientRect(), lay = d.parentElement.getBoundingClientRect();
+    const arriba = Math.max(16, r.top), abajo = Math.min(window.innerHeight - 16, lay.bottom);
+    d.style.maxHeight = Math.max(280, Math.round(abajo - arriba)) + 'px';
+  }
+  const pedirAltoFicha = () => { if(!_altoPend){ _altoPend = true; requestAnimationFrame(altoFicha); } };
+  window.addEventListener('scroll', pedirAltoFicha, { passive:true });
+  window.addEventListener('resize', pedirAltoFicha);
+
   // ── Ficha como ventana en el celular ────────────────────────────────────────
   // En pantalla chica la ficha quedaba abajo de toda la lista y no se veía que
   // pasaba algo al tocar un cliente. Ahora se abre encima, y se cierra con la ✕,
@@ -532,6 +555,8 @@
   function selCliente(i){
     sel = i; fichaTab='resumen'; renderList(document.getElementById("q") ? document.getElementById("q").value : "");
     const c = CLIENTES[i];
+    document.getElementById("detail").scrollTop = 0;
+    pedirAltoFicha();
     document.getElementById("detail").innerHTML = `
       <div class="d-head">
         <div class="num">${i+1}</div>
