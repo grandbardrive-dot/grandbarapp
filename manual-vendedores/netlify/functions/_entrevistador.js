@@ -14,14 +14,10 @@ const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
 const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
 
 // SARA habla con TODA persona de GrandBar que tenga sesion y este activa.
-// MIENTRAS SE PRUEBA: habilitada SOLO para las personas de esta lista (por id).
-// Para abrirla a TODOS, dejar la lista VACIA ([]).
-//   · Luciana Buenanueva (compras@grandbar.com.ar) — primera en probar
-//   · Nahuel Valenzuela  (nvalenzuela@grandbar.com.ar) — tambien la prueba
-const SARA_ALLOW = [
-  '51707452-a550-4147-a6fc-8a5668b742fd',   // Luciana
-  '0627218c-cb7a-4d88-bb5c-4090cf11d28e',   // Nahuel
-];
+// Lista VACIA ([]) = habilitada para TODOS (abierta a toda la empresa, 22/12/2026).
+// Para volver a acotar la prueba, poner aca los id de usuario permitidos, p.ej.:
+//   '51707452-a550-4147-a6fc-8a5668b742fd' (Luciana), '0627218c-cb7a-4d88-bb5c-4090cf11d28e' (Nahuel)
+const SARA_ALLOW = [];
 const habilitada = (yo) => !!yo && yo.activo && (SARA_ALLOW.length === 0 || SARA_ALLOW.includes(yo.id));
 
 // Lo que Sara recopila lo ve SOLO Direccion:
