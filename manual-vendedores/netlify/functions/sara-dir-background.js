@@ -44,7 +44,10 @@ Que podes consultar (elegi la fuente que mejor responda; podes encadenar varias)
 - finanzas: efectivo en caja por sucursal, cheques en cartera, pagos a proveedores de la semana y ordenes de compra.
 - indicadores: en cuantos dias se cobra en promedio, plazo de acreditacion y cheques que se acreditan por semana.
 - incentivos: como viene el avance de los incentivos de los proveedores (Campari, Pernod, Penaflor, Septima, etc.) vs objetivo.
+- producto: los numeros de un producto puntual por nombre o codigo (venta neta, costo, margen y margen %, unidades) y comparado con el ano pasado. Para "cuanto margen deja el Aperol 750", "que productos de Campari rinden mas", etc.
 - resumen_gerencia: el pantallazo ejecutivo del mes (objetivo, facturacion, margen MC, cobertura, % de avance) del Excel de Administracion.
+
+Ademas de informar numeros, podes dar ideas, recomendaciones u opiniones cuando te las pidan (por ejemplo "dame una idea para mejorar el margen del Aperol 750"). En ese caso PRIMERO mira con las herramientas los numeros que hagan falta (el producto, su margen, como viene vs el ano pasado, su proveedor, el canal), y DESPUES respondes con una idea concreta y accionable, apoyada en esos numeros y en lo que sabes del negocio. Se breve y practica: 2 o 3 palancas concretas (por ejemplo precio, negociacion de compra con el proveedor, mezcla de canal, incentivos, descuentos), con el numero que la respalda. Si te falta un dato para afinar la idea (por ejemplo el precio de la competencia), decilo. Nunca inventes un numero para sostener una idea.
 
 Reglas:
 - Solo lectura: miras y contas, no cambias ni mandas nada. Si te piden una accion (mandar, bloquear, cargar), deci que eso no lo haces vos y desde donde se hace.
@@ -64,6 +67,12 @@ const TOOLS = [
       periodo: { type: ['string', 'null'], description: 'Periodo listo: "hoy", "semana", "mes", "mes_anterior" o "anio". null si usas desde/hasta.' },
       desde: opt('string', 'Rango a medida, desde (AAAA-MM-DD). Solo si periodo es null.'),
       hasta: opt('string', 'Rango a medida, hasta (AAAA-MM-DD). null = igual que desde.'),
+    }) },
+  { name: 'producto', strict: true,
+    description: 'Los numeros de un producto puntual por nombre o codigo: venta neta, costo, margen (rentabilidad neta) y margen %, unidades, y comparado con el ano pasado. Para "cuanto margen deja el Aperol 750", "que productos de Campari rinden mas", o para pensar como mejorar el margen de un producto. Devuelve los productos que coinciden con la busqueda.',
+    input_schema: obj({
+      buscar: { type: 'string', description: 'Parte del nombre o el codigo del producto. Ej: "Aperol 750", "Campari".' },
+      periodo: opt('string', 'Periodo: "mes" (default), "mes_anterior", "anio", "semana" o "hoy".'),
     }) },
   { name: 'comparativo', strict: true,
     description: 'Compara uno o varios meses contra el ano pasado (o contra otros meses libres) por el eje que elijas. Trae botellas (unidades), monto (con IVA), CCC (clientes con compra) e inflacion interanual. Ideal para "como venimos vs el ano pasado" y comparaciones finas.',
@@ -163,6 +172,33 @@ function consultas(yo) {
         actual: limpiarBloque(d.actual, d.equipos),
         periodo_anterior: limpiarBloque(d.anterior, d.equipos),
         anio_pasado: limpiarBloque(d.anio, d.equipos),
+      };
+    },
+
+    async producto(i) {
+      const periodo = /^(hoy|semana|mes|mes_anterior|anio)$/.test(i.periodo || '') ? i.periodo : 'mes';
+      const d = await fn('dir-ventas', 'periodo=' + periodo);
+      const q = String(i.buscar || '').toLowerCase().trim();
+      if (!q) return { error: 'Decime que producto buscar (nombre o codigo).' };
+      const palabras = q.split(/\s+/);
+      const texto = p => (String(p.sku || '') + ' ' + String(p.linea || p.descripcion || p.nombre || '')).toLowerCase();
+      const match = p => palabras.every(w => texto(p).includes(w));
+      const act = ((d.actual && d.actual.por_producto) || []).filter(match).slice(0, 15);
+      if (!act.length) return { encontrado: false, aviso: 'No encontre ningun producto que coincida con "' + (i.buscar || '') + '" en las ventas de este periodo. Proba con otra parte del nombre o el codigo.' };
+      const anioMap = {}; ((d.anio && d.anio.por_producto) || []).forEach(p => { anioMap[p.sku] = p; });
+      return {
+        periodo: (d.actual && d.actual.titulo) || periodo, desde: d.desde, hasta: d.hasta, actualizado: d.sync,
+        productos: act.map(p => {
+          const y = anioMap[p.sku];
+          return {
+            sku: p.sku, nombre: p.linea || p.descripcion || p.nombre,
+            venta: p.venta, costo: p.costo, margen: p.margen,
+            margen_pct: p.venta ? Math.round((p.margen / p.venta) * 1000) / 10 : null,
+            unidades: p.unidades,
+            anio_pasado: y ? { venta: y.venta, unidades: y.unidades, margen: y.margen } : null,
+          };
+        }),
+        nota: 'margen = rentabilidad neta (venta neta sin IVA menos costo). margen_pct = margen sobre la venta. Es del periodo elegido. Para el precio de la competencia no tengo dato en vivo.',
       };
     },
 
