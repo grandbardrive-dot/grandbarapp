@@ -71,6 +71,21 @@ async function clientes() {
   return { tipo, nombre };
 }
 
+// Nombre provisorio de proveedores que no están en _familia2.js: las familias (Familia 3) de CUBO
+// de sus artículos, juntas. { '0113': 'Federico de Alvear · Pascual Toso Alta' }
+async function nombresDeCubo(cods) {
+  const or = '(' + cods.map(c => 'familia.like.' + c + '*').join(',') + ')';
+  const r = await fetch(MAN_URL + '/rest/v1/ventas_articulos?select=familia,familia_nombre&familia_nombre=not.is.null&or=' + encodeURIComponent(or),
+    { headers: { apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY }, signal: AbortSignal.timeout(2500) });
+  if (!r.ok) return {};
+  const fams = {};
+  ((await r.json()) || []).forEach(x => { fams[x.familia] = String(x.familia_nombre).trim(); });
+  const out = {};
+  Object.keys(fams).sort().forEach(f => { const k = f.slice(0, 4); const n = fams[f]; if (!n) return;
+    const ya = out[k] ? out[k].split(' · ') : []; if (!ya.includes(n)) out[k] = ya.concat(n).join(' · '); });
+  return out;
+}
+
 // IPC nacional nivel general de INDEC, mes por mes desde 2024 (27/11/2026: para la inflación entre
 // dos períodos cualesquiera). "interanual" = últimos 12 meses del último mes publicado, como antes.
 // 10/12/2026: datos.gob.ar dejó de contestar (ni un error: se queda colgado) y la función esperaba
@@ -394,7 +409,13 @@ exports.handler = async (event) => {
     if (!r.ok || !d) return json(502, { error: 'No se pudieron leer las ventas (' + r.status + ').' });
 
     // Nombres que la base no tiene: proveedor (Familia 2) y clientes que no están en el Manual.
-    const nomProv = k => FAMILIA2[k] || ('Proveedor ' + k);
+    // Proveedor nuevo que no está en _familia2.js (22/12/2026: "Proveedor 0113" = Federico de Alvear,
+    // nuevo en diciembre): en vez del código, los nombres de sus familias en CUBO
+    // ("Federico de Alvear · Pascual Toso Alta") hasta que se lo sume a la lista con su nombre.
+    const sinNombre = [...new Set((d.proveedores || []).concat(modo === 'proveedor' ? (d.filas || []).map(f => f.k) : []))]
+      .filter(k => /^\d{4}$/.test(k) && !FAMILIA2[k]);
+    const nomNuevo = sinNombre.length ? await guardado('prov-nuevos:' + sinNombre.sort().join(','), 6 * 3600e3, () => nombresDeCubo(sinNombre)).catch(() => ({})) : {};
+    const nomProv = k => FAMILIA2[k] || nomNuevo[k] || ('Proveedor ' + k);
     const vendPorCod = {};
     vend.forEach(v => { vendPorCod[v.codigo] = v; });
     let filas = (d.filas || []).map(f => {
