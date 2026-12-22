@@ -223,3 +223,23 @@
     else document.addEventListener('DOMContentLoaded', cargar);
   } catch (e) { /* si falla, no rompe la pagina */ }
 })();
+
+// ─── Sara ejecutiva (Direccion) ──────────────────────────────────────────────
+// Carga la burbuja consultiva (assets/sara-dir.js) desde el mismo punto. Se
+// auto-oculta sin sesion, en paneles embebidos (?embed=1) y para quien no sea
+// Direccion (lo decide la function sara-dir con el token). Asi Direccion ve la
+// Sara ejecutiva y el resto del equipo la Sara que aprende.
+(function () {
+  try {
+    if (new URLSearchParams(location.search).get('embed')) return;
+    if (window.__gbSaraLoader) return; window.__gbSaraLoader = true;
+    var cargar = function () {
+      if (document.getElementById('gbsara-loader')) return;
+      var s = document.createElement('script');
+      s.id = 'gbsara-loader'; s.src = '/assets/sara-dir.js?v=1'; s.defer = true;
+      document.head.appendChild(s);
+    };
+    if (document.readyState !== 'loading') cargar();
+    else document.addEventListener('DOMContentLoaded', cargar);
+  } catch (e) { /* si falla, no rompe la pagina */ }
+})();
