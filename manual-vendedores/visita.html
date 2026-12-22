@@ -5713,10 +5713,26 @@ body { background:transparent !important; }
     const el = document.getElementById(`ofcat-${secId}`);
     const uuidSec = (buscarSec(secId) || {})._uuid;
     if (!el || !uuidSec) return;
-    const ofertas = (await _getOfertasCatalogo()).filter(o => segMarcado(o) && segVa(o, uuidSec));
+    const sec = buscarSec(secId), esCopa = (widgetDe(sec) || {}).tipo === 'vino_copa';
+    const ofertas = (await _getOfertasCatalogo()).filter(o => segMarcado(o) && segVa(o, uuidSec) && !(esCopa && _repiteUnPlan(o, sec)));
     if (!ofertas.length) return;
     el.className = 'ofertas-wrap';
     pintarGrillaOfertas(el, secId, secId, ofertas);
+  }
+
+  // ¿La oferta dice lo mismo que un plan de la sección? Mismo producto y misma condición.
+  // En Vino por Copa de restaurantes, Callia 4+1 y Killka 3+1 salían dos veces: como plan de
+  // Salentein y otra vez en "Ofertas vigentes" (pedido del usuario, 22/12/2026). Se siguen
+  // viendo en el catálogo de clientes; una oferta que no esté en los planes sigue saliendo.
+  function _repiteUnPlan(o, sec) {
+    const cond = t => String(t || '').replace(/\s+/g, '').toLowerCase();
+    const palabras = _nomProv(o.producto).split(' ').filter(Boolean);
+    if (!palabras.length || !cond(o.tipo_oferta)) return false;
+    return ((sec || {}).planes || []).some(pl => {
+      if (cond(pl.pill) !== cond(o.tipo_oferta)) return false;
+      const delPlan = _nomProv([pl.titulo, pl.proveedor].concat(pl.tags || []).join(' ')).split(' ');
+      return palabras.every(p => delPlan.includes(p));
+    });
   }
 
   // La grilla de bodegas o marcas; cada botón abre el modal con sus ofertas.
