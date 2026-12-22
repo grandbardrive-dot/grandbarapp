@@ -59,7 +59,10 @@
       {h:'dir-calendario.html',l:'Calendario CRM'},
       // Procesos (16/12/2026): cumplimiento diario del equipo administrativo (Agente de Procesos),
       // KPIs e historial por persona con calendario y detalle del día (facturas, NC, ventas).
-      {h:'procesos-direccion.html',l:'Procesos'}
+      {h:'procesos-direccion.html',l:'Procesos'},
+      // Sara (22/12/2026): lo que la asistente "Sara" va aprendiendo del trabajo de cada persona,
+      // charlando (perfil, tareas descubiertas, conocimiento). Solo Dirección. Page entrevistador-dir.
+      {h:'entrevistador-dir.html',l:'Perfiles del equipo (Sara)'}
     ]},
     {h:'dir-agenda.html',l:'Agenda',i:I.agenda}
   ];
