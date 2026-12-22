@@ -403,7 +403,7 @@
     if(esTrade()) document.getElementById('page-sub').textContent='Completá los pasos. Cuando la mandes, le llega a Luciana para aprobar; recién ahí la ven los vendedores.';
     try{ PROV=(await sb.from('proveedores').select('*').order('nombre')).data||[]; }catch(e){}
     try{ PROD=(await sb.from('productos').select('*').order('nombre')).data||[]; }catch(e){}
-    try{ SECS=(await sb.from('checklist_secciones').select('id,codigo,nombre,canal,zona,parent_id,orden,icono,icono_bg,icono_color,activa').eq('activa',true).order('orden')).data||[]; SECS_ALL=SECS; SECS=unaPorCodigo(SECS); }catch(e){}
+    try{ SECS=(await sb.from('checklist_secciones').select('id,codigo,nombre,canal,zona,parent_id,grupo,orden,icono,icono_bg,icono_color,activa').eq('activa',true).order('orden')).data||[]; SECS_ALL=SECS; SECS=unaPorCodigo(SECS); }catch(e){}
     // Materiales que Marketing cargó y marcó como visibles para Luciana (con stock y proveedor/línea).
     try{ MAT=(await sb.from('materials_with_stock').select('id,name,processed_image_url,original_image_url,unit_type,supplier_id,brand_id,stock_actual').eq('is_active',true).eq('visible_to_luciana',true).order('name')).data||[]; }catch(e){}
     try{ (await sb.from('brands').select('id,name')).data?.forEach(b=>BRANDS[b.id]=b.name); }catch(e){}
@@ -584,7 +584,7 @@
             ocultas+=todos.length-items.length;
             if(!items.length) return '';
             const sel=items.filter(x=>st.secs.has(x.id)).length;
-            const rows=items.map(x=>{ const on=st.secs.has(x.id); const nom=hijas.length?x.nombre:'Toda la sección';
+            const rows=items.map(x=>{ const on=st.secs.has(x.id); const nom=hijas.length?(x.grupo?x.grupo+' › ':'')+x.nombre:'Toda la sección';
               return `<div class="chk ${on?'on':''}" onclick="toggleSec('${x.id}')"><span class="box">${on?'✓':''}</span>${esc(nom)}</div>`; }).join('');
             return `<div class="sec-card"><div class="sec-head"><div class="sec-hico" style="background:${m.icono_bg||'#EAF2FB'};color:${m.icono_color||'#1F447F'}">${m.icono||'📋'}</div><div class="sec-hname">${esc(m.nombre)}</div><div class="sec-count">${sel}/${items.length}</div></div><div class="sec-body">${rows}</div></div>`;
           }).filter(Boolean).join('');
@@ -805,7 +805,7 @@
   // Nombre de cada sección elegida. true: "Bares Mendoza › Vinos › Vino por copa"; 'corta': "Mendoza: Vinos › Vino por copa".
   function ubicNombres(conZona){
     return secsElegidas().map(id=>{ const s=secDe(id); if(!s) return null; const m=s.parent_id?secDe(s.parent_id):null;
-      return (conZona==='corta' ? (st.zonas.length===1?'':ZONA_LBL[zonaDe(s)]+': ') : conZona?(MANUAL_LBL[s.canal]||s.canal)+' '+ZONA_LBL[zonaDe(s)]+' › ':'')+(m?m.nombre+' › ':'')+s.nombre; }).filter(Boolean);
+      return (conZona==='corta' ? (st.zonas.length===1?'':ZONA_LBL[zonaDe(s)]+': ') : conZona?(MANUAL_LBL[s.canal]||s.canal)+' '+ZONA_LBL[zonaDe(s)]+' › ':'')+(m?m.nombre+' › ':'')+(s.grupo?s.grupo+' › ':'')+s.nombre; }).filter(Boolean);
   }
 
   function renderResumen(){

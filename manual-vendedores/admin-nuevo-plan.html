@@ -268,7 +268,7 @@
         const hijas = hijasDe(m), items = hijas.length ? hijas : [m];
         const sel = items.filter(x => UB.marcadas.has(x.id)).length;
         const filas = items.map(x => { const on = UB.marcadas.has(x.id);
-          return `<div class="chk ${on?'on':''}" onclick="ubSec('${x.id}')"><span class="box">${on?'✓':''}</span>${escH(hijas.length ? x.nombre : 'Toda la sección')}</div>`; }).join('');
+          return `<div class="chk ${on?'on':''}" onclick="ubSec('${x.id}')"><span class="box">${on?'✓':''}</span>${escH(hijas.length ? (x.grupo ? x.grupo + ' › ' : '') + x.nombre : 'Toda la sección')}</div>`; }).join('');
         return `<div class="sec-card"><div class="sec-head"><div class="sec-hico" style="background:${escH(m.icono_bg||'#EAF2FB')};color:${escH(m.icono_color||'#1F447F')}">${escH(m.icono||'📋')}</div><div class="sec-hname">${escH(m.nombre)}</div><div class="sec-n">${sel}/${items.length}</div></div><div class="sec-body">${filas}</div></div>`;
       }).join('');
       return `<div class="canal-group"><div class="canal-title"><span>${info.ico}</span>${escH(info.nombre)}<span class="zona-tag ${g.zonas.length===1&&g.zonas[0]==='sanluis'?'sl':''}">${escH(zonaTxt)}</span><span class="canal-line"></span></div>
@@ -298,7 +298,7 @@
     renderUbic();
   };
   async function montarUbic(){
-    try{ UB.secs = (await sb.from('checklist_secciones').select('id,codigo,nombre,canal,zona,parent_id,orden,icono,icono_bg,icono_color').eq('activa',true).order('orden')).data || []; }catch(e){}
+    try{ UB.secs = (await sb.from('checklist_secciones').select('id,codigo,nombre,canal,zona,parent_id,grupo,orden,icono,icono_bg,icono_color').eq('activa',true).order('orden')).data || []; }catch(e){}
     renderUbic();
   }
 

@@ -129,6 +129,17 @@
   .sub-info{flex:1;min-width:0}
   .sub-name{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .sub-desc{font-size:11.5px;color:var(--ink3);margin-top:2px}
+  /* Subsección que tiene otras secciones adentro */
+  .sub-wrap.cont{border-bottom:1px dashed var(--line)}
+  .sub-wrap.cont:last-child{border-bottom:none}
+  .sub-wrap.cont>.sub{border-bottom:none}
+  .subs-in{margin:0 0 12px 13px;padding:2px 0 2px 16px;border-left:3px solid var(--gold)}
+  .subs-in .sub-in:last-child .sub{border-bottom:none}
+  /* Si los botones no entran al lado del nombre, bajan a la línea de abajo */
+  .sec-head,.subs .sub{flex-wrap:wrap}
+  .sec-info,.subs .sub-info{flex:1 1 230px}
+  .sec-head .acts,.subs .acts{margin-left:auto}
+  @media (max-width:820px){ .subs{padding-left:14px} .subs-in{margin-left:4px;padding-left:9px} .sec-info,.subs .sub-info{flex-basis:150px} }
   .sin-subs{font-size:12.5px;color:var(--ink3);padding:10px 0 4px;font-style:italic}
 
 
@@ -243,6 +254,18 @@
         <input type="text" id="f-nombre" placeholder="Ej: Promos de verano" maxlength="80">
         <div class="hint">Es el título que ve el vendedor en el manual.</div>
       </div>
+      <!-- Solo al editar una subsección: suelta en la sección o adentro de otra subsección -->
+      <div class="fld" id="f-donde-wrap" style="display:none">
+        <label for="f-donde">¿Dónde va?</label>
+        <select id="f-donde" onchange="cambioDonde()"></select>
+        <input type="text" id="f-donde-nueva" aria-label="Nombre de la subsección nueva" placeholder="Nombre de la subsección nueva" maxlength="80" style="display:none;margin-top:8px">
+      </div>
+      <!-- Solo al poner la primera sección adentro de una subsección que estaba sola -->
+      <div class="fld" id="f-queda-wrap" style="display:none">
+        <label for="f-queda" id="f-queda-lbl"></label>
+        <select id="f-queda"></select>
+        <div class="hint" id="f-queda-hint"></div>
+      </div>
       <div class="fld">
         <label>Bajada <span style="text-transform:none;font-weight:400">(opcional)</span></label>
         <input type="text" id="f-desc" placeholder="Ej: Acciones de temporada alta" maxlength="120">
@@ -286,6 +309,29 @@
     <div class="modal-foot">
       <button class="mb" onclick="cerrarModal()">Cancelar</button>
       <button class="mb primary" id="m-save" onclick="guardar()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: cambiar el nombre de una subsección que tiene secciones adentro -->
+<div class="ov" id="ov-grupo" onclick="if(event.target===this)cerrarGrupo()">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-head">
+      <h3>Cambiar el nombre</h3>
+      <div class="sub" id="g-sub"></div>
+      <button class="modal-x" onclick="cerrarGrupo()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="fld">
+        <label for="g-nombre">Nombre de la subsección</label>
+        <input type="text" id="g-nombre" maxlength="80" onkeydown="if(event.key==='Enter')guardarGrupo()">
+        <div class="hint">Es el título que ve el vendedor. Las secciones de adentro no cambian.</div>
+      </div>
+      <div class="msg" id="g-msg"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="mb" onclick="cerrarGrupo()">Cancelar</button>
+      <button class="mb primary" id="g-save" onclick="guardarGrupo()">Guardar</button>
     </div>
   </div>
 </div>
@@ -451,8 +497,10 @@
   const ZONAS=[{id:'mendoza',label:'Mendoza',ico:'🍇'},{id:'sanluis',label:'San Luis',ico:'⛰️'}];
   let edit=null;        // fila que se está editando (null = alta)
   let padre=null;       // madre cuando se crea una subsección
+  let adentro=null;     // { grupo, sub }: se está creando una sección adentro de una subsección
   let colorSel=0;
 
+  let USOS_OK=true;     // false si no se pudo contar todo lo cargado
   async function cargar(){
     const secRes = await sb.from('checklist_secciones').select('*').eq('canal',canal).eq('zona',zona).order('orden');
     SECS = secRes.data || [];
@@ -466,14 +514,15 @@
     // Qué hay cargado en cada sección (campañas, planes, vinos por copa…), contado por
     // el id de la sección y no por el código: los códigos se repiten entre rubros y
     // entre Mendoza y San Luis, y así el número salía inflado.
-    USOS = {};
+    USOS = {}; USOS_OK = true;
     if(ids.length){
       try{
         const u = await usosDeSecciones(ids);
+        USOS_OK = !u.fallas.length;
         u.registros.forEach(r=>{
           r.marcadas.forEach(sid=>{ if(ids.includes(sid)) (USOS[sid] = USOS[sid] || []).push(r); });
         });
-      }catch(e){ console.warn('No se pudo contar el uso de las secciones', e); }
+      }catch(e){ USOS_OK = false; console.warn('No se pudo contar el uso de las secciones', e); }
     }
     renderTabs(); renderLista();
   }
@@ -728,7 +777,7 @@
     info.textContent = 'Leyendo ese manual…'; btn.disabled = true;
     arbol.innerHTML = '<div style="color:var(--ink3);padding:6px 2px">Cargando…</div>';
     const { data:secs, error } = await sb.from('checklist_secciones')
-      .select('id,nombre,parent_id,orden,activa').eq('canal', c).eq('zona', z).order('orden');
+      .select('id,nombre,parent_id,grupo,orden,activa').eq('canal', c).eq('zona', z).order('orden');
     if(token !== _cpToken) return;   // cambió la selección mientras leía
     const lbl = (CANALES.find(x=>x.id===c)||{}).label || c;
     const zl  = (ZONAS.find(x=>x.id===z)||{}).label || z;
@@ -754,7 +803,7 @@
     const tareas = s => { const n = _cpItems[s.id]||0; return n ? ` <span style="color:var(--ink3);font-weight:400">· ${n} ${n>1?'tareas':'tarea'}</span>` : ''; };
     const fila = (s, hija) => `<label style="display:flex;align-items:center;gap:8px;padding:4px 0;${hija?'padding-left:20px;':'font-weight:700;margin-top:4px;'}cursor:pointer">
         <input type="checkbox" class="cp-ck" value="${s.id}" data-madre="${s.parent_id||''}" checked onchange="cpMarcar(this)" style="width:16px;height:16px;flex:none">
-        <span>${esc(s.nombre)}${tareas(s)}</span></label>`;
+        <span>${hija && s.grupo ? `<span style="color:var(--ink3)">${esc(s.grupo)} › </span>` : ''}${esc(s.nombre)}${tareas(s)}</span></label>`;
     // Para cada sección del origen: ¿se crea nueva acá, o sus subsecciones se agregan a
     // una sección que ya tengo? Así no quedan dos "FECHAS ESPECIALES", una vacía.
     // Si acá ya hay una sección con el mismo nombre, viene elegida (13/10/2026: en
@@ -876,6 +925,7 @@
         intro:        s.intro || null,
         pdf_url:      s.pdf_url || null,
         solo_formato: s.solo_formato || null,
+        grupo:        s.grupo || null,
         activa:       s.activa !== false,
       });
 
@@ -924,12 +974,13 @@
         const hs = hijas({ id: idDest });
         ordenHija[idDest] = hs.length ? Math.max(...hs.map(h=>h.orden||0)) + 1 : 0;
       });
+      const tomadas = new Set();
       for(const h of hijasO){
         const nuevoPadre = mapa[h.parent_id];
         if(!nuevoPadre) continue;      // hija cuya madre no vino
         // Sumando a una sección que ya existe: la subsección que ya está (mismo nombre)
         // no se repite, como en "Replicar en…".
-        const yaEsta = modo === 'agregar' && hijas({ id: nuevoPadre }).find(x => x.activa !== false && nrm(x.nombre) === nrm(h.nombre));
+        const yaEsta = modo === 'agregar' && gemela(hijas({ id: nuevoPadre }).filter(x => x.activa !== false), h, tomadas);
         if(yaEsta){ mapa[h.id] = yaEsta.id; continue; }
         const fila = armar(h); fila.parent_id = nuevoPadre;
         fila.orden = ordenHija[nuevoPadre] || 0;
@@ -937,6 +988,10 @@
         const { data, error } = await sb.from('checklist_secciones').insert(fila).select().single();
         if(error) throw error;
         mapa[h.id] = data.id; nSecs++;
+      }
+      // Las de una misma subsección tienen que quedar seguidas (ver bloques()).
+      if(hijasO.some(h => h.grupo)){
+        for(const idDest of new Set(hijasO.map(h => mapa[h.parent_id]).filter(Boolean))) await seguidas(idDest);
       }
 
       let nItems = 0;
@@ -969,6 +1024,103 @@
   const madres = ()=> SECS.filter(s=>!s.parent_id).sort((a,b)=>(a.orden||0)-(b.orden||0));
   const hijas  = m => SECS.filter(s=>s.parent_id===m.id).sort((a,b)=>(a.orden||0)-(b.orden||0));
 
+  // ── Subsecciones con secciones adentro (22/12/2026) ──────────────────────────
+  // La visita junta las subsecciones SEGUIDAS que tienen el mismo 'grupo' dentro de una
+  // subsección con ese nombre (renderSubsecciones en visita.html, 30/11/2026). Acá se arma
+  // eso: la subsección que agrupa no es una fila de la base, es el nombre que comparten las
+  // de adentro. Así las campañas, planes y demás se siguen marcando en cada sección como
+  // siempre, y las pantallas que leen el manual no cambian.
+  // La visita de los KAF no muestra ese nivel: en sus manuales no se ofrece.
+  const puedeAgrupar = () => !/^kaf_/.test(canal);
+  function bloques(m){
+    const out=[];
+    hijas(m).forEach(h=>{
+      const u=out[out.length-1];
+      if(h.grupo && u && u.grupo===h.grupo) u.hs.push(h); else out.push({ grupo:h.grupo||null, hs:[h] });
+    });
+    return out;
+  }
+  const bloqueDe = id => {
+    const s=SECS.find(x=>x.id===id), m=s && SECS.find(x=>x.id===s.parent_id);
+    return m ? { madre:m, ...bloques(m).find(b=>b.hs.some(h=>h.id===id)) } : null;
+  };
+  // Las del mismo grupo, seguidas, en el lugar de la primera.
+  function juntarGrupos(lista){
+    const out=[], vistos=new Set();
+    lista.forEach(h=>{
+      if(!h.grupo){ out.push(h); return; }
+      if(vistos.has(h.grupo)) return;
+      vistos.add(h.grupo); out.push(...lista.filter(x=>x.grupo===h.grupo));
+    });
+    return out;
+  }
+  async function guardarOrden(lista){
+    const res = await Promise.all(juntarGrupos(lista).map((x,k)=>
+      x.orden===k ? null : sb.from('checklist_secciones').update({ orden:k }).eq('id', x.id)).filter(Boolean));
+    const err = res.find(r=>r && r.error);
+    if(err) throw err.error;
+  }
+  async function seguidas(idMadre){
+    const { data, error } = await sb.from('checklist_secciones').select('id,orden,grupo').eq('parent_id', idMadre).order('orden');
+    if(error) throw error;
+    await guardarOrden(data||[]);
+  }
+  // La que ya está en el destino al copiar o replicar: mismo nombre y misma subsección. Dos
+  // secciones pueden llamarse igual en subsecciones distintas ("Volumen" en Vinos y en Spirits).
+  function gemela(lista, h, tomadas){
+    const c = lista.filter(x => nrm(x.nombre)===nrm(h.nombre) && !tomadas.has(x.id));
+    const r = c.find(x => nrm(x.grupo)===nrm(h.grupo)) || c.find(x => !x.grupo || !h.grupo);
+    if(r) tomadas.add(r.id);
+    return r;
+  }
+
+  // Cambiar el nombre de la subsección que agrupa.
+  let _grupo=null;
+  function abrirGrupo(id){
+    _grupo=bloqueDe(id); if(!_grupo || !_grupo.grupo) return;
+    document.getElementById('g-sub').textContent = `Dentro de "${_grupo.madre.nombre}"`;
+    document.getElementById('g-nombre').value = _grupo.grupo;
+    document.getElementById('g-msg').textContent = '';
+    document.getElementById('ov-grupo').classList.add('open');
+    setTimeout(()=>document.getElementById('g-nombre').focus(),80);
+  }
+  function cerrarGrupo(){ document.getElementById('ov-grupo').classList.remove('open'); }
+  async function guardarGrupo(){
+    const msg=document.getElementById('g-msg'), btn=document.getElementById('g-save'), n=document.getElementById('g-nombre').value.trim();
+    msg.style.color='#c0392b';
+    if(!n){ msg.textContent='Poné un nombre para la subsección.'; return; }
+    if(n===_grupo.grupo){ cerrarGrupo(); return; }
+    if(bloques(_grupo.madre).some(b=>b.grupo && b.grupo!==_grupo.grupo && nrm(b.grupo)===nrm(n))){ msg.textContent=`Ya hay una subsección que se llama así en "${_grupo.madre.nombre}".`; return; }
+    btn.disabled=true;
+    const { error } = await sb.from('checklist_secciones').update({ grupo:n }).in('id', _grupo.hs.map(h=>h.id));
+    btn.disabled=false;
+    if(error){ msg.textContent='No se pudo guardar: '+error.message; return; }
+    cerrarGrupo(); await cargar();
+  }
+  // Sacar las secciones de adentro y dejarlas sueltas. No borra nada.
+  async function desarmarGrupo(id){
+    const b=bloqueDe(id); if(!b || !b.grupo) return;
+    const n=b.hs.length;
+    if(!confirm(`¿Desarmar "${b.grupo}"?\n\n${n===1?'La sección de adentro queda suelta':`Las ${n} secciones de adentro quedan sueltas`} en "${b.madre.nombre}", con todo lo que ${n===1?'tiene':'tienen'} cargado. No se borra nada.`)) return;
+    const { error } = await sb.from('checklist_secciones').update({ grupo:null }).in('id', b.hs.map(h=>h.id));
+    if(error){ alert('No se pudo desarmar: '+error.message); return; }
+    await cargar();
+  }
+  // Ocultar o mostrar la subsección entera: es ocultar o mostrar todas las de adentro.
+  async function toggleGrupo(id){
+    const b=bloqueDe(id); if(!b || !b.grupo) return;
+    const ocultar=b.hs.some(h=>h.activa!==false), ids=b.hs.filter(h=>(h.activa!==false)===ocultar).map(h=>h.id);
+    if(ocultar){
+      let uso='';
+      try{ uso = await avisoDeUso(ids, 'ocultar'); }
+      catch(e){ uso = `\n\nNo pude revisar qué hay cargado en estas secciones (${e.message||e}). Puede haber campañas o planes que dejen de verse.`; }
+      if(!confirm(`¿Ocultar "${b.grupo}" con ${ids.length===1?'su sección':`sus ${ids.length} secciones`}?` + uso)) return;
+    }
+    const { error } = await sb.from('checklist_secciones').update({ activa:!ocultar }).in('id', ids);
+    if(error){ alert('No se pudo '+(ocultar?'ocultar':'mostrar')+' la subsección: '+error.message); return; }
+    await cargar();
+  }
+
   // ── Replicar una sección entera en otros manuales (29/09/2026) ───────────────
   // Copia la sección, sus subsecciones (textos, ícono, herramienta) y suma los manuales
   // nuevos a lo que está cargado acá (secciones uuid[] de campañas, planes, etc.), así
@@ -989,7 +1141,7 @@
     btn.disabled = true;
     document.getElementById('ov-rep').classList.add('open');
     try{
-      _repTodas = await paginar(()=>sb.from('checklist_secciones').select('id,canal,zona,codigo,nombre,parent_id,orden,activa').order('orden'));
+      _repTodas = await paginar(()=>sb.from('checklist_secciones').select('id,canal,zona,codigo,nombre,parent_id,grupo,orden,activa').order('orden'));
     }catch(e){ lista.innerHTML = `<div style="color:#c0392b;padding:6px 2px">No pude leer los otros manuales: ${esc(e.message||e)}</div>`; return; }
     const fila = (c, z) => {
       const v = c.id+'|'+z.id;
@@ -1049,7 +1201,7 @@
           codigo:codigoLibre(s.codigo), nombre:s.nombre, descripcion:s.descripcion||null,
           icono:s.icono||'📋', icono_bg:s.icono_bg||null, icono_color:s.icono_color||null,
           especial:s.especial||null, intro:s.intro||null, pdf_url:s.pdf_url||null,
-          solo_formato:s.solo_formato||null, activa:s.activa!==false,
+          solo_formato:s.solo_formato||null, grupo:s.grupo||null, activa:s.activa!==false,
         });
         const insertar = async fila => {
           const { data, error } = await sb.from('checklist_secciones').insert(fila).select().single();
@@ -1062,12 +1214,14 @@
         apuntar(M.id, madreD.id, z);
         const hijasD = _repTodas.filter(s=>s.parent_id===madreD.id);
         let ordH = Math.max(-1, ...hijasD.map(s=>s.orden||0)) + 1;
+        const tomadas = new Set();
         for(const h of HS){
-          let hd = hijasD.find(x=>nrm(x.nombre)===nrm(h.nombre));
+          let hd = gemela(hijasD, h, tomadas);
           if(hd) nYa++;
           else hd = await insertar(armar(h, madreD.id, ordH++));
           apuntar(h.id, hd.id, z);
         }
+        if(HS.some(h=>h.grupo)) await seguidas(madreD.id);
       }
 
       // Lo cargado acá: se le suman las secciones de allá (y la zona, si estaba limitada).
@@ -1146,28 +1300,47 @@
       return;
     }
     document.getElementById('lista').innerHTML='<div class="secs">'+ms.map((m,i)=>{
-      const hs=hijas(m);
-      const subsHtml = hs.length
-        ? hs.map((h,j)=>`<div class="sub-wrap" data-id="${h.id}"><div class="sub ${h.activa===false?'off':''}">
-              <button class="dragh" title="Arrastrá para cambiarla de lugar" onpointerdown="dragInicio(event,'hija')">⠿</button>
+      const hs=hijas(m), bs=bloques(m);
+      // Una subsección: suelta en la sección, o adentro de otra (dentro = true).
+      const filaHija=(h,dentro)=>`<div class="${dentro?'sub-in':'sub-wrap'}" data-id="${h.id}" data-hoja="${h.id}"><div class="sub ${h.activa===false?'off':''}">
+              <button class="dragh" title="Arrastrá para cambiarla de lugar" onpointerdown="dragInicio(event,'${dentro?'adentro':'hija'}')">⠿</button>
               <div class="sub-ico" style="background:${h.icono_bg||'#EAF2FB'};color:${h.icono_color||'#1F447F'}">${h.icono||'📋'}</div>
               <div class="sub-info">
                 <div class="sub-name">${esc(h.nombre)} ${h.activa===false?'<span class="tag off">Oculta</span>':''} ${tagItems(h)} ${tagFormato(h)} ${tagHerr(h)} ${tagUso(h)}</div>
                 ${h.descripcion?`<div class="sub-desc">${esc(h.descripcion)}</div>`:''}
               </div>
               <div class="acts">
+                ${!dentro && puedeAgrupar() ? `<button class="ab" onclick="abrirAdentro('${h.id}')" title="Crea una sección adentro de esta subsección">+ Sección adentro</button>` : ''}
                 <button class="ab" onclick="abrirEdicion('${h.id}')">Editar</button>
                 <button class="ab" onclick="toggleActiva('${h.id}')">${h.activa===false?'Mostrar':'Ocultar'}</button>
                 <button class="ab danger" onclick="borrar('${h.id}')">Eliminar</button>
               </div>
-            </div>${itemsHTML(h)}</div>`).join('')
+            </div>${itemsHTML(h)}</div>`;
+      // Una subsección con secciones adentro.
+      const filaGrupo=b=>{ const p=b.hs[0], n=b.hs.length, oculta=b.hs.every(h=>h.activa===false);
+        return `<div class="sub-wrap cont"><div class="sub ${oculta?'off':''}">
+              <button class="dragh" title="Arrastrá para cambiarla de lugar" onpointerdown="dragInicio(event,'hija')">⠿</button>
+              <div class="sub-ico" style="background:${p.icono_bg||'#EAF2FB'};color:${p.icono_color||'#1F447F'}">${p.icono||'📋'}</div>
+              <div class="sub-info">
+                <div class="sub-name">${esc(b.grupo)} ${oculta?'<span class="tag off">Oculta</span>':''} <span class="tag">${n} ${n>1?'secciones':'sección'} adentro</span></div>
+              </div>
+              <div class="acts">
+                ${puedeAgrupar() ? `<button class="ab" onclick="abrirAdentro('${p.id}')" title="Crea una sección adentro de esta subsección">+ Sección adentro</button>` : ''}
+                <button class="ab" onclick="abrirGrupo('${p.id}')">Cambiar nombre</button>
+                <button class="ab" onclick="toggleGrupo('${p.id}')">${oculta?'Mostrar':'Ocultar'}</button>
+                <button class="ab" onclick="desarmarGrupo('${p.id}')" title="Deja sueltas las secciones de adentro. No borra nada">Desarmar</button>
+              </div>
+            </div>
+            <div class="subs-in">${b.hs.map(h=>filaHija(h,true)).join('')}</div></div>`; };
+      const subsHtml = hs.length
+        ? bs.map(b=>b.grupo ? filaGrupo(b) : filaHija(b.hs[0],false)).join('')
         : '<div class="sin-subs">Sin subsecciones. Podés agregar una para dividir esta sección (ej: Vinos → Góndola, Incorporaciones).</div>';
       return `<div class="sec ${m.activa===false?'off':''}" data-id="${m.id}">
         <div class="sec-head">
           <button class="dragh" title="Arrastrá para cambiarla de lugar" onpointerdown="dragInicio(event,'madre')">⠿</button>
           <div class="sec-ico" style="background:${m.icono_bg||'#EAF2FB'};color:${m.icono_color||'#1F447F'}">${m.icono||'📋'}</div>
           <div class="sec-info">
-            <div class="sec-name">${esc(m.nombre)} ${m.activa===false?'<span class="tag off">Oculta</span>':''} ${tagFormato(m)} ${tagHerr(m)} ${hs.length?`<span class="tag">${hs.length} ${hs.length>1?'subsecciones':'subsección'}</span>`:tagItems(m)} ${tagUso(m)}</div>
+            <div class="sec-name">${esc(m.nombre)} ${m.activa===false?'<span class="tag off">Oculta</span>':''} ${tagFormato(m)} ${tagHerr(m)} ${hs.length?`<span class="tag">${bs.length} ${bs.length>1?'subsecciones':'subsección'}</span>`:tagItems(m)} ${tagUso(m)}</div>
             ${m.descripcion?`<div class="sec-desc">${esc(m.descripcion)}</div>`:''}
           </div>
           <div class="acts">
@@ -1192,7 +1365,8 @@
     document.getElementById('emo-sug').innerHTML = EMOJIS.map(e=>`<button type="button" onclick="document.getElementById('f-icono').value='${e}'">${e}</button>`).join('');
   }
   function abrirNueva(parentId){
-    edit=null; padre = parentId ? SECS.find(s=>s.id===parentId) : null;
+    edit=null; adentro=null; padre = parentId ? SECS.find(s=>s.id===parentId) : null;
+    pintarDonde(); pintarQueda();
     document.getElementById('m-title').textContent = padre? 'Nueva subsección' : 'Nueva sección';
     document.getElementById('m-sub').textContent   = padre? `Dentro de "${padre.nombre}"` : 'Va a aparecer en el manual del vendedor';
     document.getElementById('f-nombre').value=''; document.getElementById('f-desc').value='';
@@ -1204,11 +1378,70 @@
     document.getElementById('ov').classList.add('open');
     setTimeout(()=>document.getElementById('f-nombre').focus(),80);
   }
+  // Nueva sección adentro de una subsección. id: la subsección, o cualquiera de las que ya tiene adentro.
+  function abrirAdentro(id){
+    const s=SECS.find(x=>x.id===id); if(!s || !s.parent_id) return;
+    abrirNueva(s.parent_id);
+    adentro = { grupo: s.grupo || s.nombre, sub: s.grupo ? null : s };
+    document.getElementById('m-title').textContent = 'Nueva sección adentro';
+    document.getElementById('m-sub').textContent = `Dentro de "${padre.nombre} › ${adentro.grupo}"`;
+    pintarQueda();
+  }
+  // ¿La visita le dibuja una herramienta aunque no la tenga elegida? Es por el nombre o por el
+  // código (WIDGET_SUBSEC y widgetDe en visita.html, DC_WIDGETS en _disco-tools.js). Las que no
+  // se crearon con este nombre desde este panel tienen códigos de antes: ante la duda, sí.
+  const COD_SOLAS = ['proximas_fechas','proponer_activacion','seguimiento','materiales_entregados_evid','oportunidades_de_visibilid',
+    'oportunidades_en_carta','desarrollo_de_cocteleria','pre_armados','precio_futuras','vt_incorporaciones','vt_heladera','incorporaciones','incorporaciones_2'];
+  function muestraSola(s){
+    const cod=String(s.codigo||''), propio = cod.replace(/_\d+$/,'')===codigoBase(s.nombre).replace(/_\d+$/,'');
+    return !propio || COD_SOLAS.includes(cod)
+      || /mix\s*ideal|cocteler|vino\s+por\s+copa|copa\s+de\s+bienvenida|aperitivos?\s+de\s+bienvenida|pre[\s-]*cena|acciones?\s+(de\s+)?(rotaci|mensual)/i.test(s.nombre||'');
+  }
+  // La primera que se pone adentro: qué pasa con lo que esa subsección ya mostraba.
+  function pintarQueda(){
+    const w=document.getElementById('f-queda-wrap'), s=adentro && adentro.sub;
+    w.style.display = s ? '' : 'none'; if(!s) return;
+    const tiene = !USOS_OK || s.especial || s.intro || s.pdf_url || (USOS[s.id]||[]).length || (ITEMS[s.id]||[]).length;
+    const sola = muestraSola(s);
+    document.getElementById('f-queda-lbl').textContent = `¿Y lo que ya muestra "${s.nombre}"?`;
+    const sel=document.getElementById('f-queda');
+    sel.innerHTML = '<option value="adentro">Queda adentro, como una sección más</option>' + (tiene ? '' : '<option value="titulo">No muestra nada: que sea solo el título</option>');
+    sel.value = tiene || sola ? 'adentro' : 'titulo';
+    document.getElementById('f-queda-hint').textContent = tiene
+      ? 'Tiene cosas cargadas, así que no se pierde nada: queda como la primera de adentro, con el mismo nombre. Después se lo podés cambiar con Editar.'
+      : 'Si hoy el vendedor ve algo ahí (ofertas, propuestas, una calculadora), dejala adentro.';
+  }
+  // Al editar una subsección: suelta, adentro de una que ya agrupa, o de una nueva.
+  function pintarDonde(){
+    const w=document.getElementById('f-donde-wrap'), ok = !!(edit && padre && puedeAgrupar());
+    w.style.display = ok ? '' : 'none'; if(!ok) return;
+    const grupos=[...new Set(hijas(padre).map(h=>h.grupo).filter(Boolean))];
+    const sel=document.getElementById('f-donde');
+    sel.innerHTML = `<option value="">Suelta en "${esc(padre.nombre)}"</option>`
+      + grupos.map((g,i)=>`<option value="g${i}">Adentro de "${esc(g)}"</option>`).join('')
+      + '<option value="nueva">Adentro de una subsección nueva…</option>';
+    sel._grupos=grupos;
+    sel.value = edit.grupo ? 'g'+grupos.indexOf(edit.grupo) : '';
+    document.getElementById('f-donde-nueva').value=''; cambioDonde();
+  }
+  function cambioDonde(){
+    const nueva=document.getElementById('f-donde').value==='nueva', i=document.getElementById('f-donde-nueva');
+    i.style.display = nueva ? '' : 'none'; if(nueva) i.focus();
+  }
+  function dondeElegido(){
+    const sel=document.getElementById('f-donde');
+    if(sel.value==='nueva'){
+      const n=document.getElementById('f-donde-nueva').value.trim();
+      return sel._grupos.find(g=>nrm(g)===nrm(n)) || n;
+    }
+    return sel.value ? sel._grupos[Number(sel.value.slice(1))] : null;
+  }
   function abrirEdicion(id){
     edit=SECS.find(s=>s.id===id); if(!edit) return;
-    padre = edit.parent_id ? SECS.find(s=>s.id===edit.parent_id) : null;
+    adentro=null; padre = edit.parent_id ? SECS.find(s=>s.id===edit.parent_id) : null;
+    pintarDonde(); pintarQueda();
     document.getElementById('m-title').textContent = edit.parent_id? 'Editar subsección':'Editar sección';
-    document.getElementById('m-sub').textContent   = padre? `Dentro de "${padre.nombre}"` : 'Cambios visibles en el manual del vendedor';
+    document.getElementById('m-sub').textContent   = padre? `Dentro de "${padre.nombre}${edit.grupo?' › '+edit.grupo:''}"` : 'Cambios visibles en el manual del vendedor';
     document.getElementById('f-nombre').value=edit.nombre||''; document.getElementById('f-desc').value=edit.descripcion||'';
     document.getElementById('f-intro').value=edit.intro||'';   document.getElementById('f-icono').value=edit.icono||'📋';
     document.getElementById('f-activa').checked=edit.activa!==false; document.getElementById('m-msg').textContent='';
@@ -1258,10 +1491,11 @@
   }
 
   // Código interno (lo usa el manual y las campañas). Se arma solo desde el nombre.
-  function generarCodigo(nombre){
-    const base = (canal==='vinoteca'?'vt_':'') + String(nombre||'seccion').toLowerCase()
+  const codigoBase = nombre => (canal==='vinoteca'?'vt_':'') + String(nombre||'seccion').toLowerCase()
       .normalize('NFD').replace(/[̀-ͯ]/g,'')
       .replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,26) || 'seccion';
+  function generarCodigo(nombre){
+    const base = codigoBase(nombre);
     const usados = new Set(SECS.map(s=>s.codigo));
     if(!usados.has(base)) return base;
     let n=2; while(usados.has(base+'_'+n)) n++;
@@ -1284,12 +1518,38 @@
       especial:    document.getElementById('f-herr').value || null,
     };
     if(canal==='disco') fila.solo_formato = document.getElementById('f-formato').value || null;
+    const mueve = !!(edit && padre && puedeAgrupar());
+    if(mueve){
+      fila.grupo = dondeElegido();
+      if(fila.grupo===''){ msg.style.color='#c0392b'; msg.textContent='Poné el nombre de la subsección nueva.'; return; }
+    }
     msg.style.color='var(--ink2)'; msg.textContent='Guardando…';
     document.getElementById('m-save').disabled=true;
     try{
       let error;
       if(edit){
         ({ error } = await sb.from('checklist_secciones').update(fila).eq('id', edit.id));
+        if(!error && mueve && (edit.grupo||null)!==fila.grupo){
+          // Va al final de su subsección nueva; si quedó suelta, después de la que la tenía.
+          const antes=hijas(padre), resto=antes.filter(h=>h.id!==edit.id), yo={ ...edit, grupo:fila.grupo };
+          const ultima = g => g ? resto.map(h=>h.grupo).lastIndexOf(g) : -1;
+          let i = ultima(fila.grupo); if(i<0) i = ultima(edit.grupo);
+          resto.splice(i<0 ? antes.findIndex(h=>h.id===edit.id) : i+1, 0, yo);
+          await guardarOrden(resto);
+        }
+      }else if(adentro && adentro.sub && document.getElementById('f-queda').value==='titulo'){
+        // Era una subsección vacía: pasa a ser la sección nueva y su nombre queda como título.
+        fila.grupo  = adentro.grupo;
+        fila.codigo = generarCodigo(nombre);
+        ({ error } = await sb.from('checklist_secciones').update(fila).eq('id', adentro.sub.id));
+      }else if(adentro){
+        const antes=hijas(padre);
+        fila.canal=canal; fila.zona=zona; fila.codigo=generarCodigo(nombre); fila.parent_id=padre.id;
+        fila.grupo=adentro.grupo; fila.orden=Math.max(...antes.map(s=>s.orden||0))+1;
+        const r = await sb.from('checklist_secciones').insert(fila).select().single();
+        error = r.error;
+        if(!error && adentro.sub) ({ error } = await sb.from('checklist_secciones').update({ grupo:adentro.grupo }).eq('id', adentro.sub.id));
+        if(!error) await guardarOrden(antes.map(h=>adentro.sub && h.id===adentro.sub.id ? { ...h, grupo:adentro.grupo } : h).concat(r.data));
       }else{
         const hermanas = padre ? hijas(padre) : madres();
         fila.canal     = canal;
@@ -1340,7 +1600,8 @@
   function dragInicio(ev, tipo){
     if(ev.button != null && ev.button !== 0) return;      // solo botón izquierdo
     const mango = ev.currentTarget;
-    const el = mango.closest(tipo==='madre' ? '.sec' : '.sub-wrap');
+    const clase = { madre:'.sec', hija:'.sub-wrap', adentro:'.sub-in' }[tipo];
+    const el = mango.closest(clase);
     if(!el || !el.parentElement) return;
     ev.preventDefault();
     const r = el.getBoundingClientRect();
@@ -1350,7 +1611,7 @@
     hueco.style.height = r.height + 'px';
     el.parentElement.insertBefore(hueco, el);
     _drag = {
-      el, hueco, cont: el.parentElement, sel: tipo==='madre' ? '.sec' : '.sub-wrap',
+      el, hueco, cont: el.parentElement, sel: clase,
       dx: ev.clientX - r.left, dy: ev.clientY - r.top, ancho: r.width,
     };
     el.classList.add('arrastrando');
@@ -1395,7 +1656,10 @@
     el.classList.remove('arrastrando');
     el.style.width = el.style.left = el.style.top = '';
     document.body.classList.remove('arrastrando-algo');
-    const ids = [...cont.children].filter(x => x.matches && x.matches(sel) && x.dataset.id).map(x => x.dataset.id);
+    // Las subsecciones se numeran de corrido en toda la sección, también las que están adentro de otra.
+    const ids = sel === '.sec'
+      ? [...cont.children].filter(x => x.matches && x.matches(sel) && x.dataset.id).map(x => x.dataset.id)
+      : [...cont.closest('.subs').querySelectorAll('[data-hoja]')].map(x => x.dataset.hoja);
     const cambios = ids.map((id,k)=>{
       const s = SECS.find(x=>x.id===id);
       return (s && s.orden===k) ? null : sb.from('checklist_secciones').update({ orden:k }).eq('id', id);
@@ -1436,6 +1700,8 @@
     catch(e){ uso = `\n\nNo pude revisar qué hay cargado en esta sección (${e.message||e}). Puede haber campañas o planes que dejen de verse.`; }
     let aviso=`¿Eliminar "${s.nombre}"?\n\nSe borra del manual de ${canalActual().label.toUpperCase()} de ${zonaActual().label}.\nLos otros rubros y la otra zona no se tocan.`;
     if(its)  aviso+=`\n\nTambién se borran sus ${its} ítem(s) de checklist.`;
+    const enGrupo=s.grupo ? bloqueDe(s.id) : null;
+    if(enGrupo && enGrupo.hs.length===1) aviso+=`\n\nEs la única sección de "${s.grupo}": esa subsección también deja de verse.`;
     aviso+=uso;
     aviso+=`\n\nSi solo querés dejar de usarla, cancelá y usá "Ocultar".`;
     if(!confirm(aviso)) return;

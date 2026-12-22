@@ -316,7 +316,7 @@ async function seccionesDeVisita(tipo, zona, progreso) {
   const trabajadas = new Set(Array.isArray(progreso._trabajadas) ? progreso._trabajadas : []);
   const out = [];
   cl.secciones.forEach(m => {
-    const hojas = (m.subsecciones && m.subsecciones.length) ? m.subsecciones.map(s => ({ s, nombre: m.titulo + ' › ' + s.titulo })) : [{ s: m, nombre: m.titulo }];
+    const hojas = (m.subsecciones && m.subsecciones.length) ? m.subsecciones.map(s => ({ s, nombre: m.titulo + ' › ' + (s.grupo ? s.grupo + ' › ' : '') + s.titulo })) : [{ s: m, nombre: m.titulo }];
     hojas.forEach(({ s, nombre }) => {
       const p = progreso[s.id] || {};
       out.push({

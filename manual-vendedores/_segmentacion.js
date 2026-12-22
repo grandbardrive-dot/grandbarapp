@@ -39,7 +39,7 @@
     if (_secs) return _secs;
     const cli = window.supabase.createClient(MAN_URL, MAN_KEY, { auth: { persistSession: false } });
     const { data, error } = await cli.from('checklist_secciones')
-      .select('id,canal,zona,codigo,nombre,parent_id,orden,activa').eq('activa', true).order('orden');
+      .select('id,canal,zona,codigo,nombre,parent_id,grupo,orden,activa').eq('activa', true).order('orden');
     if (error) throw error;
     _secs = data || [];
     return _secs;
@@ -53,6 +53,9 @@
     return m;
   }
 
+  // Adentro de qué subsección está ("Acciones de Volumen y Exhibidores › Volumen").
+  const enGrupo = s => (s.grupo ? s.grupo + ' › ' : '') + s.nombre;
+
   // Texto corto para las listas.
   function texto(fila, m) {
     const secs = ((fila && fila.secciones) || []).filter(id => m && m[id]);
@@ -61,7 +64,7 @@
     if (!secs.length) return z ? z + ' · donde corresponda' : 'Sin segmentar (se ve donde corresponde)';
     const canales = [...new Set(secs.map(id => canalInfo(m[id].canal)[2]))];
     const p = m[secs[0]];
-    const det = (p.madre ? p.madre + ' › ' : '') + p.nombre;
+    const det = (p.madre ? p.madre + ' › ' : '') + enGrupo(p);
     return [z, canales.join(', '), det + (secs.length > 1 ? ` (+${secs.length - 1})` : '')].filter(Boolean).join(' · ');
   }
 
@@ -166,7 +169,7 @@
                 const hs = S.filter(s => s.parent_id === m.id).sort(porOrden);
                 if (!hs.length) return `<label class="seg-it seg-sola"><input type="checkbox" value="${m.id}" ${st.secciones.has(m.id) ? 'checked' : ''}> ${esc(m.nombre)}</label>`;
                 return `<div class="seg-madre-t">${esc(m.nombre)}</div>` + hs.map(h =>
-                  `<label class="seg-it seg-sub"><input type="checkbox" value="${h.id}" ${st.secciones.has(h.id) ? 'checked' : ''}> ${esc(h.nombre)}</label>`).join('');
+                  `<label class="seg-it seg-sub"><input type="checkbox" value="${h.id}" ${st.secciones.has(h.id) ? 'checked' : ''}> ${esc(enGrupo(h))}</label>`).join('');
               }).join('')}
             </div></details>`;
         }).join('')}</div>
