@@ -11,7 +11,8 @@
 //  mismo_dia=0 = destildada). Con el mes en curso de un lado, el último mes del otro lado (el que se
 //  compara con él) va hasta el mismo día; destildada, va completo. Vale con y sin "contra". Antes, sin
 //  "contra" siempre se cortaba y con "contra" nunca.
-//   · RPC comparativo_datos_rangos: cada período es una lista de rangos de fechas.
+//   · RPC comparativo_datos_meses (22/12/2026, antes comparativo_datos_rangos): cada período es una
+//     lista de rangos de fechas. Los meses cerrados salen ya sumados (ventas-mes-resumen.sql).
 //  01/12/2026 (pedido del usuario: "¿cómo comparo dos vendedores?"): vistas "Vendedores" y "Equipos",
 //  una fila por vendedor o por equipo. La RPC agrupa por vendedor (p_modo 'vendedor'); los equipos
 //  se arman acá juntando a sus vendedores (el equipo no está en la base, sale de Presupuesto Ventas).
@@ -255,8 +256,11 @@ function avisosDe(P) {
   return out;
 }
 
-// La base corta las consultas con la clave pública a los 3 s (con MANUAL_SERVICE_ROLE, a los 8 s).
-// Si corta, se reintenta una vez: la segunda ya encuentra los datos en memoria (igual que dir-ventas).
+// 22/12/2026 (pedido del usuario: "revisá el comparativo para que no salga ese aviso"): la consulta es
+// comparativo_datos_meses. Los meses cerrados salen de un resumen ya sumado por mes y solo el mes en
+// curso y los meses cortados se suman día por día; da los mismos números que comparativo_datos_rangos,
+// que sumaba todo por día y con 12 meses pasaba los 3 s que da la base con la clave pública. Además la
+// función tiene su propio límite de 8 s. Si igual se corta y queda tiempo, se reintenta una vez.
 // 10/12/2026: Netlify corta la función a los 10 s y contesta un 504 pelado ("Error 504" en pantalla,
 // sin explicación). Por eso la consulta tiene un tope: lo que quede hasta los ~9 s desde que entró el
 // pedido; si se pasa, se corta acá y se contesta el aviso de "menos meses".
@@ -268,7 +272,7 @@ async function datosRangos(cuerpo, limite) {
     const ac = new AbortController();
     const reloj = setTimeout(() => ac.abort(), queda);
     try {
-      const r = await fetch(MAN_URL + '/rest/v1/rpc/comparativo_datos_rangos', { signal: ac.signal,
+      const r = await fetch(MAN_URL + '/rest/v1/rpc/comparativo_datos_meses', { signal: ac.signal,
         method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
       return { r, d: await r.json().catch(() => null) };
     } catch (e) {
@@ -345,10 +349,10 @@ exports.handler = async (event) => {
     cliP.catch(() => {});   // si falla la fuente antes, que no quede un rechazo suelto
     // Presentaciones 750/700: se piden ya y se esperan recién al armar las filas (no rechaza nunca).
     const presP = modo === 'articulo' ? presentacionesSeguras() : Promise.resolve(null);
-    const [src, ipc] = await Promise.all([
-      guardado('fuente', 30 * 60e3, fuente),
-      inflacionSegura(),
-    ]);
+    // La inflación se pide ya y se espera recién al contestar (22/12/2026): cuando INDEC no responde
+    // (tope 2,5 s) la consulta de ventas no arranca más tarde por eso. No rechaza nunca.
+    const ipcP = inflacionSegura();
+    const src = await guardado('fuente', 30 * 60e3, fuente);
     const [vend, cli] = await Promise.all([
       guardado('vendedores', 30 * 60e3, () => vendedores(src)),
       cliP,
@@ -405,7 +409,7 @@ exports.handler = async (event) => {
       const xb = xa.r.ok && xa.d ? await datosRangosGuardados({ ...comun, p_a_desde: [], p_a_hasta: [], p_b_desde: desde(P.b.rangos), p_b_hasta: hasta(P.b.rangos) }, limite) : xa;
       ({ r, d } = !(xa.r.ok && xa.d) ? xa : !(xb.r.ok && xb.d) ? xb : { r: xb.r, d: juntarPeriodos(xa.d, xb.d) });
     }
-    if (!r.ok && d && d.code === '57014') return json(504, { error: 'Son muchos meses para calcular de una vez. Volvé a intentar en unos segundos: lo que ya se calculó queda guardado y la segunda vez suele salir. Si sigue, probá con menos meses o con algún filtro (vendedor, equipo, proveedor).' });
+    if (!r.ok && d && d.code === '57014') return json(504, { error: 'La base de ventas está ocupada y no llegó a calcular. Volvé a intentar en unos segundos.' });
     if (!r.ok || !d) return json(502, { error: 'No se pudieron leer las ventas (' + r.status + ').' });
 
     // Nombres que la base no tiene: proveedor (Familia 2) y clientes que no están en el Manual.
@@ -446,6 +450,7 @@ exports.handler = async (event) => {
       filas = Object.values(eq).map(e => ({ ...e, t: e.vendedores === 1 ? '1 vendedor' : e.vendedores + ' vendedores' }));
     }
 
+    const ipc = await ipcP;
     const conVentas = new Set((d.vendedores || []).map(cod3));
     const tipos = [...new Set(Object.values(cli.tipo))].sort((a, b) => a.localeCompare(b));
     return json(200, {

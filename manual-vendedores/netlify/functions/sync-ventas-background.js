@@ -134,6 +134,13 @@ exports.handler = async (event) => {
   } catch (e) {
     console.error('sync-ventas-background login:', (e && e.message) || e);
   }
+  // Resumen por mes del Comparativo (22/12/2026, ventas-mes-resumen.sql): vuelve a armar los meses
+  // cerrados que cambiaron en esta corrida (casi siempre ninguno). Si falla no se pierde nada: el
+  // Comparativo lee ese mes día por día y la próxima corrida lo intenta otra vez.
+  try {
+    const res = await rpc('ventas_mes_refrescar', { p_max: 3 });
+    if (res && (res.meses || []).length) console.log('sync-ventas-background resumen por mes:', res.meses.join(', '));
+  } catch (e) { console.warn('sync-ventas-background resumen por mes:', (e && e.message) || e); }
   console.log(`sync-ventas-background: ${hechos.length}/${dias.length} días ·`, hechos.join(' | '));
 };
 
