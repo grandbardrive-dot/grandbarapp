@@ -61,7 +61,7 @@ const TOOLS = [
   { name: 'ventas', strict: true,
     description: 'Cuanto se facturo en un periodo: venta neta (sin IVA), costo, margen (rentabilidad neta), unidades y total con IVA, con desglose por rubro, proveedor, vendedor y equipo (ON/OFF/SL/Mayoristas). Compara con el periodo anterior y con el ano pasado. Es lo primero para "cuanto facturamos hoy/esta semana/este mes".',
     input_schema: obj({
-      periodo: { type: ['string', 'null'], enum: ['hoy', 'semana', 'mes', 'mes_anterior', 'anio', null], description: 'Periodo listo. null si usas desde/hasta.' },
+      periodo: { type: ['string', 'null'], description: 'Periodo listo: "hoy", "semana", "mes", "mes_anterior" o "anio". null si usas desde/hasta.' },
       desde: opt('string', 'Rango a medida, desde (AAAA-MM-DD). Solo si periodo es null.'),
       hasta: opt('string', 'Rango a medida, hasta (AAAA-MM-DD). null = igual que desde.'),
     }) },
