@@ -18,7 +18,11 @@ const HUB_ANON = 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc';
 // Para volver a acotar la prueba, poner aca los id de usuario permitidos, p.ej.:
 //   '51707452-a550-4147-a6fc-8a5668b742fd' (Luciana), '0627218c-cb7a-4d88-bb5c-4090cf11d28e' (Nahuel)
 const SARA_ALLOW = [];
-const habilitada = (yo) => !!yo && yo.activo && (SARA_ALLOW.length === 0 || SARA_ALLOW.includes(yo.id));
+// Roles que NO ven a Sara (externos, no son del equipo): proveedores (22/12/2026).
+const SARA_DENY_ROL = ['proveedor'];
+const habilitada = (yo) => !!yo && yo.activo
+  && !SARA_DENY_ROL.includes(yo.rol)
+  && (SARA_ALLOW.length === 0 || SARA_ALLOW.includes(yo.id));
 
 // Lo que Sara recopila lo ve SOLO Direccion:
 const ROLES_DIRECCION = ['direccion', 'duenio', 'desarrollo', 'admin'];
