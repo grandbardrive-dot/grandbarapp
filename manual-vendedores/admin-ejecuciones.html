@@ -63,6 +63,12 @@
   .ok{color:var(--green)}.err{color:var(--red)}
   .valp{display:flex;gap:8px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
   .valp input{width:110px;border:1.5px solid var(--line-2);border-radius:9px;padding:8px 10px;font:inherit}
+  .foto-up{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .foto-prev{width:140px;height:94px;object-fit:cover;border-radius:10px;border:1.5px solid var(--line-2);background:#f3efe6}
+  .foto-up label.btn{cursor:pointer;margin:0}
+  .foto-url{margin-top:7px;font-size:12.5px;color:#64748b}
+  .foto-url summary{cursor:pointer;width:max-content}
+  .foto-url input{margin-top:6px}
   /* Embebido en el panel de Trade (Juan Pablo, ?embed=1): sin sidebar/topbar propios ni valor del punto. */
   .gb-embed .sidebar,.gb-embed .topbar,.gb-embed #barValp{display:none}
   .gb-embed .layout{grid-template-columns:1fr}
@@ -160,7 +166,15 @@ function cardHTML(t){
     +'<div class="f"><label>Objetivo del manual (una línea)</label><input data-f="manual_objetivo" value="'+esc(t.manual_objetivo||'')+'"></div>'
     +'<div class="cols"><div class="f"><label>✅ Esto SÍ (una por línea)</label><textarea data-f="manual_si">'+esc(si)+'</textarea></div>'
     +'<div class="f"><label>❌ Esto NO (una por línea)</label><textarea data-f="manual_no">'+esc(no)+'</textarea></div></div>'
-    +'<div class="f"><label>Foto de ejemplo (URL) <span class="hint">apaisada ~1200×800</span></label><input data-f="foto_si" value="'+esc(t.foto_si||'')+'"></div>'
+    +'<div class="f"><label>Foto de ejemplo <span class="hint">apaisada ~1200×800 · subí un PNG o JPG</span></label>'
+      +'<div class="foto-up">'
+      +'<img class="foto-prev" data-prev src="'+esc(t.foto_si||'')+'" alt=""'+(t.foto_si?'':' style="display:none"')+'>'
+      +'<label class="btn navy sm"><span data-foto-lbl>📷 '+(t.foto_si?'Cambiar foto':'Subir foto')+'</span><input type="file" accept="image/png,image/jpeg,image/webp" data-foto hidden></label>'
+      +'<span class="msg" data-foto-msg></span>'
+      +'</div>'
+      +'<input type="hidden" data-f="foto_si" value="'+esc(t.foto_si||'')+'">'
+      +'<details class="foto-url"><summary>o pegar una URL</summary><input data-foto-url value="'+esc(t.foto_si||'')+'" placeholder="https://…"></details>'
+    +'</div>'
     +'<label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-f="activo" '+(t.activo!==false?'checked':'')+' style="width:auto"> Activa (visible en la app)</label>'
     +'<div class="acts"><button class="btn gold sm" data-save>Guardar</button><button class="btn danger sm" data-del>Borrar</button><span class="msg" data-msg></span></div>'
     +'</div></div>';
@@ -176,8 +190,30 @@ function leer(card){
     foto_si:g('foto_si'), activo:g('activo')!==false };
 }
 
+async function subirFoto(card, file){
+  if(!file) return;
+  const hid=card.querySelector('[data-f="foto_si"]'), prev=card.querySelector('[data-prev]'),
+        msg=card.querySelector('[data-foto-msg]'), lbl=card.querySelector('[data-foto-lbl]'),
+        urlI=card.querySelector('[data-foto-url]');
+  if(file.size>10*1024*1024){ if(msg){msg.textContent='La foto pesa más de 10 MB.';msg.className='msg err';} return; }
+  if(msg){msg.textContent='Subiendo…';msg.className='msg';}
+  try{
+    const ext=((file.name.split('.').pop()||'png').toLowerCase().replace(/[^a-z0-9]/g,''))||'png';
+    const path='modelos/'+((card.dataset.id||'nueva').replace(/[^a-z0-9-]/gi,''))+'-'+Date.now()+'.'+ext;
+    const { error }=await hub().storage.from('ejecuciones-modelos').upload(path,file,{upsert:true,contentType:file.type||'image/png',cacheControl:'3600'});
+    if(error) throw error;
+    const url=hub().storage.from('ejecuciones-modelos').getPublicUrl(path).data.publicUrl;
+    if(hid) hid.value=url; if(urlI) urlI.value=url;
+    if(prev){ prev.src=url; prev.style.display=''; }
+    if(lbl) lbl.textContent='📷 Cambiar foto';
+    if(msg){msg.textContent='✓ Lista — acordate de Guardar';msg.className='msg ok';}
+  }catch(e){ if(msg){msg.textContent=(e&&e.message)||'No se pudo subir';msg.className='msg err';} }
+}
+
 function bind(){
   $('lista').querySelectorAll('.card').forEach(card=>{
+    const fi=card.querySelector('[data-foto]'); if(fi) fi.onchange=()=>subirFoto(card, fi.files&&fi.files[0]);
+    const fu=card.querySelector('[data-foto-url]'); if(fu) fu.oninput=()=>{ const h=card.querySelector('[data-f="foto_si"]'); if(h) h.value=fu.value; const p=card.querySelector('[data-prev]'); if(p){ if(fu.value){p.src=fu.value;p.style.display='';}else{p.style.display='none';} } };
     const tog=card.querySelector('[data-toggle]'); if(tog) tog.onclick=()=>card.classList.toggle('open');
     // puntos rápidos en la fila (sin abrir)
     const quick=card.querySelector('.row [data-f="puntos"]');
