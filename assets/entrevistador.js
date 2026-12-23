@@ -111,6 +111,7 @@
       + '<div id="gbent-body" style="flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px"></div>'
       + '<div style="display:flex;gap:8px;padding:10px 12px;border-top:1px solid #eadfce;background:#fff">'
       + '<textarea id="gbent-in" rows="1" placeholder="Escrib\u00ed ac\u00e1\u2026" style="flex:1;border:1.5px solid #e0d8c8;border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;resize:none;max-height:120px;outline:none"></textarea>'
+      + '<button id="gbent-mic" title="Hablar" style="border:0;border-radius:12px;background:#f0ece3;color:#6d7d85;font-size:18px;width:46px;cursor:pointer">\uD83C\uDFA4</button>'
       + '<button id="gbent-send" style="border:0;border-radius:12px;background:#2f8f6e;color:#fff;font-size:18px;width:46px;cursor:pointer">\u27a4</button></div></div>';
     document.body.appendChild(ov);
     ov.addEventListener('click', function (e) { if (e.target.id === 'gbent-ov') cerrar(); });
@@ -119,10 +120,109 @@
     ta.addEventListener('input', function () { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; });
     ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); mandar(); } });
     ov.querySelector('#gbent-send').onclick = mandar;
+    ov.querySelector('#gbent-mic').onclick = micToggle;
     return ov;
   }
 
-  function cerrar() { abierto = false; if (poll) { clearTimeout(poll); poll = null; } var ov = document.getElementById('gbent-ov'); if (ov) ov.style.display = 'none'; }
+  function cerrar() { abierto = false; detenerMic(); if (poll) { clearTimeout(poll); poll = null; } var ov = document.getElementById('gbent-ov'); if (ov) ov.style.display = 'none'; }
+
+  // ---- Audio: dictado del navegador donde anda; grabar + transcribir donde no (iPhone) ----
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var usarDictado = !!SR && !isIOS;
+  var grabando = false, mediaRec = null, chunks = [], recT = null, srActivo = null;
+
+  function inEl() { return document.getElementById('gbent-in'); }
+  function resize(ta) { if (!ta) return; ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; }
+  function micEstado(on) { var b = document.getElementById('gbent-mic'); if (!b) return; b.textContent = on ? '\u23F9' : '\uD83C\uDFA4'; b.style.background = on ? '#c0603e' : '#f0ece3'; b.style.color = on ? '#fff' : '#6d7d85'; }
+  function avisoMic(msg) {
+    var body = document.getElementById('gbent-body'); if (!body) return;
+    var e = document.createElement('div'); e.style.cssText = 'align-self:center;color:#c0603e;font-size:12.5px'; e.textContent = msg; body.appendChild(e); body.scrollTop = body.scrollHeight;
+  }
+  function agregarTexto(txt) {
+    var ta = inEl(); if (!ta || !txt) return; var pre = (ta.value || '').trim();
+    ta.value = (pre ? pre + ' ' : '') + txt; resize(ta); try { ta.focus(); } catch (e) {}
+  }
+
+  function micToggle() { if (grabando || srActivo) { detenerMic(); return; } if (usarDictado) iniciarDictado(); else iniciarGrabacion(); }
+  function detenerMic() {
+    if (srActivo) { try { srActivo.stop(); } catch (e) {} }
+    else if (grabando && mediaRec) { try { mediaRec.stop(); } catch (e) {} }
+  }
+
+  function iniciarDictado() {
+    try {
+      var ta = inEl(); var prefijo = (ta.value || '').trim();
+      var r = new SR(); srActivo = r; r.lang = 'es-AR'; r.continuous = true; r.interimResults = true;
+      r.onresult = function (e) { var txt = ''; for (var i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript; ta.value = (prefijo ? prefijo + ' ' : '') + txt; resize(ta); };
+      r.onerror = function () { srActivo = null; micEstado(false); };
+      r.onend = function () { srActivo = null; micEstado(false); try { ta.focus(); } catch (e) {} };
+      r.start(); micEstado(true);
+    } catch (e) { srActivo = null; micEstado(false); }
+  }
+
+  async function iniciarGrabacion() {
+    var ta = inEl();
+    if (!navigator.mediaDevices || !window.MediaRecorder) { avisoMic('Tu celu no deja grabar ac\u00e1. Escrib\u00ed y listo.'); return; }
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunks = [];
+      var m = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+      mediaRec = new MediaRecorder(stream, m ? { mimeType: m, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 });
+      var t0 = Date.now();
+      mediaRec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      mediaRec.onstop = async function () {
+        grabando = false; clearInterval(recT); micEstado(false);
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        if (ta) ta.placeholder = 'Escrib\u00ed ac\u00e1\u2026';
+        var blob = new Blob(chunks, { type: m || 'audio/webm' });
+        if (!blob.size) { avisoMic('No se escuch\u00f3 nada \uD83E\uDD14'); return; }
+        await subirYTranscribir(blob, (m.indexOf('mp4') >= 0) ? 'm4a' : 'webm');
+      };
+      mediaRec.start(); grabando = true; micEstado(true);
+      recT = setInterval(function () {
+        var s = Math.floor((Date.now() - t0) / 1000);
+        if (ta) ta.placeholder = '\u25CF Grabando ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + '\u2026';
+        if (s >= 90) { try { mediaRec.stop(); } catch (e) {} }
+      }, 500);
+    } catch (e) { avisoMic('No pude usar el micr\u00f3fono (\u00bfdiste permiso?).'); }
+  }
+
+  async function subirYTranscribir(blob, ext) {
+    var ta = inEl();
+    try {
+      if ((blob.size || 0) > 25 * 1024 * 1024) { avisoMic('El audio es muy largo. Prob\u00e1 algo m\u00e1s corto.'); return; }
+      if (ta) { ta.disabled = true; ta.placeholder = '\u23F3 Subiendo audio\u2026'; }
+      var ses = (await hub.auth.getSession()).data.session; if (!ses) throw new Error('sin sesi\u00f3n');
+      var path = ses.user.id + '/sara-' + Date.now() + '-' + Math.floor(Math.random() * 99999) + '.' + ext;
+      var up = await hub.storage.from('minutas-audio').upload(path, blob, { upsert: false, contentType: blob.type || 'audio/webm' });
+      if (up.error) throw up.error;
+      var fir = await hub.storage.from('minutas-audio').createSignedUrl(path, 7200); if (fir.error) throw fir.error;
+      var tk = ses.access_token;
+      if (ta) ta.placeholder = '\u23F3 Transcribiendo\u2026';
+      var r = await fetch('/.netlify/functions/transcribir-minuta', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'start', audio_url: fir.data.signedUrl }) });
+      var d = await r.json(); if (!r.ok || !d.ok) throw new Error(d.error || 'no se pudo');
+      await pollVoz(d.id, tk, 0);
+    } catch (e) { if (ta) { ta.disabled = false; ta.placeholder = 'Escrib\u00ed ac\u00e1\u2026'; } avisoMic('No pude transcribir el audio. Prob\u00e1 de nuevo o escrib\u00ed.'); }
+  }
+
+  async function pollVoz(id, tk, intentos) {
+    var ta = inEl();
+    if (intentos > 120) { if (ta) { ta.disabled = false; ta.placeholder = 'Escrib\u00ed ac\u00e1\u2026'; } avisoMic('Tard\u00f3 demasiado. Prob\u00e1 de nuevo.'); return; }
+    try {
+      var r = await fetch('/.netlify/functions/transcribir-minuta', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'estado', id: id, solo_texto: true }) });
+      var d = await r.json();
+      if (!r.ok || d.ok === false) { if (ta) { ta.disabled = false; ta.placeholder = 'Escrib\u00ed ac\u00e1\u2026'; } avisoMic('No pude transcribir el audio.'); return; }
+      if (d.estado === 'procesando') { setTimeout(function () { pollVoz(id, tk, intentos + 1); }, 3000); return; }
+      if (d.estado === 'listo') {
+        if (ta) { ta.disabled = false; ta.placeholder = 'Escrib\u00ed ac\u00e1\u2026'; }
+        var txt = (d.transcript || '').trim();
+        if (txt) agregarTexto(txt); else avisoMic('No se escuch\u00f3 nada \uD83E\uDD14');
+        return;
+      }
+      setTimeout(function () { pollVoz(id, tk, intentos + 1); }, 3000);
+    } catch (e) { setTimeout(function () { pollVoz(id, tk, intentos + 1); }, 3000); }
+  }
 
   async function abrir() {
     abierto = true; marcarNuevo(false);

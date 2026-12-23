@@ -216,7 +216,7 @@
     var cargar = function () {
       if (document.getElementById('gbent-loader')) return;
       var s = document.createElement('script');
-      s.id = 'gbent-loader'; s.src = '/assets/entrevistador.js?v=1'; s.defer = true;
+      s.id = 'gbent-loader'; s.src = '/assets/entrevistador.js?v=2'; s.defer = true;
       document.head.appendChild(s);
     };
     if (document.readyState !== 'loading') cargar();

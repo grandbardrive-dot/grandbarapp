@@ -78,6 +78,8 @@ exports.handler = async (event) => {
       if (d.status === 'error') return json(200, { ok: false, error: 'La transcripción falló: ' + (d.error || '') });
       if (d.status !== 'completed') return json(200, { ok: true, estado: 'procesando' });
       const transcript = d.text || '';
+      // Audio de Sara (u otro dictado): solo quiero el texto, no armar la minuta con Claude.
+      if (b.solo_texto) return json(200, { ok: true, estado: 'listo', transcript });
       if (!transcript.trim()) return json(200, { ok: true, estado: 'listo', minuta: { temas: [], pendientes: [], notas: '' }, transcript: '' });
       const minuta = await claudeMinuta(transcript) || { temas: [], pendientes: [], notas: '' };
       return json(200, { ok: true, estado: 'listo', minuta, transcript });
