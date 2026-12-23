@@ -43,7 +43,8 @@ Que podes consultar (elegi la fuente que mejor responda; podes encadenar varias)
 - pagos_hoy: plata de clientes entrando en tiempo real (rendiciones que todavia no imputo Tesoreria).
 - finanzas: efectivo en caja por sucursal, cheques en cartera, pagos a proveedores de la semana y ordenes de compra.
 - indicadores: en cuantos dias se cobra en promedio, plazo de acreditacion y cheques que se acreditan por semana.
-- incentivos: como viene el avance de los incentivos de los proveedores (Campari, Pernod, Penaflor, Septima, etc.) vs objetivo.
+- incentivos: como viene el avance de los incentivos de los proveedores (Campari, Pernod, Penaflor Volumen+CCC, Septima, etc.) vs objetivo.
+- plan_11t: el reporte oficial del Plan 11T de Penaflor por canal (clientes con compra vs objetivo, lineas 11T e Innovaciones). Es el que carga Luciana, distinto del avance automatico de Penaflor que viene en "incentivos".
 - producto: los numeros de un producto puntual por nombre o codigo (venta neta, costo, margen y margen %, unidades) y comparado con el ano pasado. Para "cuanto margen deja el Aperol 750", "que productos de Campari rinden mas", etc.
 - resumen_gerencia: el pantallazo ejecutivo del mes (objetivo, facturacion, margen MC, cobertura, % de avance) del Excel de Administracion.
 
@@ -117,6 +118,9 @@ const TOOLS = [
   { name: 'incentivos', strict: true,
     description: 'Avance de los incentivos de los proveedores (Campari Cobertura/Convivencia, Pernod Q4 y ON Trade, Penaflor Volumen+CCC, Septima, Chandon) vs su objetivo.',
     input_schema: obj({}) },
+  { name: 'plan_11t', strict: true,
+    description: 'El reporte oficial del Plan 11T de Penaflor: clientes con compra (CCC) por canal (vinotecas, tienda de bebidas, on premise, on premise noche) vs objetivo, con las lineas 11T e Innovaciones. Es el que carga Luciana (distinto del avance automatico de Penaflor que viene en "incentivos").',
+    input_schema: obj({ mes: opt('string', 'Mes AAAA-MM. null = mes en curso.') }) },
   { name: 'resumen_gerencia', strict: true,
     description: 'El "Resumen Gerencia" del mes: pantallazo ejecutivo del Excel de Administracion (objetivo, facturacion, margen de contribucion MC, cobertura, % de avance). Acceso restringido; si no tenés permiso te lo va a avisar.',
     input_schema: obj({}) },
@@ -274,6 +278,10 @@ function consultas(yo) {
 
     async incentivos() {
       return fn('incentivos');
+    },
+
+    async plan_11t(i) {
+      return fn('reporte-11t', (i.mes && mesOk(i.mes)) ? 'mes=' + i.mes : '');
     },
 
     async resumen_gerencia() {
