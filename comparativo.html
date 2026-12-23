@@ -307,17 +307,16 @@
           + (D.b.parcial && !D.a.parcial ? MESES[Number(mesB.slice(5,7))-1] + ' ' + D.a.meses[0].slice(0,4) + ' completo' : 'el mismo período de ' + D.a.meses[0].slice(0,4))
         : etq(D.b) + ' contra ' + (D.comp === 'anio' ? 'los mismos meses del año anterior' : etq(D.a)))
       + ' · datos de CUBO, se actualizan cada 20 minutos';
-    // Inflación: con un solo mes contra el año anterior, la de 12 meses (como antes). Si no, la de un
-    // período contra el otro (promedio del IPC de sus meses; los meses sin publicar toman el último).
-    const inf = D.inflacion, infP = D.inflacion_periodos;
+    // Inflación mayorista de INDEC (IPIM), 23/12/2026, pedido de Dirección (antes, IPC). Grande: la acumulada
+    // del año del período más nuevo. Abajo: con un solo mes contra el año anterior, la de 12 meses; si no,
+    // la de un período contra el otro (promedio del índice de sus meses; sin publicar, toma el último).
+    const inf = D.inflacion, infP = D.inflacion_periodos, infA = D.inflacion_acumulada;
     const mesIpc = m => MESES[Number(m.slice(5,7))-1] + ' ' + m.slice(0,4);
-    const infHtml = unMes
-      ? (inf && inf.interanual != null
-          ? `<div class="kpi inf"><div class="l">Inflación 12 meses</div><div class="pct">${dec(inf.interanual,1)}%</div><div class="det"><span>INDEC · IPC ${mesIpc(inf.mes)}</span></div></div>`
-          : `<div class="kpi inf"><div class="l">Inflación 12 meses</div><div class="pct">—</div><div class="det"><span>INDEC no respondió</span></div></div>`)
-      : (infP
-          ? `<div class="kpi inf"><div class="l">Inflación entre períodos</div><div class="pct">${dec(infP.pct,1)}%</div><div class="det"><span>INDEC · IPC${infP.estimado ? ' publicado hasta ' + mesIpc(infP.hasta) : ''}</span></div></div>`
-          : `<div class="kpi inf"><div class="l">Inflación entre períodos</div><div class="pct">—</div><div class="det"><span>INDEC no respondió</span></div></div>`);
+    const infOtra = unMes ? (inf && inf.interanual != null ? ['12 meses a ' + mesIpc(inf.mes), inf.interanual] : null)
+                          : (infP ? ['Entre períodos', infP.pct] : null);
+    const infHtml = `<div class="kpi inf"><div class="l">Inflación mayorista acumulada</div><div class="pct">${infA ? dec(infA.pct,1) + '%' : '—'}</div><div class="det">`
+      + (infA ? `<span>INDEC · año a ${mesIpc(infA.mes)}</span>` : `<span>INDEC no respondió</span>`)
+      + (infOtra ? `<span>${infOtra[0]}: ${dec(infOtra[1],1)}%</span>` : '') + '</div></div>';
     const met = x => ({ precio: x.unidades ? x.monto / x.unidades : null, drop: x.ccc ? x.unidades / x.ccc : null, fact: x.ccc ? x.monto / x.ccc : null });
     const ma = met(A), mb = met(B);
     const dfila = (t, v) => `<div class="dfila"><span>${t}</span><b>${v}</b></div>`;

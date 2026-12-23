@@ -36,7 +36,7 @@ Como es GrandBar (para entender bien las preguntas):
 
 Que podes consultar (elegi la fuente que mejor responda; podes encadenar varias):
 - ventas: cuanto se facturo (hoy, semana, mes, mes anterior, ano, o un rango de fechas), con costo, margen y desglose por rubro, proveedor, vendedor y equipo. Es la fuente principal de "cuanto facturamos".
-- comparativo: comparar uno o varios meses contra el ano pasado (o contra otros meses), por vendedor, equipo, cliente, proveedor, marca o tipo de producto; trae botellas, monto (con IVA), CCC e inflacion (IPC INDEC).
+- comparativo: comparar uno o varios meses contra el ano pasado (o contra otros meses), por vendedor, equipo, cliente, proveedor, marca o tipo de producto; trae botellas, monto (con IVA), CCC e inflacion mayorista (IPIM INDEC).
 - diagnostico: como venimos por marca/proveedor (Campari, Pernod, Diageo, vinos top, etc.) en botellas y clientes, mes vs mes anterior, ano anterior y acumulado.
 - objetivo_equipos y presupuesto: avance del mes vs objetivo (botellas y clientes con compra) por equipo y vendedor.
 - cobranzas: deuda vencida total, por equipo, por supervisor, ranking de clientes que mas deben, ficha de un cliente, clientes pasados de su tope, mora.
@@ -76,7 +76,7 @@ const TOOLS = [
       periodo: opt('string', 'Periodo: "mes" (default), "mes_anterior", "anio", "semana" o "hoy".'),
     }) },
   { name: 'comparativo', strict: true,
-    description: 'Compara uno o varios meses contra el ano pasado (o contra otros meses libres) por el eje que elijas. Trae botellas (unidades), monto (con IVA), CCC (clientes con compra) e inflacion interanual. Ideal para "como venimos vs el ano pasado" y comparaciones finas.',
+    description: 'Compara uno o varios meses contra el ano pasado (o contra otros meses libres) por el eje que elijas. Trae botellas (unidades), monto (con IVA), CCC (clientes con compra) e inflacion mayorista (IPIM): acumulada del ano, 12 meses y entre periodos. Ideal para "como venimos vs el ano pasado" y comparaciones finas.',
     input_schema: obj({
       modo: { type: 'string', enum: ['equipo', 'vendedor', 'proveedor', 'clientes', 'familia3', 'articulo'], description: 'El eje del detalle. "equipo" para una vista general por equipo.' },
       meses: { type: 'string', description: 'Mes o meses a mirar, separados por coma: "2026-12" o "2026-11,2026-12".' },
@@ -217,7 +217,7 @@ function consultas(yo) {
       return {
         resumen: d.resumen,
         detalle: Array.isArray(d.filas) ? d.filas.slice(0, 60) : d.filas,
-        inflacion: d.inflacion, inflacion_periodos: d.inflacion_periodos,
+        inflacion: d.inflacion, inflacion_periodos: d.inflacion_periodos, inflacion_acumulada: d.inflacion_acumulada,
         avisos: d.avisos,
       };
     },

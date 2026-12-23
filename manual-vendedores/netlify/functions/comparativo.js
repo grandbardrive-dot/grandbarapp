@@ -28,7 +28,7 @@
 //   · Provincia de cada vendedor (por nombre).  · Peñaflor: las bodegas del grupo (por nombre).
 //  Equipo = el del vendedor en "Presupuesto Ventas" (ON, OFF, SL y Mayoristas; decisión del usuario).
 //  Tipo de cliente = rubro de CUBO (cuentas_cubo, base de Cobranzas); si no tiene, el del Manual.
-//  Nombre de proveedor (Familia 2) = _familia2.js.  Inflación = IPC nacional de INDEC (datos.gob.ar).
+//  Nombre de proveedor (Familia 2) = _familia2.js.  Inflación = mayorista de INDEC (IPIM, desde el 23/12/2026).
 //  Lo ven: supervisores y Dirección (más Desarrollo y Diseño, que mantienen el sistema).
 //  Env: COBRANZAS_SERVICE_ROLE (rubros de los clientes).
 // ============================================================
@@ -87,29 +87,34 @@ async function nombresDeCubo(cods) {
   return out;
 }
 
-// IPC nacional nivel general de INDEC, mes por mes desde 2024 (27/11/2026: para la inflación entre
+// 23/12/2026 (pedido de Dirección): inflación MAYORISTA (IPIM, nivel general) en vez del IPC, porque el
+// IPC incluye servicios y acá se venden productos. Sale del archivo de INDEC: la copia de datos.gob.ar
+// estaba atrasada (llegaba a agosto con noviembre ya publicado). El nivel general está al principio del
+// archivo (pesa 1 MB), por eso se piden solo los primeros 64 KB.
+// Índice de INDEC mes por mes desde 2024 (27/11/2026: para la inflación entre
 // dos períodos cualesquiera). "interanual" = últimos 12 meses del último mes publicado, como antes.
 // 10/12/2026: datos.gob.ar dejó de contestar (ni un error: se queda colgado) y la función esperaba
 // hasta que Netlify la cortaba (Error 504 a los ~25 s). Ahora: tope de 2,5 s y, si falla, no se
-// vuelve a intentar por 15 minutos. Sin IPC el Comparativo sale igual, solo sin la tarjeta de inflación.
+// vuelve a intentar por 15 minutos. Sin el índice el Comparativo sale igual, solo sin la tarjeta de inflación.
 let ipcFallo = 0;
 async function inflacionSegura() {
   if (Date.now() - ipcFallo < 15 * 60e3) return null;
-  try { return await guardado('ipc-serie', 12 * 3600e3, inflacion); }
+  try { return await guardado('ipim-serie', 12 * 3600e3, inflacion); }
   catch (e) { ipcFallo = Date.now(); return null; }
 }
 async function inflacion() {
-  const r = await fetch('https://apis.datos.gob.ar/series/api/series/?ids=148.3_INIVELNAL_DICI_M_26&start_date=2024-01-01&format=json',
-    { signal: AbortSignal.timeout(2500) });
-  if (!r.ok) throw new Error('datos.gob.ar ' + r.status);
-  const d = ((await r.json()) || {}).data || [];
+  const r = await fetch('https://www.indec.gob.ar/ftp/cuadros/economia/indice_ipim.csv',
+    { headers: { Range: 'bytes=0-65535' }, signal: AbortSignal.timeout(2500) });
+  if (!r.ok) throw new Error('indec.gob.ar ' + r.status);
+  // Renglones: 2026-11-01;ng_nivel_general;17369,1719952092
   const serie = {};
-  d.forEach(([f, v]) => { if (f && v != null) serie[String(f).slice(0, 7)] = Number(v); });
+  for (const m of (await r.text()).matchAll(/^(\d{4}-\d{2})-01;ng_nivel_general;(\d+(?:,\d+)?)\r?\n/gm))
+    if (m[1] >= '2024-01') serie[m[1]] = Number(m[2].replace(',', '.'));
   const meses = Object.keys(serie).sort();
   if (meses.length < 13) throw new Error('serie corta');
   const ultimo = meses[meses.length - 1], antes = menosUnAnio(ultimo);
   return { mes: ultimo, interanual: serie[antes] ? Math.round((serie[ultimo] / serie[antes] - 1) * 1000) / 10 : null,
-    fuente: 'INDEC · IPC nacional, nivel general', serie };
+    fuente: 'INDEC · IPIM (inflación mayorista), nivel general', serie };
 }
 
 // Inflación entre los dos períodos: promedio del índice de los meses del segundo contra el del primero.
@@ -121,6 +126,16 @@ function inflacionEntre(ipc, a, b) {
   const pa = prom(a), pb = prom(b);
   if (!pa || !pb) return null;
   return { pct: Math.round((pb / pa - 1) * 1000) / 10, hasta: ipc.mes, estimado: a.concat(b).some(m => m > ipc.mes) };
+}
+
+// Acumulada del año (23/12/2026, la que pidió ver Dirección: 24,7 % a noviembre de 2026): diciembre del
+// año anterior contra el último mes del período más nuevo, o el último publicado si ese no salió.
+function inflacionAcumulada(ipc, b) {
+  if (!ipc || !ipc.serie) return null;
+  const fin = b[b.length - 1], mes = fin > ipc.mes ? ipc.mes : fin;
+  const dic = (Number(mes.slice(0, 4)) - 1) + '-12';
+  if (!ipc.serie[mes] || !ipc.serie[dic]) return null;
+  return { pct: Math.round((ipc.serie[mes] / ipc.serie[dic] - 1) * 1000) / 10, mes };
 }
 
 // ── Presentaciones de 750 y 700 ml como un solo artículo (21/12/2026) ──
@@ -463,6 +478,7 @@ exports.handler = async (event) => {
       filas,
       inflacion: ipc ? { mes: ipc.mes, interanual: ipc.interanual, fuente: ipc.fuente } : null,
       inflacion_periodos: inflacionEntre(ipc, P.a.meses, P.b.meses),
+      inflacion_acumulada: inflacionAcumulada(ipc, P.b.meses),
       filtros: {
         vendedores: vend.filter(v => !excluidos.has(v.codigo) && conVentas.has(v.codigo)).sort((a, b) => a.nombre.localeCompare(b.nombre))
           .map(v => ({ codigo: v.codigo, nombre: v.nombre, equipo: v.equipo, provincia: v.provincia })),
