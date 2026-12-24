@@ -384,8 +384,8 @@
     h+='<div class="kpi"><div class="lbl">Variación contra '+(kp!=null?nomMes(kp):'el mes anterior')+'</div>'
       +(dif==null?'<div class="v" style="color:#b3aa9b">—</div><div class="ex">No hay un mes anterior cargado.</div>'
         :'<div class="v '+(dif>0?'pos':dif<0?'neg':'')+'">'+signo(dif)+millones(Math.abs(dif))+'</div><div class="ex">'+pct(vp)+' · antes '+millones(ant)+'</div>')+'</div>';
-    // Inflación (INDEC) al lado de la variación de los gastos.
-    let inf='<div class="kpi'+(ipc?'':' pend')+'"><div class="lbl">Inflación de '+MESES[kM(k)-1]+' (INDEC, IPC nacional)</div><div class="v">'+(ipc?pct(Number(ipc.valor),2):'pendiente')+'</div>';
+    // Inflación mayorista (INDEC, IPIM; hasta el 23/12/2026 era IPC) al lado de la variación de los gastos.
+    let inf='<div class="kpi'+(ipc?'':' pend')+'"><div class="lbl">Inflación de '+MESES[kM(k)-1]+' (INDEC, mayorista IPIM)</div><div class="v">'+(ipc?pct(Number(ipc.valor),2):'pendiente')+'</div>';
     if(ipc&&vp!=null){
       const d=vp-Number(ipc.valor);
       inf+='<div class="cmp">Gastos <b class="'+(vp>0?'pos':'neg')+'">'+pct(vp,2)+'</b>: '+(Z(d)?'igual que la inflación':(d>0?'<b class="pos">'+nf2.format(d)+' puntos por encima</b> de la inflación':'<b class="neg">'+nf2.format(-d)+' puntos por debajo</b> de la inflación'))+(calPrev?'':' (los gastos se comparan contra '+nomMes(kp)+')')+'</div>';
@@ -422,7 +422,7 @@
   }
   async function corregirIpc(k){
     const ipc=IPC.get(k);
-    const r=prompt('Inflación de '+MESES[kM(k)-1]+' '+kA(k)+' en % (por ejemplo 2,17).\nDejalo vacío para volver al dato del INDEC.',ipc?nf2.format(Number(ipc.valor)):'');
+    const r=prompt('Inflación mayorista (IPIM) de '+MESES[kM(k)-1]+' '+kA(k)+' en % (por ejemplo 2,17).\nDejalo vacío para volver al dato del INDEC.',ipc?nf2.format(Number(ipc.valor)):'');
     if(r===null) return;
     const t=r.trim().replace('%','').replace(/\s/g,'').replace(',','.');
     if(t!==''&&!isFinite(Number(t))){ alert('Escribí un número, por ejemplo 2,17'); return; }

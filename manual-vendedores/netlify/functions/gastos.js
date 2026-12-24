@@ -12,8 +12,8 @@
 //  GET  → todo lo que necesita la pantalla (meses, montos, plan, listas, observaciones, IPC,
 //         registro de cargas). La pantalla calcula los reportes (la clasificación vive en el
 //         plan y se aplica a todo el historial).
-//         Si a algún mes cargado le falta la inflación, la busca en la serie oficial del IPC
-//         nivel general nacional del INDEC (datos.gob.ar) y la guarda con dos decimales.
+//         Si a algún mes cargado le falta la inflación, toma la mayorista del INDEC
+//         (IPIM nivel general, _ipim.js) y la guarda con dos decimales.
 //  POST → solo Kathy: { accion: cargar | plan | lista_agregar | lista_renombrar | lista_activo |
 //         observacion | ipc }.
 //  Env: HUB_SERVICE_ROLE
@@ -27,8 +27,7 @@ const ACCESO = {
   'fmalanca@grandbar.com.ar': 'lectura',
   'sbertoldi@grandbar.com.ar': 'lectura',
 };
-// IPC nivel general, total nacional (base dic-2016), serie mensual de INDEC en datos.gob.ar.
-const IPC_SERIE = '148.3_INIVELNAL_DICI_M_26';
+const { serieIpim } = require('./_ipim');   // inflación mayorista (24/12/2026; antes, IPC). La tabla y la acción se siguen llamando "ipc".
 const CODIGO = /^\d{2}(,\d{2})+$/;
 
 const json = (s, b) => ({ statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) });
@@ -62,14 +61,15 @@ exports.handler = async (event) => {
         traerTodo(fetcher, 'gastos_ipc?select=anio,mes,valor,fuente,actualizado_por&order=anio,mes'),
         fetcher('gastos_cargas?select=*&order=cargado_at.desc&limit=60').then(r => r.ok ? r.json() : []),
       ]);
-      const faltaIpc = meses.some(m => !ipc.some(i => i.anio === m.anio && i.mes === m.mes));
-      if (faltaIpc) {
-        const nuevos = await ipcIndec(meses);
-        const tiene = new Set(ipc.map(i => i.anio * 12 + i.mes));
-        const guardar = nuevos.filter(n => !tiene.has(n.anio * 12 + n.mes));
+      // Desde el 24/12/2026 es la mayorista (fuente 'IPIM'). Las filas 'INDEC' son el IPC de antes: no se
+      // muestran y se reemplazan solas. Lo cargado a mano ('manual') no se toca.
+      ipc = ipc.filter(i => i.fuente !== 'INDEC');
+      const faltan = meses.filter(m => !ipc.some(i => i.anio === m.anio && i.mes === m.mes));
+      if (faltan.length) {
+        const guardar = (await ipimIndec(faltan)).map(n => ({ ...n, fuente: 'IPIM', actualizado_at: new Date().toISOString() }));
         if (guardar.length) {
-          await fetcher('gastos_ipc', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify(guardar.map(n => ({ ...n, fuente: 'INDEC' }))) }).catch(() => {});
-          ipc = ipc.concat(guardar.map(n => ({ ...n, fuente: 'INDEC' })));
+          await fetcher('gastos_ipc', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(guardar) }).catch(() => {});
+          ipc = ipc.concat(guardar);
         }
       }
       return json(200, { acceso, quien, meses, montos, plan, listas, observaciones: obs, ipc, cargas });
@@ -172,26 +172,14 @@ exports.handler = async (event) => {
   }
 };
 
-// Variación mensual del IPC (dos decimales) para los meses cargados, calculada desde el índice.
-async function ipcIndec(meses) {
-  if (!meses.length) return [];
-  const p = meses[0];
-  const ini = new Date(Date.UTC(p.anio, p.mes - 2, 1)).toISOString().slice(0, 10);
-  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 4000);
+// Variación mensual del IPIM (dos decimales) para los meses cargados, calculada desde el índice.
+async function ipimIndec(meses) {
   try {
-    const r = await fetch('https://apis.datos.gob.ar/series/api/series/?ids=' + IPC_SERIE + '&start_date=' + ini + '&limit=1000&format=json', { signal: ctl.signal });
-    if (!r.ok) return [];
-    const d = await r.json();
-    const serie = (d.data || []).filter(x => x[1] != null);
-    const out = [];
-    for (let i = 1; i < serie.length; i++) {
-      const [f, v] = serie[i], ant = serie[i - 1][1];
-      const anio = Number(f.slice(0, 4)), mes = Number(f.slice(5, 7));
-      const pa = new Date(Date.UTC(anio, mes - 2, 1)).toISOString().slice(0, 7);
-      if (serie[i - 1][0].slice(0, 7) !== pa) continue;     // solo meses consecutivos
-      if (!meses.some(m => m.anio === anio && m.mes === mes)) continue;
-      out.push({ anio, mes, valor: Math.round((v / ant - 1) * 10000) / 100 });
-    }
-    return out;
-  } catch (e) { return []; } finally { clearTimeout(to); }
+    const serie = await serieIpim(4000);
+    return meses.map(({ anio, mes }) => {
+      const v = serie[new Date(Date.UTC(anio, mes - 1, 1)).toISOString().slice(0, 7)];
+      const ant = serie[new Date(Date.UTC(anio, mes - 2, 1)).toISOString().slice(0, 7)];
+      return v && ant ? { anio, mes, valor: Math.round((v / ant - 1) * 10000) / 100 } : null;
+    }).filter(Boolean);
+  } catch (e) { return []; }
 }

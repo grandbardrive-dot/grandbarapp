@@ -41,6 +41,7 @@ const { traerTodo } = require('./_paginar.js');
 const OBJ = require('./_objetivos-vendedores');
 const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 const FAMILIA2 = require('./_familia2');
+const { serieIpim } = require('./_ipim');   // lo comparte con Análisis de gastos (24/12/2026)
 // Excluidos, provincias, Peñaflor y equipos: _fuente-comparativo.js (24/11/2026, lo comparte con
 // el Diagnóstico de ventas). Antes estaba escrito acá; se movió sin cambios.
 const { guardado, fuente, vendedores, EQUIPOS } = require('./_fuente-comparativo');
@@ -103,13 +104,7 @@ async function inflacionSegura() {
   catch (e) { ipcFallo = Date.now(); return null; }
 }
 async function inflacion() {
-  const r = await fetch('https://www.indec.gob.ar/ftp/cuadros/economia/indice_ipim.csv',
-    { headers: { Range: 'bytes=0-65535' }, signal: AbortSignal.timeout(2500) });
-  if (!r.ok) throw new Error('indec.gob.ar ' + r.status);
-  // Renglones: 2026-11-01;ng_nivel_general;17369,1719952092
-  const serie = {};
-  for (const m of (await r.text()).matchAll(/^(\d{4}-\d{2})-01;ng_nivel_general;(\d+(?:,\d+)?)\r?\n/gm))
-    if (m[1] >= '2024-01') serie[m[1]] = Number(m[2].replace(',', '.'));
+  const serie = await serieIpim(2500);
   const meses = Object.keys(serie).sort();
   if (meses.length < 13) throw new Error('serie corta');
   const ultimo = meses[meses.length - 1], antes = menosUnAnio(ultimo);
