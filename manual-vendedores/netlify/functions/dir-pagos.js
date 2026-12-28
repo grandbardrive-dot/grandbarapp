@@ -68,7 +68,8 @@ exports.handler = async (event) => {
     if (q.historial) {
       const cod = String(q.historial);
       const hr = await cob('recibos_erp?cliente=eq.' + encodeURIComponent(cod) + '&anulado=not.eq.true&select=fecha,hora,total,numero,serie,sucursal,cliente_nombre,vendedor&order=fecha.desc,hora.desc&limit=800');
-      const rows = hr.ok ? ((await hr.json()) || []) : [];
+      if (!hr.ok) return json(502, { error: 'No se pudieron leer los recibos.' });
+      const rows = (await hr.json()) || [];
       return json(200, {
         codigo: cod,
         cliente: (rows[0] && rows[0].cliente_nombre) || null,
@@ -83,15 +84,23 @@ exports.handler = async (event) => {
     const campos = 'id,fecha_rendicion,fecha_pago,vendedor,razon_social,codigo,factura,importe,efectivo,cheques,transferencia,echeq,tarjeta,retenciones,comprobante_url,procesado,procesado_at,recibo_erp,created_at';
 
     // En camino: rendido por el vendedor, Mónica todavía no lo imputó en el ERP.
-    const enCaminoRaw = await traerTodo(cob, 'planilla_cobranzas?procesado=not.eq.true&select=' + campos + '&order=created_at.desc', 5000);
+    const enCaminoRaw = await traerTodo(cob, 'planilla_cobranzas?procesado=not.eq.true&select=' + campos + '&order=created_at.desc,id', 5000, true);
     // Confirmados hoy: ya procesados hoy (con recibo en el ERP).
     const confRes = await cob('planilla_cobranzas?procesado=eq.true&procesado_at=gte.' + encodeURIComponent(hoyISO) + '&select=' + campos + '&order=procesado_at.desc&limit=500');
-    const confRaw = confRes.ok ? ((await confRes.json()) || []) : [];
+    if (!confRes.ok) throw new Error('No se pudieron leer los cobros confirmados.');
+    const confRaw = (await confRes.json()) || [];
     // Comprobantes de WhatsApp que la IA no pudo asignar a ningún cliente.
     const saRes = await cob('comprobantes_vendedor?estado=eq.sin_asignar&select=id,vendedor,monto,pagador,banco,nro_operacion,url,recibido_at&order=recibido_at.desc&limit=200');
-    const saRaw = saRes.ok ? ((await saRes.json()) || []) : [];
+    if (!saRes.ok) throw new Error('No se pudieron leer los comprobantes sin asignar.');
+    const saRaw = (await saRes.json()) || [];
 
-    const enArr = Array.isArray(enCaminoRaw) ? enCaminoRaw : [];
+    // Con recibo de CUBO ya no está "entrando", aunque Tesorería no haya tildado la fila: es la misma
+    // regla de la ficha del cliente (28/12/2026; antes 59 de 84 cobros se contaban de más).
+    const conRecibo = r => Array.isArray(r.recibo_erp) ? r.recibo_erp.length > 0 : !!r.recibo_erp;
+    const yaEnErp = enCaminoRaw.filter(conRecibo);
+    const enArr = enCaminoRaw.filter(r => !conRecibo(r));
+    // Lo cobrado es la suma de los medios de pago; "importe" es el de la factura, que puede ser otro.
+    const cobrado = r => MEDIOS.reduce((a, [k]) => a + num(r[k]), 0) || num(r.importe);
 
     // Nombre de cada vendedor (código -> nombre), desde el Hub.
     const vmap = {};
@@ -120,7 +129,7 @@ exports.handler = async (event) => {
         codigo: cod,
         vendedor: r.vendedor || null,
         vendedor_nombre: (r.vendedor && vmap[String(r.vendedor)]) || null,
-        importe: num(r.importe),
+        importe: cobrado(r),
         medio: medios.length === 0 ? '—' : (medios.length === 1 ? medios[0] : 'Mixto'),
         medios,
         factura: r.factura || null,
@@ -144,11 +153,15 @@ exports.handler = async (event) => {
     const sum = arr => arr.reduce((a, x) => a + (x.importe || 0), 0);
     const porMedio = {};
     MEDIOS.forEach(([k, lbl]) => {
-      const t = (Array.isArray(enCaminoRaw) ? enCaminoRaw : []).reduce((a, r) => a + num(r[k]), 0);
+      const t = enArr.reduce((a, r) => a + num(r[k]), 0);
       if (t > 0) porMedio[lbl] = t;
     });
 
+    const deHoy = [...enCaminoRaw, ...confRaw].filter(r => r.created_at && new Date(r.created_at) >= new Date(hoyISO));
     const totales = {
+      hoy_n: deHoy.length,
+      hoy_monto: deHoy.reduce((a, r) => a + cobrado(r), 0),
+      ya_en_erp_n: yaEnErp.length,
       en_camino_n: en_camino.length,
       en_camino_monto: sum(en_camino),
       por_medio: porMedio,

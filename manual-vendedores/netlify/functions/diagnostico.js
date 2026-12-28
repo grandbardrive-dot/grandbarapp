@@ -39,13 +39,16 @@ const p2 = n => String(n).padStart(2, '0');
 const ultimoDia = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 const titulo = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\bDe\b/g, 'de').replace(/\bLa\b/g, 'La');
 
-async function rpc(nombre, cuerpo) {
+async function rpc(nombre, cuerpo, otra) {
+  const t0 = Date.now();
   const r = await fetch(MAN_URL + '/rest/v1/rpc/' + nombre, {
     method: 'POST',
     headers: { apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify(cuerpo),
   });
   const d = await r.json().catch(() => null);
+  // La base "fría" corta la primera consulta; la segunda ya encuentra los datos en memoria.
+  if (!r.ok && !otra && d && d.code === '57014' && Date.now() - t0 < 4000) return rpc(nombre, cuerpo, true);
   if (!r.ok || d == null) throw new Error('No se pudieron leer las ventas (' + nombre + ' ' + r.status + ').');
   return d;
 }
@@ -89,10 +92,12 @@ exports.handler = async (event) => {
 
     const src = await guardado('fuente', 30 * 60e3, fuente);
     const excluidos = [...new Set(src.excluidos)];
+    // En enero el año recién empieza: los 10 vinos salen del año anterior en adelante.
+    const topDesde = d3.h.slice(5, 7) === '01' ? d4.d : d3.d;
     const [vend, conVentas, top] = await Promise.all([
       guardado('vendedores', 30 * 60e3, () => vendedores(src)),
       guardado('con-ventas-' + d4.d + d3.h.slice(0, 7), 30 * 60e3, () => rpc('vendedores_con_ventas', { p_desde: d4.d, p_hasta: d3.h })),
-      guardado('top-vinos-' + d3.h, 60 * 60e3, () => rpc('diagnostico_top_vinos', { p_desde: d3.d, p_hasta: d3.h, p_vend_excl: excluidos, p_n: TOP_VINOS })),
+      guardado('top-vinos-' + d3.h, 60 * 60e3, () => rpc('diagnostico_top_vinos', { p_desde: topDesde, p_hasta: d3.h, p_vend_excl: excluidos, p_n: TOP_VINOS })),
     ]);
     const conV = new Set((conVentas || []).map(cod3));
     const lista = vend.filter(v => !excluidos.includes(v.codigo) && conV.has(v.codigo))
@@ -138,9 +143,9 @@ exports.handler = async (event) => {
     ];
 
     const meses = [];
-    for (let m = 1; m <= Number(hoyAR.slice(5, 7)); m++) meses.push(hoyAR.slice(0, 4) + '-' + p2(m));
+    for (let y = 2026; y <= Number(hoyAR.slice(0, 4)); y++) for (let m = 1; m <= 12; m++) { const x = y + '-' + p2(m); if (x <= hoyAR.slice(0, 7)) meses.push(x); }
     return json(200, {
-      mes, hoy: hoyAR, parcial: P.parcial, dia: P.dia, periodos: P.lista,
+      mes, hoy: hoyAR, parcial: P.parcial, dia: P.dia, periodos: P.lista, top_desde: topDesde,
       sel, nombre: nombreSel, filas,
       opciones: {
         meses,

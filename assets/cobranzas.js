@@ -43,6 +43,9 @@ const cfec = d => {
 };
 const choy = () => { const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+// Si cambiaron de pantalla mientras cargaba, el recuadro ya no está: no hay dónde avisar (28/12/2026;
+// a Fernando le fallaba en Cobranzas: "null is not an object").
+function ponerError(id, e) { const c = cq(id); if (c) c.innerHTML = cerror(e.message); }
 const cerror = m => `<div class="aviso"><span>⚠️</span><div>${cesc(m)}</div></div>`;
 
 async function cobApi(qs, opts) {
@@ -261,7 +264,7 @@ async function cobPorSupervisor() {
       clearTimeout(tq);
       tq = setTimeout(() => { const id = inp.dataset.id; _psQ[id] = inp.value; _psVer[id] = 10; if (_psDatos[id]) cq('ps-tb-' + id).innerHTML = psFilas(_psDatos[id]); }, 150);
     });
-  } catch (e) { cq('ps-cont').innerHTML = cerror(e.message); }
+  } catch (e) { ponerError('ps-cont', e); }
 }
 
 // Desde el total de arriba: abre ese equipo y lo lleva a la vista.
@@ -315,7 +318,7 @@ async function cobMoraEquipos() {
         </tr>`).join('')).join('')}</tbody>
       </table>
       </div><p class="me-nota"><b>Días de exposición:</b> cuántos días de facturación hacen falta para cubrir el saldo, contando hacia atrás desde hoy en tramos de 30 días. Facturación = facturas menos notas de crédito, con IVA, igual que el saldo. Verde hasta 60 días, amarillo de 61 a 90, rojo más de 90 o sin facturación reciente que cubra el saldo (+180).</p>`;
-  } catch (e) { cq('me-cont').innerHTML = cerror(e.message); }
+  } catch (e) { ponerError('me-cont', e); }
 }
 
 // ── Pago efectivo (Dirección, 07/12/2026) ─────────────────────
@@ -340,6 +343,9 @@ async function cobPagoEfectivo() {
     const m0 = meses[meses.indexOf(m1) - 1] || null;
     const infl = d.inflacion || 0.35;
     const sinCheq = !d.cheques;
+    // Si el listado de cheques no llega hasta el final de un mes, ese mes se ve mejor de lo que fue.
+    const alCh = d.cheques && d.cheques.al;
+    const falta = m => !!alCh && alCh < (m === mesHoy ? String(d.hoy) : m + '-28');
     const E = d.empresa || { meses: {} }, e1 = E.meses[m1] || {}, e0 = m0 ? E.meses[m0] : null;
     const costo = it => it.costoDia * infl / 365;
     const eq = {}; (d.equipos || []).forEach(x => { eq[x.nombre] = x; });
@@ -356,7 +362,7 @@ async function cobPagoEfectivo() {
       ${caja('pe-c1', '1 · Gestión vendedor', 'Días vencimiento vs. días de recibo', `${e1.diasRec || 0} días`,
         cmp(e0 && e0.diasRec, e1.diasRec) + `${cnum(e1.tardeRec)} de ${cnum(e1.cob)} cobrados después del vencimiento`, filaEq(x => diasDe(x, 'diasRec')))}
       ${caja('pe-c2', '2 · Pago efectivo', 'Días vencimiento vs. dinero acreditado', sinCheq ? '—' : `${e1.diasEff || 0} días`,
-        sinCheq ? 'No se pudo leer el listado de cheques recibidos.' : cmp(e0 && e0.diasEff, e1.diasEff) + `cheques ${cnum(e1.chq)} que se acreditan a ${e1.diasChq || 0} d`,
+        sinCheq ? 'No se pudo leer el listado de cheques recibidos.' : cmp(e0 && e0.diasEff, e1.diasEff) + `cheques ${cnum(e1.chq)} que se acreditan a ${e1.diasChq || 0} d` + (falta(m1) ? ` · <b>incompleto: el listado de cheques llega al ${peFecha(alCh)}</b>` : ''),
         sinCheq ? '' : filaEq(x => diasDe(x, 'diasEff')))}
       ${caja('pe-c3', '3 · Costo de la deuda vencida', `Lo que pierde la empresa por tener ${cnum(E.venc)} vencidos hace ${E.diasVenc || 0} días en promedio`, cnum(costo(E)),
         `pérdida por inflación al ${Math.round(infl * 100)}% anual sobre los días que cada factura lleva vencida · cada mes que sigue vencido cuesta <b>${cnum(E.venc * infl / 12)}</b>`,
@@ -376,7 +382,7 @@ async function cobPagoEfectivo() {
       const dia = (m, k, cls) => { const x = it.meses[m]; return `<td class="num">${x && x.cob ? (m === m1 ? `<b class="${cls}">${x[k]}</b>` : x[k]) : '—'}</td>`; };
       return `<td class="num">${c1 ? cnum(c1) : '—'}</td>` +
         meses.map(m => dia(m, 'diasRec', 'pe-azul')).join('') +
-        meses.map(m => sinCheq ? '<td class="num">—</td>' : dia(m, 'diasEff', 'pe-oro')).join('') +
+        meses.map(m => sinCheq ? '<td class="num">—</td>' : dia(m, 'diasEff', 'pe-oro').replace(/(\d)(<\/b>)?<\/td>/, falta(m) ? '$1*$2</td>' : '$1$2</td>')).join('') +
         `<td class="num">${it.venc ? cnum(it.venc) : '—'}</td><td class="num">${it.venc ? it.diasVenc : '—'}</td>` +
         `<td class="num">${it.venc ? `<b class="pe-rojo">${cnum(costo(it))}</b>` : '—'}</td>`;
     };
@@ -396,10 +402,11 @@ async function cobPagoEfectivo() {
       <h2 class="ps-h2">Pago efectivo · cobranzas de toda la empresa</h2>
       <p class="pe-baj">Cobrado en ${peMes(m1)} (recibos de CUBO) · deuda vencida al ${peFecha(d.hoy)} · Mendoza y San Luis${d.cheques && d.cheques.al ? ' · cheques recibidos al ' + peFecha(d.cheques.al) : ''}</p>
       ${cajas}
+      ${meses.some(falta) ? `<p class="me-nota">* Incompleto: el listado de cheques recibidos llega al ${peFecha(alCh)}. Los cheques posteriores se toman como cobrados el día del recibo, así que el número real es más alto.</p>` : ''}
       <h2 class="ps-h2">Por equipo</h2>${tEq}
       <h2 class="ps-h2">Por vendedor</h2>${tVen}
       <p class="me-nota"><b>1 · Gestión del vendedor:</b> días entre el vencimiento de cada factura y la fecha del recibo que la cancela, promediados por importe sobre todo lo cobrado (lo cobrado en fecha cuenta 0). Mide cuánto tarda el vendedor en conseguir el pago. <b>2 · Pago efectivo:</b> lo mismo, pero si el pago fue con cheque se toma la fecha en que el cheque se acredita; la diferencia con el indicador 1 es el exceso que se toma el cliente. <b>3 · Costo de la deuda vencida:</b> sobre cada factura vencida al ${peFecha(d.hoy)}, saldo × días de atraso × tasa ÷ 365. Inflación ${Math.round(infl * 100)}% anual: lo que ese dinero ya perdió de valor por no haber ingresado en fecha. Fuente: recibos, facturas y saldos de CUBO y el listado de cheques recibidos.</p>`;
-  } catch (e) { cq('pe-cont').innerHTML = cerror(e.message); }
+  } catch (e) { ponerError('pe-cont', e); }
 }
 
 // ── 1 · Clientes ───────────────────────────────────────────
@@ -442,7 +449,7 @@ async function cobClientes(pag) {
         <span style="font-size:12.5px;color:var(--muted)">${desde}–${hasta} de ${d.total.toLocaleString('es-AR')}</span>
         <button class="cb-b" onclick="cobClientes(${d.pagina+1})" ${hasta>=d.total?'disabled':''}>Siguientes ›</button>
       </div>`;
-  } catch (e) { cq('c-lista').innerHTML = cerror(e.message); }
+  } catch (e) { ponerError('c-lista', e); }
 }
 
 // Estados que puede tener un comprobante, en castellano.
@@ -573,7 +580,7 @@ async function cobFicha(codigo) {
           </tr>`).join('')}</tbody>
         </table>` : `<div class="pv-vacio">Sin reclamos.</div>`}`}
       ${ventasHtml}`;
-  } catch (e) { cq('f-cont').innerHTML = cerror(e.message); }
+  } catch (e) { ponerError('f-cont', e); }
 }
 
 // ── 2 · Supervisión de cobranzas ───────────────────────────
@@ -668,7 +675,7 @@ async function cobComprobantes(dias) {
           <td class="num">${cnum(v.monto)}</td>
           <td class="num">${_horas(v.horas)}</td></tr>`).join('')}</tbody></table>`
         : `<div class="pv-vacio">Ningún vendedor confirmó comprobantes en este período.</div>`}`;
-  } catch (e) { cq('sup-cont').innerHTML = cerror(e.message); }
+  } catch (e) { ponerError('sup-cont', e); }
 }
 
 // ── 3 · WhatsApp — bandeja estilo WhatsApp Web ──────────────
@@ -1207,7 +1214,7 @@ async function cobEstadisticas() {
             <td class="num ${v.vencida>0?'rojo':''}">${cnum(v.vencida)}</td>
           </tr>`).join('')}</tbody></table>` : ''}` : ''}
       ${tabla('Por vendedor <span class="pv-n">los 20 con más vencido</span>', d.vendedores, 'Vendedor')}`;
-  } catch (e) { cq('e-cont').innerHTML = cerror(e.message); }
+  } catch (e) { ponerError('e-cont', e); }
 }
 
 // ── 5 · Bloquear cuentas ───────────────────────────────────
@@ -1232,7 +1239,7 @@ async function cobBloquear() {
       (d.bloqueados.length
         ? `<h2 style="font-size:16px;margin:28px 0 0">Bloqueados <span class="pv-n">${d.bloqueados.length}</span></h2>
            <table class="cb-tabla">${cabecera}<tbody>${d.bloqueados.map(c => fila(c,true)).join('')}</tbody></table>` : '');
-  } catch (e) { cq('b-lista').innerHTML = cerror(e.message); }
+  } catch (e) { ponerError('b-lista', e); }
 }
 
 // ── 6 · Reclamos ───────────────────────────────────────────
@@ -1250,7 +1257,7 @@ async function cobReclamos() {
     `<div id="r-lista"><div class="pv-vacio">Cargando…</div></div>`;
   if (recAvisa() && window.pushMount) window.pushMount(cq('pushMount'));
   try { recPintarLista(await cobApi('?que=reclamos')); }
-  catch (e) { cq('r-lista').innerHTML = cerror(e.message); }
+  catch (e) { ponerError('r-lista', e); }
 }
 
 function recPintarLista(d) {
@@ -1278,7 +1285,7 @@ async function cobReclamo(id) {
   cq('cob').innerHTML = `<button class="cb-volver" onclick="cobReclamos()">‹ Volver a reclamos</button>
     <div id="r-det" data-id="${cesc(id)}"><div class="pv-vacio">Cargando…</div></div>`;
   try { recPintarDetalle(await cobApi('?que=reclamos&id=' + encodeURIComponent(id))); }
-  catch (e) { cq('r-det').innerHTML = cerror(e.message); }
+  catch (e) { ponerError('r-det', e); }
 }
 
 // Refresco automático de Reclamos: la lista o la conversación abierta.
@@ -1446,7 +1453,7 @@ async function cobEfectivo() {
   cq('cob').innerHTML = cobCabecera('Cobros en efectivo', 'Clientes que avisaron que tienen el efectivo listo. Se actualiza solo cuando avisa un cliente.') +
     `<div id="ef-lista"><div class="pv-vacio">Cargando…</div></div>`;
   try { cobEfectivoPintar(await cobApi('?que=efectivo')); }
-  catch (e) { cq('ef-lista').innerHTML = cerror(e.message); }
+  catch (e) { ponerError('ef-lista', e); }
 }
 
 function cobEfectivoPintar(d) {
@@ -1573,8 +1580,9 @@ async function cobPlanillasLista() {
           <div style="padding:10px 12px">${cards}</div></details>`;
       }
     }
+    if (d.tope) html += `<p style="font-size:12.5px;color:var(--muted);margin:12px 0 0">Se muestran las últimas ${d.tope} planillas. Las anteriores se encuentran con el buscador, por N° o por vendedor.</p>`;
     cq('pla-lista').innerHTML = html;
-  } catch (e) { cq('pla-lista').innerHTML = cerror(e.message); }
+  } catch (e) { ponerError('pla-lista', e); }
 }
 
 async function cobPlanillaDet(vendedor, fecha) {
@@ -1720,7 +1728,7 @@ async function cobPlanillaDet(vendedor, fecha) {
     // Los recibos que Moni va generando en el sistema aparecen solos: cada 40 s (mientras
     // siga en esta planilla) se releen y se completan las celdas que estaban vacías.
     if (filas.some(f => !f.recibo)) cobPlanillaRecibosVivo(vendedor, fecha, celRecibo);
-  } catch (e) { cq('pla-det').innerHTML = cerror(e.message); }
+  } catch (e) { ponerError('pla-det', e); }
 }
 
 function cobPlanillaRecibosVivo(vendedor, fecha, celRecibo) {

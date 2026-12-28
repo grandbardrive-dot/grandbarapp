@@ -160,8 +160,9 @@ async function leerPresupuestoMes(mes) {
 // Presupuesto Ventas vigente (equipos y orden; lo usan también Apertura y el Comparativo):
 // el del mes en curso o, si todavía no está, el último mes cargado. Siempre devuelve filas.
 async function leerPresupuesto() {
-  const hojas = await hojasDe(PRESUPUESTO).catch(() => null);
-  if (!hojas) return leerPresupuestoHoja('Presupuesto');   // no se pudo bajar: como antes
+  // Si no se pueden leer los nombres de las hojas, error: pedir una que no existe devuelve la
+  // primera (septiembre) sin avisar, y salían objetivos de otro mes (28/12/2026).
+  const hojas = await hojasDe(PRESUPUESTO);
   const actual = mesActualAR();
   const porMes = hojas.filter(h => mesDeHoja(h) && mesDeHoja(h) <= actual).sort((a, b) => mesDeHoja(b).localeCompare(mesDeHoja(a)));
   return leerPresupuestoHoja(porMes[0] || (hojas.includes('Presupuesto') ? 'Presupuesto' : hojas[0]));
@@ -297,4 +298,4 @@ async function leerActivosMes(mes) {
   return m;
 }
 
-module.exports = { PRESUPUESTO, OBJ_CLIENTES, CLIENTES_ACTIVOS, norm, cod3, entero, ALIAS, esElMismo, csv, leerPresupuesto, leerPresupuestoMes, filaEs, codigoDeFila, leerObjetivoCCC, leerActivosMes, leerListaActivosMes, hojasDe, mesDeHoja, hojasXlsx };
+module.exports = { EQUIPOS_PRESUPUESTO, PRESUPUESTO, OBJ_CLIENTES, CLIENTES_ACTIVOS, norm, cod3, entero, ALIAS, esElMismo, csv, leerPresupuesto, leerPresupuestoMes, filaEs, codigoDeFila, leerObjetivoCCC, leerActivosMes, leerListaActivosMes, hojasDe, mesDeHoja, hojasXlsx };

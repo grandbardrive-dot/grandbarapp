@@ -313,7 +313,7 @@
   // Color del % según avance (brillante para que resalte sobre el fondo oscuro).
   const pcol = pct => pct>=66?'var(--green)':(pct<=33?'var(--red)':'var(--gold)');
   function ring(pct){
-    const R=56, C=2*Math.PI*R, off=C*(1-pct/100);
+    const R=56, C=2*Math.PI*R, off=C*(1-Math.max(0,Math.min(100,pct||0))/100);
     const col = pcol(pct);
     return `<div class="ring"><svg width="132" height="132" viewBox="0 0 132 132">
         <circle cx="66" cy="66" r="${R}" fill="none" stroke="#ffffff22" stroke-width="13"/>
@@ -343,7 +343,7 @@
   const provOf = id => (DATA.proveedores||[]).find(x=>x.id===id);
 
   function miniRing(pct){
-    const R=16,C=2*Math.PI*R,off=C*(1-pct/100);
+    const R=16,C=2*Math.PI*R,off=C*(1-Math.max(0,Math.min(100,pct||0))/100);
     const col=pcol(pct);
     return `<svg class="mini-ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="${R}" fill="none" stroke="#ffffff22" stroke-width="5"/><circle cx="20" cy="20" r="${R}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 20 20)"/></svg>`;
   }
@@ -478,6 +478,9 @@
 
   // Plan Peñaflor (Volumen o CCC): anillo de cumplimiento + barra por línea/canal, y el
   // detalle del nivel (por vendedor / por cuenta / por equipo según el portal).
+  const MES_AVISO=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const mesDeCorte=c=>MES_AVISO[Number(String(c||'').slice(5,7))-1]||'este mes';
+  const avisoObj=t=>`<div class="corte" style="background:var(--amber-soft,#fbf0d9);color:#7a5c10"><b>${t}</b></div>`;
   function planPenaflorHTML(p){
     const w = v => Math.max(0, Math.min(100, Number(v)||0));
     const esCcc = p.unidad==='clientes';
@@ -489,6 +492,7 @@
     const det = filas.length ? `<div class="secT">${esc(p.det.titulo)}</div><div class="vlist">`+filas.map(f=>`<div class="vr ${f.av?'':'cero'}"><div class="vn"><b>${esc(f.nombre)}</b><small>${f.av} de ${f.obj}${esCcc?' clientes':' botellas'}</small></div><div style="display:flex;align-items:center;gap:10px"><div class="vmini"><div class="track"><div class="fill ${clasePct(f.pct)}" style="width:${w(f.pct)}%"></div></div></div><div class="vpct">${f.pct}%</div></div></div>`).join('')+'</div>' : '';
     return `<div class="plan"><div class="body">
         ${p.corte?`<div class="corte">📅 Mes corriente · al ${esc(fFechaCorte(p.corte))}</div>`:''}
+        ${p.sinObjetivo?avisoObj('Falta cargar el objetivo de '+mesDeCorte(p.corte)+' de Peñaflor. Se ve solo lo vendido.'):''}
         <div class="hero">${ring(p.pct)}<div class="heroR">
             <div class="stat"><span class="n">${bigN}</span><span class="l">${esc(bigL)}</span></div>
             <div class="obj">🎯 <b>Objetivo vs. ventas.</b> ${esc(p.detalle||'')}</div>
@@ -530,6 +534,7 @@
     }
     return `<div class="plan"><div class="body">
         ${p.corte?`<div class="corte">📅 Mes corriente · actualizado al ${esc(fFechaCorte(p.corte))}</div>`:''}
+        ${p.cccObj?'':avisoObj('Falta cargar el objetivo de '+mesDeCorte(p.corte)+' del 11T. Se ve solo lo real.')}
         <div class="hero">${ring(p.pct)}<div class="heroR">
             <div class="stat"><span class="n">${p.cccAv}</span><span class="l">clientes de ${p.cccObj} · CCC del 11T</span></div>
             <div class="obj">🎯 <b>Plan 11T de Peñaflor.</b> Clientes con compra (CCC) por canal vs. el objetivo del mes. Se recalcula solo todos los días desde las ventas (no hay que subir Excel).</div>
@@ -546,7 +551,7 @@
     const scope = SCOPE_11T[String(canalKey||'').toLowerCase()] || ['vinotecas','tienda_bebidas','on_premise','on_premise_noche'];
     const ordenar = obj => Object.values(obj)
       .filter(m=>m.av>0||m.obj>0)
-      .map(m=>({ nombre:m.nombre, av:m.av, obj:m.obj, pct: m.obj>0?Math.round(100*m.av/m.obj):(m.av>0?100:0) }))
+      .map(m=>({ nombre:m.nombre, av:m.av, obj:m.obj, pct: m.obj>0?Math.round(100*m.av/m.obj):0 }))
       .sort((a,b)=> (b.obj-a.obj) || (b.av-a.av));
     let real=0, obj=0; const barras=[]; const marcas={}; const grupos=[];
     scope.forEach(c=>{
@@ -564,7 +569,7 @@
       grupos.push({ key:c, label:cc.label||c, marcas:ordenar(porCanal) });
     });
     if(!barras.length) return null;
-    const pct = obj>0?Math.round(100*real/obj):(real>0?100:0);
+    const pct = obj>0?Math.round(100*real/obj):0;
     return { id:'plan11t', tipo:'plan11t', nombre:'Plan 11T',
       detalle:'Clientes con compra (CCC) de las 11 líneas Peñaflor, por canal — automático',
       pct, cccAv:real, cccObj:obj, clientesAv:real, clientesObj:obj,
@@ -589,6 +594,7 @@
     }).join('');
     return `<div class="plan"><div class="body">
         ${p.corte?`<div class="corte">📅 Mes corriente · al ${esc(fFechaCorte(p.corte))}</div>`:''}
+        ${p.objetivosViejos?avisoObj('Los objetivos y los mandatorios son los de '+mesDeCorte(p.objetivosDe)+': todavía no se cargaron los de '+mesDeCorte(p.corte)+'. Los porcentajes comparan contra esos.'):''}
         <div class="hero">${ring(p.pct)}<div class="heroR">
             <div class="stat"><span class="n">${p.avanceTotal}</span><span class="l">unidades de ${p.targetTotal} · surtido total</span></div>
             <div class="obj">🎯 <b>Objetivo global del mes</b> (Mendoza + San Luis, sin separar por vendedor). Promedios: surtido <b>${r.prom_surtido||0}%</b> · clientes <b>${r.prom_clientes||0}%</b> · mes transcurrido ${r.avance_mes||0}%.</div>
@@ -716,12 +722,14 @@
     const src = LOGOS[String(prov.id||'').toLowerCase()];
     return src ? `<img src="${esc(src)}" alt="${esc(prov.nombre)}">` : `<span class="brandname">${esc(prov.nombre)}</span>`;
   }
+  const sinObjPlan=p=>p.sinObjetivo||(p.tipo==='plan11t'&&!p.cccObj);
   function provCard(prov){
     const pct=(prov.cardPct!=null?prov.cardPct:provPct(prov)), n=(prov.planes||[]).length;
+    const sinO=n>0&&prov.planes.every(sinObjPlan);
     return `<button class="tcard" onclick="irProv('${esc(prov.id)}')">
       <div class="logoBanner">${provBrand(prov)}</div>
       <div class="subc">${prov.final?'Terminado · resultado final':`${n} ${n===1?'plan':'planes'}`}</div>
-      <div class="foot">${miniRing(pct)}<div><div class="pctbig countup" style="color:${pcol(pct)}" data-count="${pct}" data-suffix="%">${pct}%</div><div class="pl">cumplimiento</div></div><span class="go">Ver planes ›</span></div>
+      <div class="foot">${miniRing(pct)}<div><div class="pctbig countup" style="color:${pcol(pct)}" ${sinO?'':`data-count="${pct}" data-suffix="%"`}>${sinO?'—':pct+'%'}</div><div class="pl">${sinO?'sin objetivo cargado':'cumplimiento'}</div></div><span class="go">Ver planes ›</span></div>
     </button>`;
   }
   function planCard(prov,p){
@@ -740,7 +748,7 @@
       <div class="th">${provLogo(prov)}
         <div><div class="nm">${esc(p.nombre)}</div><div class="sub">${esc(prov.nombre)}</div></div></div>
       <div style="font-size:12.5px;color:var(--muted);line-height:1.4">${esc(p.detalle)}</div>
-      <div class="foot">${miniRing(p.pct||0)}<div><div class="pctbig countup" style="color:${pcol(p.pct||0)}" data-count="${p.pct||0}" data-suffix="%">${p.pct||0}%</div><div class="pl">${esc(p.final&&!/^Terminado/.test(sub)?'Terminado · '+sub:sub)}</div></div><span class="go">Ver ›</span></div>
+      <div class="foot">${miniRing(p.pct||0)}<div><div class="pctbig countup" style="color:${pcol(p.pct||0)}" ${sinObjPlan(p)?'':`data-count="${p.pct||0}" data-suffix="%"`}>${sinObjPlan(p)?'—':(p.pct||0)+'%'}</div><div class="pl">${esc(p.final&&!/^Terminado/.test(sub)?'Terminado · '+sub:sub)}</div></div><span class="go">Ver ›</span></div>
     </button>`;
   }
 
@@ -846,7 +854,7 @@
         <div class="crumb">Incentivos › <b>${esc(prov.nombre)}</b> · elegí un plan</div>
         <div class="grid">${cards}</div>`; window.scrollTo(0,0); return;
     }
-    cont.innerHTML=`<div class="grid">${provs.map(provCard).join('')}</div>`;
+    cont.innerHTML=((DATA.avisos||[]).length?avisoObj('No se pudo leer: '+esc(DATA.avisos.join(', '))+'. Actualizá la página en unos minutos.'):'')+`<div class="grid">${provs.map(provCard).join('')}</div>`;
   }
 
   // Vendedores: sus planes de proveedores (Peñaflor, Séptima, ON trade). El Torneo Doña Paula
@@ -905,6 +913,7 @@
     const avanceTotal=(t.malibu.av+t.beef.av), targetTotal=(t.malibu.obj+t.beef.obj);
     const plan = { id:'ontrade', tipo:'ontrade', nombre: rep.nombre||'Malibu + Beefeater · ON Trade',
       detalle:'Clientes con compra de Malibu / Beefeater Familia por vendedor (Oct–Dic)',
+      final:!!rep.final, desde:rep.desde, hasta:rep.hasta,
       filas, malibu:{av:t.malibu.av,obj:t.malibu.obj}, beef:{av:t.beef.av,obj:t.beef.obj},
       avanceTotal, targetTotal, pct: targetTotal?Math.round(100*avanceTotal/targetTotal):0 };
     // Donde esté el ontrade actual (lo arma incentivos.js scopeado), o en Pernod.
@@ -964,7 +973,7 @@
       const r = await fetch('/.netlify/functions/incentivos', { headers:{ Authorization:'Bearer '+TOKEN } });
       const d = await r.json();
       if(!r.ok) throw new Error(d.error||('Error '+r.status));
-      try{ await Promise.all([ sumar11t(d), sumarSeptimaClientes(d), sumarExhibidores(d), sumarOntrade(d), sumarCampariSinVenta(d) ]); }catch(e){}
+      await Promise.allSettled([ sumar11t(d), sumarSeptimaClientes(d), sumarExhibidores(d), sumarOntrade(d), sumarCampariSinVenta(d) ]);
       render(d);
     }catch(e){ $('#cont').innerHTML = '<div class="empty">No se pudieron cargar los planes.<br>'+esc(e.message||e)+'</div>'; }
   }

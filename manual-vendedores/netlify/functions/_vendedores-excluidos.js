@@ -19,8 +19,9 @@
 // ============================================================
 const ARCHIVO = '1KXeCnIsY4seLsYGir5ZLAoZrQ5oegEbW';   // Vendedores Excluidos.xlsx (SHARE)
 const URL_CSV = 'https://docs.google.com/spreadsheets/d/' + ARCHIVO + '/gviz/tq?tqx=out:csv';
-// Si Drive no responde y no hay nada leído en esta instancia: la lista del archivo al 25/11/2026.
-const RESPALDO = ['001', '003', '009', '018', '019', '020', '021', '022', '023', '034', '035', '036', '040', '042', '044', '045'];
+// Si Drive no responde y no hay nada leído en esta instancia: la copia que guarda sync-ventas-cron en
+// la base cada 20 minutos y, si tampoco, la lista del archivo al 28/12/2026.
+const RESPALDO = ['001', '002', '003', '009', '018', '019', '020', '021', '022', '023', '030', '034', '035', '036', '040', '042', '044', '045'];
 const cod3 = c => { const s = String(c == null ? '' : c).trim(); return /^\d{1,3}$/.test(s) ? s.padStart(3, '0') : s; };
 
 function partirLinea(l) {
@@ -54,6 +55,13 @@ async function leerArchivo() {
   return lista;
 }
 
+async function deLaBase() {
+  const k = process.env.MANUAL_SERVICE_ROLE || process.env.MANUAL_ANON_KEY || 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
+  const r = await fetch('https://fzaxwuuodseyyinveknn.supabase.co/rest/v1/vendedores?excluido=is.true&select=codigo,nombre', { headers: { apikey: k, Authorization: 'Bearer ' + k } });
+  const l = r.ok ? await r.json() : [];
+  return l.map(x => ({ codigo: cod3(x.codigo), nombre: x.nombre || '' }));
+}
+
 let CACHE = { t: 0, lista: null };
 // [{ codigo: '019', nombre: 'Analía Roldan' }, …] tal como está en el archivo. Caché de 10 minutos.
 async function listaExcluidos() {
@@ -62,7 +70,10 @@ async function listaExcluidos() {
     CACHE = { t: Date.now(), lista: await leerArchivo() };
   } catch (e) {
     console.error('vendedores-excluidos: no se pudo leer el archivo de Drive', String(e && e.message || e));
-    if (!CACHE.lista) return RESPALDO.map(codigo => ({ codigo, nombre: '' }));
+    if (!CACHE.lista) {
+      const copia = await deLaBase().catch(() => []);
+      return copia.length ? copia : RESPALDO.map(codigo => ({ codigo, nombre: '' }));
+    }
   }
   return CACHE.lista;
 }

@@ -871,7 +871,7 @@ exports.handler = async (event) => {
           };
         }
         let convivencia = null;
-        const p5 = equipo.length ? await require('./incentivos.js').plan5T(equipo.map(u => String(u.codigo_vendedor)), nombreDeCod, 'todo', { sinDeuda: true }) : null;
+        const p5 = equipo.length ? await require('./incentivos.js').plan5T(equipo.map(u => String(u.codigo_vendedor)), nombreDeCod, 'todo', { sinDeuda: true }).catch(() => null) : null;
         if (p5) {
           Object.values(p5.periodos).forEach(per => per.porVendedor.forEach(x => { delete x.noComprVencida; }));
           convivencia = { marcas: p5.marcas, periodos: p5.periodos };

@@ -33,7 +33,9 @@ async function calcular() {
 
   // Clientes por vendedor/producto (RPC Manual)
   const rc = await fetch(MAN_URL + '/rest/v1/rpc/ontrade_clientes', { method: 'POST', headers: manKey(), body: JSON.stringify({ desde, hasta }) });
-  const cli = await rc.json().catch(() => []);
+  const cli = await rc.json().catch(() => null);
+  if (!rc.ok || !Array.isArray(cli)) throw new Error('No se pudieron leer las compras de Malibu y Beefeater.');
+  if (!Array.isArray(objRows) || !objRows.length) throw new Error('No se pudieron leer los objetivos de ON Trade.');
 
   const V = {}; // codigo -> fila
   const get = (cod, nombre) => {

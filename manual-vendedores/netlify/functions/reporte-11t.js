@@ -15,17 +15,19 @@ const CANALES = ['vinotecas', 'tienda_bebidas', 'on_premise', 'on_premise_noche'
 const CANAL_L = { vinotecas: 'Vinotecas', tienda_bebidas: 'Tienda de Bebidas', on_premise: 'On Premise', on_premise_noche: 'On Premise Noche' };
 const CANAL_SUB = { vinotecas: 'OFF · 1+1', tienda_bebidas: 'OFF · 1+1', on_premise: 'ON · Restaurantes y Hoteles', on_premise_noche: 'ON · Bares y Discos' };
 
-const alc = (r, o) => (o > 0 ? Math.round((r / o) * 100) : (r > 0 ? 100 : 0));
+// Sin objetivo cargado no hay alcance (null): antes daba 100% y parecía cumplido (28/12/2026).
+const alc = (r, o) => (o > 0 ? Math.round((r / o) * 100) : null);
 
 exports.handler = async (event) => {
   const headers = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8' };
   try {
     const q = (event && event.queryStringParameters) || {};
-    const hoy = new Date();
+    const hoy = new Date(Date.now() - 3 * 3600 * 1000);   // hora de Argentina
 
     // ---- Evolución: todos los meses cargados (para comparar mes a mes) ----
     if (q.evolucion) {
       const rr = await fetch(SB_URL + '/rest/v1/penaflor_11t_reporte?select=mes,data,actualizado&order=mes.asc', { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY } });
+      if (!rr.ok) throw new Error('No se pudo leer el reporte 11T.');
       const all = await rr.json().catch(() => []);
       const meses = (Array.isArray(all) ? all : []).map((row) => {
         const ccc = (row.data && row.data.ccc) || {};
@@ -41,6 +43,7 @@ exports.handler = async (event) => {
     const mes = /^\d{4}-\d{2}$/.test(q.mes || '') ? q.mes : (hoy.getUTCFullYear() + '-' + String(hoy.getUTCMonth() + 1).padStart(2, '0'));
 
     const r = await fetch(SB_URL + '/rest/v1/penaflor_11t_reporte?mes=eq.' + mes + '&select=data,filas,actualizado', { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY } });
+    if (!r.ok) throw new Error('No se pudo leer el reporte 11T.');
     const rows = await r.json().catch(() => []);
     const row = Array.isArray(rows) ? rows[0] : null;
 

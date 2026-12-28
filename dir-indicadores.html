@@ -73,7 +73,7 @@
 <script src="assets/auth-persist.js?v=2"></script>
 <script src="assets/dir-nav.js?v=10"></script>
 <script src="assets/dir-notif.js?v=2"></script>
-<script src="assets/cobranzas.js?v=65"></script>
+<script src="assets/cobranzas.js?v=66"></script>
 <script>
 (function(){
   const HUB={url:"https://xqhyemccbwmzxqzkrtwa.supabase.co",key:"sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc"};
@@ -93,9 +93,13 @@
   }
 
   function pintar(D){
-    const cur=D.filas.find(f=>f.actual)||D.filas[0];
+    // Los primeros 7 días del mes casi no hay ventas y el plazo da cualquier cosa: arriba queda el
+    // último mes cerrado, y el mes en curso se sigue viendo en las tablas.
+    const act=D.filas.find(f=>f.actual), cerr=D.filas.find(f=>!f.actual&&f.plazo_pago!=null);
+    const cur=(act&&cerr&&Number(D.hoy.slice(8,10))<=7)?cerr:(act||D.filas[0]);
     const enCurso=cur&&cur.actual;
-    $('sub').textContent=enCurso?(mesNom(cur.mes)+' al '+dm(D.hoy)+' y cierre de cada mes.'):'Cierre de cada mes.';
+    $('sub').textContent=enCurso?(mesNom(cur.mes)+' al '+dm(D.hoy)+' y cierre de cada mes.'):(cur?mesNom(cur.mes)+' cerrado':'Cierre')+' y cierre de cada mes.';
+    const dCh=D.fuentes.cheques_al?Math.round((new Date(D.hoy)-new Date(D.fuentes.cheques_al))/864e5):0, chViejo=dCh>7?dCh:0;
     let h='';
 
     // ── Cobranzas ──
@@ -105,7 +109,7 @@
       +kpi('Plazo medio estimado hasta la acreditación',cur&&cur.plazo_acreditacion!=null?dias(cur.plazo_acreditacion)+'<small>días</small>':'—',
         '(Saldo promedio de clientes + cheques en cartera sin acreditar) ÷ ventas del mes × días.')
       +kpi('Cheques en cartera sin acreditar',$M(D.ahora.cheques_cartera),
-        (D.cheques?D.cheques.cantidad+' cheques':'')+(D.fuentes.cheques_al?' · planilla al '+dm(D.fuentes.cheques_al):''))
+        (D.cheques?D.cheques.cantidad+' cheques':'')+(D.fuentes.cheques_al?' · planilla al '+dm(D.fuentes.cheques_al):'')+(chViejo?'. <b>Hace '+chViejo+' días que no se sube el listado: faltan los cheques nuevos.</b>':''))
       +'</div>';
 
     const fila=f=>{
@@ -121,7 +125,7 @@
       +(conAst?'<div class="nota">* Con el saldo al corte: el primer corte guardado es el del '+dm(D.primerCorte||D.hoy)+'.</div>':'')+'</div>';
 
     if(D.semanas&&D.semanas.length){
-      h+='<div class="card"><div class="c-h"><div class="t">Semana a semana <small>'+esc(mesNom(cur.mes))+'</small></div></div><div class="tw"><table class="t"><thead><tr><th>Al</th><th class="n">Saldo clientes</th><th class="n">Cheques en cartera</th><th class="n">Ventas del mes a la fecha</th><th class="n">Hasta el pago</th><th class="n">Hasta la acreditación</th></tr></thead><tbody>'
+      h+='<div class="card"><div class="c-h"><div class="t">Semana a semana <small>'+esc(mesNom(D.hoy.slice(0,7)))+'</small></div></div><div class="tw"><table class="t"><thead><tr><th>Al</th><th class="n">Saldo clientes</th><th class="n">Cheques en cartera</th><th class="n">Ventas del mes a la fecha</th><th class="n">Hasta el pago</th><th class="n">Hasta la acreditación</th></tr></thead><tbody>'
         +D.semanas.map(s=>'<tr><td>'+dm(s.fecha)+'</td><td class="n">'+$M(s.fin&&s.fin.saldo_clientes)+'</td><td class="n">'+$M(s.fin&&s.fin.cheques_cartera)+'</td><td class="n">'+$M(s.ventas)+'</td><td class="n d">'+dias(s.plazo_pago)+'</td><td class="n d">'+dias(s.plazo_acreditacion)+'</td></tr>').join('')
         +'</tbody></table></div></div>';
     }

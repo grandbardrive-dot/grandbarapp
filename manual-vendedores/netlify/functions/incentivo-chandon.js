@@ -29,6 +29,9 @@ const PROVEEDOR = { id: 'chandon', nombre: 'Chandon', color: '#B08D57' };
 const CONFIG = {
   id: 'chandon_mes',
   nombre: 'Plan Chandon · Mes corriente',
+  // Mes de los objetivos de abajo. Si no es el que corre, la pantalla lo avisa: al cargar los
+  // objetivos nuevos hay que cambiarlo también acá.
+  mes_objetivos: '2026-11',
   detalle: 'Surtido (unidades) y clientes con compra por grupo de productos, contra el objetivo del mes.',
 
   // Familias BODEGA CHANDON (0118) y CHANDON (0252), por prefijo de código de artículo.
@@ -285,6 +288,8 @@ function calcular(filas, periodo, conDetalle) {
     nombre: CONFIG.nombre,
     detalle: CONFIG.detalle,
     corte: periodo.hasta,
+    objetivosDe: CONFIG.mes_objetivos,
+    objetivosViejos: CONFIG.mes_objetivos !== periodo.hasta.slice(0, 7),
     periodo,
     resumen,
     grupos,

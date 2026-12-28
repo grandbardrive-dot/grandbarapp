@@ -98,7 +98,7 @@ exports.handler = async (event) => {
     // por mes desde el 01/12/2026); si la planilla no lo tiene, lo guardado ese mes.
     // Mes pasado: los activos salen de lo guardado ese mes.
     const guardado = enCurso ? null : await HIST.leerMes(mes).catch(e => { avisos.push('No se pudo leer el historial: ' + e.message); return null; });
-    let presuDelArchivo = false, cccDelArchivo = false, conObjBotellas = true, conObjCCC = true, activosDelArchivo = false;
+    let presuDelArchivo = false, cccDelArchivo = false, conObjBotellas = true, conObjCCC = true, errObjCCC = false, activosDelArchivo = false;
 
     const [vendedores, presupuesto, objCCC, ventas, activos] = await Promise.all([
       man('vendedores?select=codigo,nombre').then(r => r.ok ? r.json() : []).catch(() => []),
@@ -116,7 +116,7 @@ exports.handler = async (event) => {
         if (guardado && guardado.obj_ccc && Object.keys(guardado.obj_ccc).length) return guardado.obj_ccc;
         conObjCCC = false;
         return {};
-      })().catch(() => { conObjCCC = false; avisos.push('No se pudo leer "Objetivo CCC": los objetivos de clientes quedan en blanco.'); return {}; }),
+      })().catch(() => { conObjCCC = false; errObjCCC = true; avisos.push('No se pudo leer "Objetivo CCC": los objetivos de clientes quedan en blanco.'); return {}; }),
       man('rpc/reporte_diario_mes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_desde: desde, p_hasta: hasta }) })
         .then(async r => { if (!r.ok) throw new Error('ventas ' + r.status); return r.json(); }),
       !enCurso ? (async () => {
@@ -183,7 +183,7 @@ exports.handler = async (event) => {
     return json(200, {
       mes, meses, en_curso: enCurso, desde, hasta,
       sin_obj_botellas: !conObjBotellas,   // ese mes no tiene objetivos de vinos y spirits (ni en la planilla ni guardados)
-      sin_obj_ccc: !conObjCCC,             // ídem objetivos de clientes con compra
+      sin_obj_ccc: !conObjCCC && !errObjCCC,             // ídem objetivos de clientes con compra
       activos_al: enCurso ? hoyAR : activosDelArchivo ? null : ((guardado && guardado.activos && guardado.activos_al) || null),
       activos_planilla: activosDelArchivo,   // mes cerrado con sus activos de "Clientes activos.xlsx"
       // Hay lista de clientes activos para bajar (mes cerrado, y quien mira puede): la del archivo

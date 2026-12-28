@@ -74,7 +74,7 @@ exports.handler = async (event) => {
     const meses = [];
     for (let m = PRIMER_MES; m <= mesHoy; ) { meses.push(m); const [y, mm] = m.split('-').map(Number); m = mm === 12 ? (y + 1) + '-01' : y + '-' + p2(mm + 1); }
     const ultimos = meses.slice(-12);
-    const hub = p => fetch(HUB_URL + '/rest/v1/' + p, { headers: { apikey: srole, Authorization: 'Bearer ' + srole } }).then(r => r.ok ? r.json() : []).catch(() => []);
+    const hub = p => fetch(HUB_URL + '/rest/v1/' + p, { headers: { apikey: srole, Authorization: 'Bearer ' + srole } }).then(r => { if (!r.ok) throw new Error('No se pudieron leer los cierres guardados.'); return r.json(); });
     const [cortes, vivo, ...ventasMes] = await Promise.all([
       hub('indicadores_cortes?select=fecha,' + CAMPOS.join(',') + '&fecha=gte.' + mesAnterior(ultimos[0]) + '-01&order=fecha.asc'),
       tomarCorte(),

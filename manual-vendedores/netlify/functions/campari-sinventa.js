@@ -72,8 +72,9 @@ async function calcular() {
 
   // 2) Compradores de Campari (cualquiera de las 5 marcas), del RPC cobertura_5t (trimestre en curso).
   let rows = [];
-  try { rows = await (await man('rpc/cobertura_5t', { method: 'POST', body: '{}' })).json(); } catch (e) {}
-  if (!Array.isArray(rows)) rows = [];
+  try { rows = await (await man('rpc/cobertura_5t', { method: 'POST', body: '{}' })).json(); } catch (e) { rows = null; }
+  // Sin las compras, todos saldrían como "no compró".
+  if (!Array.isArray(rows)) throw new Error('No se pudieron leer las compras de Campari.');
   const compro3m = new Set(); const comproMes = new Set();
   rows.forEach(r => {
     const k = String(r.cliente_codigo);

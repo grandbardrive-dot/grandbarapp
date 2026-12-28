@@ -104,7 +104,8 @@ exports.handler = async (event) => {
       const filas = [], tam = 1000;
       for (let desde = 0; desde < tope; desde += tam) {
         const r = await cob(path, { headers: { 'Range-Unit': 'items', Range: desde + '-' + (desde + tam - 1) } });
-        if (!r.ok) break;
+        // Una página que falla es error, no "hasta acá llegó": si no, los totales salen más chicos.
+        if (!r.ok) { if (r.status === 416) break; throw new Error('No se pudieron leer todos los datos de Cobranzas. Probá de nuevo.'); }
         const lote = await r.json();
         if (!Array.isArray(lote) || !lote.length) break;
         filas.push(...lote);
@@ -534,7 +535,7 @@ exports.handler = async (event) => {
       if (!SOLO_MIRA.includes(rol)) return json(403, { error: 'Este cuadro es del panel de Dirección.' });
       const [rDet, cuentas] = await Promise.all([
         cob('rpc/cc_detalle_clientes', { method: 'POST', body: '{}' }),
-        leerTodo('cuentas_cubo?select=codigo,vendedor&order=codigo'),
+        leerTodo('cuentas_cubo?select=codigo,vendedor&order=codigo' + (VIG ? '&' + VIG : '')),
       ]);
       const det = rDet.ok ? await rDet.json() : null;
       if (!det || !Array.isArray(det.clientes) || !cuentas.length) return json(502, { error: 'No se pudo leer la cartera.' });
@@ -552,15 +553,19 @@ exports.handler = async (event) => {
       const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
       const d0 = new Date(hoy.slice(0, 7) + '-01T12:00:00Z'); d0.setUTCMonth(d0.getUTCMonth() - 2);
       const desde = d0.toISOString().slice(0, 10) < '2026-11-01' ? '2026-11-01' : d0.toISOString().slice(0, 10);
-      const [rBase, cuentas, cheques] = await Promise.all([
+      const [rBase, cuentas, vigentes, cheques] = await Promise.all([
         cob('rpc/cc_pago_efectivo_base', { method: 'POST', body: JSON.stringify({ p_desde: desde }) }),
         leerTodo('cuentas_cubo?select=codigo,vendedor&order=codigo'),
+        leerTodo('cuentas_cubo?select=codigo&order=codigo' + (VIG ? '&' + VIG : '')),
         chequesRecibidos().catch(() => null),
       ]);
       const base = rBase.ok ? await rBase.json() : null;
       if (!base || !Array.isArray(base.recibos) || !cuentas.length) return json(502, { error: 'No se pudieron leer los recibos.' });
       const vendedorDe = {};
       cuentas.forEach(c => { vendedorDe[String(c.codigo || '').trim()] = String(c.vendedor || '').trim(); });
+      // Lo cobrado es de todos; la deuda vencida, solo de las cuentas vigentes en CUBO, como el Inicio.
+      const vig = new Set(vigentes.map(c => String(c.codigo || '').trim()));
+      if (Array.isArray(base.deuda)) base.deuda = base.deuda.filter(x => vig.has(String(x[0]).trim()));
       return json(200, { hoy: base.hoy, ...armarPagoEfectivo(base, cheques, vendedorDe) });
     }
 
@@ -628,7 +633,7 @@ exports.handler = async (event) => {
         else { a.sinAprobar++; a.pendiente += MEDIOS.reduce((s, m) => s + (Number(r[m]) || 0), 0); }
       });
       filas = filas.map(e => { const a = pc[e.vendedor + '|' + e.fecha_rendicion] || {}; return { ...e, procesadas: a.procesadas || 0, aprobado: a.aprobado || {}, sinAprobar: a.sinAprobar || 0, pendiente: a.pendiente || 0 }; });
-      return json(200, { filas });
+      return json(200, { filas, tope: filas.length >= 400 ? 400 : null });
     }
     // Detalle de una planilla (filas + envío) de un vendedor y día.
     if (que === 'planilla-det') {
@@ -701,9 +706,11 @@ exports.handler = async (event) => {
     if (que === 'supervision') {
       const desdeDias = Math.max(1, parseInt(p.dias || '30', 10) || 30);
       const desde = new Date(Date.now() - desdeDias * 86400000).toISOString();
-      const comps = (await leerTodo('comprobantes?select=id,cliente_id,estado,monto,fecha_pago,procesado_por,procesado_at,revisado_por,revisado_at,created_at,tipo'
-        + '&tipo=eq.cliente&created_at=gte.' + desde + '&order=created_at.desc'))
+      // Los que siguen sin cerrar entran siempre: los más viejos son justo los que hay que ver.
+      const todosC = (await leerTodo('comprobantes?select=id,cliente_id,estado,monto,fecha_pago,procesado_por,procesado_at,revisado_por,revisado_at,created_at,tipo'
+        + '&tipo=eq.cliente&or=(created_at.gte.' + desde + ',estado.eq.pendiente,estado.eq.procesado,estado.is.null)&order=created_at.desc,id'))
         .filter(c => !Z || Z.cliOk(c.cliente_id));
+      const comps = todosC.filter(c => new Date(c.created_at) >= new Date(desde));
 
       const num  = v => Number(v || 0);
       const prom = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
@@ -718,8 +725,8 @@ exports.handler = async (event) => {
       });
 
       // Dónde está parado cada uno: esperando al vendedor o esperando a tesorería.
-      const conVendedor  = comps.filter(c => (c.estado || 'pendiente') === 'pendiente');
-      const conTesoreria = comps.filter(c => c.estado === 'procesado');
+      const conVendedor  = todosC.filter(c => (c.estado || 'pendiente') === 'pendiente');
+      const conTesoreria = todosC.filter(c => c.estado === 'procesado');
 
       // Tramo 1: lo que tarda el vendedor en confirmar.
       const pasados = comps.filter(c => c.procesado_at && c.created_at);

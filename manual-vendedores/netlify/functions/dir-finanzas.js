@@ -108,7 +108,7 @@ async function efectivo() {
 
 // ── Cheques en cartera ─────────────────────────────────────────────────────
 async function cheques() {
-  const { lista } = await chequesEnCartera();
+  const { lista, ultimaRecepcion } = await chequesEnCartera();
   const s = semanaActual(), hoy = iso(s.hoy), hasta = iso(s.hasta);
   let total = 0, semana = 0, atrasados = 0, nSemana = 0, nAtras = 0;
   lista.forEach(({ acr, imp }) => {
@@ -117,7 +117,7 @@ async function cheques() {
     if (acr < hoy) { atrasados += imp; nAtras++; }
     else if (acr <= hasta) { semana += imp; nSemana++; }
   });
-  return { total, semana, cantidadSemana: nSemana, atrasados, cantidadAtrasados: nAtras };
+  return { total, semana, cantidadSemana: nSemana, atrasados, cantidadAtrasados: nAtras, al: ultimaRecepcion };
 }
 
 // ── Pagos a proveedores ────────────────────────────────────────────────────

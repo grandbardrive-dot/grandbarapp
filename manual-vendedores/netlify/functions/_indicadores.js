@@ -72,13 +72,15 @@ async function pagos() {
     if (monto(r[1]) != null && monto(r[7]) != null && !/\//.test(String(r[4] || ''))) { aPagar = monto(r[1]); break; }
   }
   // Echeqs: las columnas "Entregado a" e "Importe" a la derecha del resumen.
-  const iEnt = cab.findIndex(c => /entregado a/i.test(c));
-  const iImp = iEnt >= 0 ? iEnt + 1 : -1;
+  // Las columnas se buscan por su título: el 01/12/2026 "Importe" pasó a estar a la izquierda.
+  const iEnt = cab.findIndex(c => /^\s*entregado( a)?\s*$/i.test(c));
+  const iImp = iEnt < 0 ? -1 : [iEnt - 1, iEnt + 1].find(i => /^\s*importe\s*$/i.test(cab[i] || '')) ?? -1;
+  const iDes = cab.findIndex(c => /^\s*descripci/i.test(c));
   let echeqs = null, cantidad = 0;
-  if (iEnt >= 0) {
+  if (iEnt >= 0 && iImp >= 0) {
     const filaTot = f.find(r => /^total$/i.test(String(r[iEnt] || '').trim()));
     let suma = 0;
-    f.slice(1).forEach(r => { const n = String(r[iEnt] || '').trim(); if (n && !/^total$/i.test(n)) { const m = monto(r[iImp]); if (m != null) { suma += m; cantidad++; } } });
+    f.slice(1).forEach(r => { const n = String(r[iEnt] || '').trim(); if (n && !/^total$/i.test(n) && !(iDes >= 0 && /anulado/i.test(r[iDes] || ''))) { const m = monto(r[iImp]); if (m != null) { suma += m; cantidad++; } } });
     echeqs = filaTot ? monto(filaTot[iImp]) : (cantidad ? suma : null);
   }
   return { aPagar, echeqs, cantidadEcheqs: cantidad, fechaResumen };
@@ -90,8 +92,9 @@ async function saldoClientes() {
   if (!k) throw new Error('Falta COBRANZAS_SERVICE_ROLE');
   const cob = (p, o = {}) => fetch(COB_URL + '/rest/v1/' + p, { ...o, headers: { apikey: k, Authorization: 'Bearer ' + k, ...(o.headers || {}) } });
   const vig = await filtroVigentes(cob);
-  const filas = await traerTodo(cob, 'cuentas_cubo?select=saldo&order=codigo.asc' + (vig ? '&' + vig : ''));
-  const lista = Array.isArray(filas) ? filas : [];
+  const filas = await traerTodo(cob, 'cuentas_cubo?select=saldo&order=codigo.asc' + (vig ? '&' + vig : ''), 20000, true);
+  const lista = filas;
+  if (!lista.length) throw new Error('No se pudieron leer las cuentas corrientes.');
   return { saldo: lista.reduce((s, c) => s + (Number(c.saldo) || 0), 0), cuentas: lista.length };
 }
 

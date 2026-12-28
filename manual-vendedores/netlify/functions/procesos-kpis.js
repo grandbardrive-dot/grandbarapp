@@ -44,6 +44,7 @@ function habiles(mes, hoy) {
   return out;
 }
 
+const { traerTodo } = require('./_paginar');
 exports.handler = async (event) => {
   try {
     const srole = process.env.HUB_SERVICE_ROLE;
@@ -112,8 +113,10 @@ exports.handler = async (event) => {
       const ncList = await cob('notas_credito?fecha=eq.' + qp.dia + '&select=numero,total,factura_ref&order=numero.asc&limit=200');
       const nc = Array.isArray(ncList) ? ncList : [];
       const ncTotal = nc.reduce((a, x) => a + (Number(x.total) || 0), 0);
-      const vc = await man('ventas_cliente?fecha=eq.' + qp.dia + '&select=importe&limit=20000');
-      const ventaTotal = (Array.isArray(vc) ? vc : []).reduce((a, x) => a + (Number(x.importe) || 0), 0);
+      // Un día puede pasar de mil renglones y la base corta ahí sin avisar.
+      const vc = await traerTodo((p, o) => fetch(MAN_URL + '/rest/v1/' + p, { headers: { apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY, ...((o && o.headers) || {}) } }),
+        'ventas_cliente?fecha=eq.' + qp.dia + '&select=importe&order=cliente_codigo,sku,vendedor,importe', 20000, true);
+      const ventaTotal = vc.reduce((a, x) => a + (Number(x.importe) || 0), 0);
       const facturas = Math.max(0, compr - nc.length);   // comprobantes útiles = FA + NC
 
       return json(200, { usuario_id: qp.usuario, nombre: u.nombre, fecha: qp.dia, tareas,

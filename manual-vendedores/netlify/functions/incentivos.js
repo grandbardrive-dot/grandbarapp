@@ -91,8 +91,9 @@ async function plan5T(codigos, nombreDeCod, alcance, op) {
   // filtrar por miles de códigos hacía timeout (Luciana/Dirección ven toda la empresa). Acá se
   // filtra en memoria contra `clientes`. (Fix 19/11/2026)
   let rows = [];
-  try { rows = await (await man('rpc/cobertura_5t', { method: 'POST', body: '{}' })).json(); } catch (e) {}
-  if (!Array.isArray(rows)) rows = [];
+  try { rows = await (await man('rpc/cobertura_5t', { method: 'POST', body: '{}' })).json(); } catch (e) { rows = null; }
+  // Sin las compras, todos los clientes salían como "no compró": mejor avisar (28/12/2026).
+  if (!Array.isArray(rows)) throw new Error('No se pudieron leer las compras de Campari.');
   const porCli = {}; rows.forEach(r => { porCli[r.cliente_codigo] = { aperol: r.aperol, campari: r.campari, cynar: r.cynar, skyy_vodka: r.skyy_vodka, skyy_inf: r.skyy_inf, others: r.others }; });
 
   // Deuda vencida (cuenta corriente) por cliente, del sistema de Cobranzas
@@ -108,7 +109,7 @@ async function plan5T(codigos, nombreDeCod, alcance, op) {
       (Array.isArray(ccc) ? ccc : []).forEach(r => vencidos.add(String(r.codigo)));
     }
   } catch (e) {}
-  const d = new Date();
+  const d = new Date(Date.now() - 3 * 3600 * 1000);   // hora de Argentina
   const mesDesde = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-01';
 
   function armar(okFecha) {
@@ -216,12 +217,14 @@ async function penaflor(hub, perfil) {
     id: 'volumen', tipo: 'penaflor', nombre: 'Volumen', unidad: 'botellas',
     detalle: 'Botellas vendidas vs. objetivo, por línea de producto.',
     corte: d.corte, barras: volBar, avanceTotal: volA, targetTotal: volT, pct: pI(volA, volT),
+    sinObjetivo: !(volT > 0),
     det: { titulo: detTit, filas: det('vol') },
   };
   const planCcc = {
     id: 'ccc', tipo: 'penaflor', nombre: 'Clientes con compra', unidad: 'clientes',
     detalle: 'Clientes que compraron Peñaflor vs. objetivo, por canal.',
     corte: d.corte, barras: cccBar, pct: pI(cccA, cccT), cccAv: cccA, cccObj: cccT,
+    sinObjetivo: !(cccT > 0),
     det: { titulo: detTit, filas: det('ccc') },
   };
   return { id: 'penaflor', nombre: 'Peñaflor', color: '#7A1F2B', cardPct: pI(volA, volT), nivel, actualizado: d.actualizado, planes: [planVol, planCcc] };
@@ -301,7 +304,8 @@ async function ontrade(hub, perfil, fin) {
   let av = [];
   // Terminado: el avance congelado al cierre (no se recalcula con la cartera de hoy).
   if (fin && Array.isArray(fin.avance)) av = fin.avance;
-  else { try { av = await (await man('rpc/ontrade_avance', { method: 'POST', body: JSON.stringify({ desde, hasta }) })).json(); } catch (e) {} }
+  else { try { av = await (await man('rpc/ontrade_avance', { method: 'POST', body: JSON.stringify({ desde, hasta }) })).json(); } catch (e) { av = null; } }
+  if (!Array.isArray(av)) throw new Error('No se pudo leer el avance de ON Trade.');
   const avMap = {}; (Array.isArray(av) ? av : []).forEach(r => { (avMap[r.cod] = avMap[r.cod] || {})[r.producto] = num(r.clientes); });
   const vmap = {};
   objRows.forEach(r => { const v = vmap[r.vendedor_codigo] || (vmap[r.vendedor_codigo] = { codigo: r.vendedor_codigo, nombre: r.vendedor_nombre || r.vendedor_codigo, obj: {} }); v.obj[r.producto] = num(r.objetivo); });
@@ -376,7 +380,7 @@ exports.handler = async (event) => {
     const codigos = equipo.map(v => String(v.codigo_vendedor));
 
     const base = { nombre: perfil.nombre, region: perfil.region, canal: perfil.canal, alcance: esSup ? 'equipo' : (esVendedor ? 'vendedor' : 'todo'), codigo: perfil.codigo_vendedor || null, generado: new Date().toISOString() };
-    const proveedores = [];
+    const proveedores = [], avisos = [];   // avisos: lo que no se pudo leer
 
     // ---- Campari (dos planes: Cobertura + 5T) ----
     const campariPlanes = [];
@@ -410,7 +414,7 @@ exports.handler = async (event) => {
     try {
       const p5 = await plan5T(codigos, nombreDeCod, base.alcance);
       if (p5) campariPlanes.push(p5);
-    } catch (e) {}
+    } catch (e) { avisos.push('Convivencia de Campari'); }
 
     if (campariPlanes.length) proveedores.push({ id: 'campari', nombre: 'Campari', color: '#C8102E', planes: campariPlanes });
 
@@ -441,10 +445,10 @@ exports.handler = async (event) => {
     } catch (e) {}
 
     // ---- Peñaflor · Volumen + Clientes con compra (snapshot diario, por nivel) ----
-    try { const pf = await penaflor(hub, perfil); if (pf) proveedores.push(pf); } catch (e) {}
+    try { const pf = await penaflor(hub, perfil); if (pf) proveedores.push(pf); } catch (e) { avisos.push('Peñaflor'); }
 
     // ---- Séptima · clientes con compra vs objetivo, con premio (snapshot diario) ----
-    try { const sp = await septima(hub, perfil); if (sp) proveedores.push(sp); } catch (e) {}
+    try { const sp = await septima(hub, perfil); if (sp) proveedores.push(sp); } catch (e) { avisos.push('Séptima'); }
 
     // ---- Chandon · Plan mes corriente (surtido + clientes con compra por grupo) ----
     // Objetivo GLOBAL de la empresa, Mendoza + San Luis juntos (NO se separa por vendedor).
@@ -458,9 +462,9 @@ exports.handler = async (event) => {
         ch.pct = pct(ch.avanceTotal, ch.targetTotal);
         proveedores.push({ id: PROVEEDOR.id, nombre: PROVEEDOR.nombre, color: PROVEEDOR.color, planes: [ch] });
       }
-    } catch (e) {}
+    } catch (e) { avisos.push('Chandon'); }
 
-    return json(200, Object.assign(base, { proveedores }));
+    return json(200, Object.assign(base, { proveedores, avisos }));
   } catch (e) {
     return json(500, { error: String((e && e.message) || e) });
   }

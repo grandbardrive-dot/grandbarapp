@@ -327,7 +327,10 @@
           <tbody>${cuerpo(d, T2)}</tbody>
         </table></div>
       </section>`;
-    if ((d.avisos || []).length) console.warn('reporte-diario:', d.avisos);
+    if ((d.avisos || []).length) {   // lo que no se pudo leer se dice, no queda solo en la consola
+      console.warn('reporte-diario:', d.avisos);
+      $('nota').hidden = false; $('nota').insertAdjacentHTML('beforeend', ' ' + d.avisos.map(esc).join(' '));
+    }
     if (d.lista && $('bajarActivos')) $('bajarActivos').onclick = () => bajarActivos(d.mes);
   }
 

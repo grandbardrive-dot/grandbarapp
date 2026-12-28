@@ -64,7 +64,7 @@
 <script src="assets/auth.js"></script>
 <script src="assets/dir-nav.js?v=10"></script>
 <script src="assets/dir-notif.js?v=2"></script>
-<script src="assets/cobranzas.js?v=65"></script>
+<script src="assets/cobranzas.js?v=66"></script>
 <script>
   // Lo que Dirección no ve adentro de Cobranzas: las conversaciones y las tareas
   // operativas del equipo. Se sacan de la lista antes de dibujar, así tampoco
@@ -150,9 +150,16 @@
 
     // Pagos y planillas: los dos juntos, con un botón para cada uno.
     function pagosPlanillas(id) {
+      if (document.querySelector('#cob .pp-bot')) return;
       var bt = function (x, n) { return '<button type="button" class="cb-b' + (x === id ? ' on' : '') + '" onclick="cobAbrir(\'' + x + '\')">' + n + '</button>'; };
-      cob().insertAdjacentHTML('afterbegin', '<div class="cb-paginado" style="margin:0 0 14px">' + bt('pagos', 'Pagos ingresando') + bt('planillas', 'Planillas de rendición') + '</div>');
+      cob().insertAdjacentHTML('afterbegin', '<div class="cb-paginado pp-bot" style="margin:0 0 14px">' + bt('pagos', 'Pagos ingresando') + bt('planillas', 'Planillas de rendición') + '</div>');
     }
+
+    // "Volver a planillas" y los botones de 7/30/90 días entran directo a estas dos: así conservan
+    // los botones de arriba y el título.
+    var planillas = window.cobPlanillas, comprobantes = window.cobComprobantes;
+    window.cobPlanillas = function () { var r = planillas(); pagosPlanillas('planillas'); return r; };
+    window.cobComprobantes = function (d) { var r = comprobantes(d); titulo('Comprobantes'); return r; };
 
     var abrir = window.cobAbrir;
     window.cobAbrir = function (id) {

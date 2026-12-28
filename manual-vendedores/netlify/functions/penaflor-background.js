@@ -98,9 +98,9 @@ async function calcular(mes) {
   objCcc.forEach(o => { const v = V.get(String(o.vendedor_codigo)); if (v && v.ccc[o.canal]) { v.ccc[o.canal].obj = Number(o.objetivo) || 0; v.ccc[o.canal].activos = Number(o.activos) || 0; } });
 
   // ---- Cartera vigente (Manual): cliente -> vendedor actual + canal ----
-  const vendManual = await todo(man, 'vendedores?select=id,codigo');
+  const vendManual = await todo(man, 'vendedores?select=id,codigo&order=id');
   const codOf = {}; vendManual.forEach(v => { codOf[v.id] = String(v.codigo); });
-  const clientes = await todo(man, 'clientes?select=codigo_cliente,tipo,vendedor_id,activo');
+  const clientes = await todo(man, 'clientes?select=codigo_cliente,tipo,vendedor_id,activo&order=codigo_cliente');
   const cliVend = new Map();   // codigo_cliente (como viene) -> vendedor_codigo
   const cliCanal = new Map();  // codigo_cliente -> canal | null
   clientes.forEach(c => {
@@ -122,7 +122,7 @@ async function calcular(mes) {
     chunk.forEach(s => { vals.push('"' + s + '"'); const sc = s.replace(/^0+/, ''); if (sc !== s) vals.push('"' + sc + '"'); });
     const path = 'ventas_cliente?select=cliente_codigo,sku,unidades,fecha'
       + '&fecha=gte.' + desde + '&fecha=lte.' + hasta
-      + '&sku=in.(' + vals.join(',') + ')';
+      + '&sku=in.(' + vals.join(',') + ')&order=fecha,cliente_codigo,sku,vendedor,unidades';
     const lote = await todo(man, path);
     filas.push(...lote);
   }

@@ -113,7 +113,7 @@
       <ul>
         <li><b>Venta total con impuestos</b>: la misma venta de productos con el IVA, los impuestos internos y la percepción de IVA de cada factura (la de Ingresos Brutos no, igual que en la planilla). Es el "Monto" de la planilla "Avance Ventas" con sus filtros, así que da igual que la planilla (que llega hasta ayer; acá también está lo de hoy).</li>
         <li><b>Venta de productos NETO</b>: el neto sin IVA de las facturas, menos las notas de crédito, de <b>Vinos, Espirituosas, Cervezas, Bebidas sin alcohol y Cafés e infusiones</b>. Sale de CUBO (las dos empresas) y se baja cada 20 minutos.</li>
-        <li><b>No se cuentan</b>, igual que en la planilla "Avance Ventas" de Administración: lo que facturan <b>Operaciones Especiales, Empleados Grandbar, Gestión Administrativa, Luciana Buenanueva y Brenda Gonzalez</b>, y los tipos de producto <b>Alimentos, POP, Promos, Otros, Administración</b> y lo que no tiene código de artículo.</li>
+        <li><b>No se cuentan</b>, igual que en la planilla "Avance Ventas" de Administración: lo que facturan los vendedores de la lista <b>Vendedores Excluidos</b> de Administración, y los tipos de producto <b>Alimentos, POP, Promos, Otros, Administración</b> y lo que no tiene código de artículo.</li>
         <li><b>Rentabilidad Neta</b>: venta neta menos el costo neto que tiene cargado CUBO para cada artículo, los dos sin IVA. El impuesto interno no entra en ninguno de los dos: el cliente lo paga aparte y se le paga al fisco.</li>
         <li>Las percepciones no son venta: son impuestos que se le cobran al cliente y se le pagan al fisco. Por eso la venta NETO y la rentabilidad no las incluyen.</li>
         <li><b>Por vendedor</b>: el vendedor que figura en cada factura, como en la planilla.</li>
@@ -234,7 +234,7 @@
       +fila('Rentabilidad sobre la venta',fp(pct(on.margen,on.venta)),fp(pct(off.margen,off.venta)),pct(on.margen,on.venta),pct(off.margen,off.venta));
     rows+=fila('Vendedores con ventas',num(on.filas.length),num(off.filas.length),null,null)
       +fila('Venta promedio por vendedor',$M(prom(on)),$M(prom(off)),prom(on),prom(off))
-      +fila('Clientes con compras',num(on.clientes),num(off.clientes),on.clientes,off.clientes);
+      +(ce=>fila('Clientes con compras',ce?num(ce.on||0):'—',ce?num(ce.off||0):'—',ce?ce.on||0:null,ce?ce.off||0:null))(a.clientes_equipo);
     // Conclusión en palabras.
     const fs=x=>(x>0?'+':'')+fp(x);
     const lider=on.venta>=off.venta?'ON':'OFF', dif=Math.abs(on.venta-off.venta), menor=Math.min(on.venta,off.venta);
@@ -302,6 +302,7 @@
     if(!a.vendedor_completo && !vend.length){
       h+='<div class="card solo"><div class="c-h"><div class="t">Por equipo y vendedor <small>el de cada factura</small></div></div><div class="vacio">Se están cargando las ventas por vendedor de este período. Aparecen solas en unos minutos.</div></div>';
     } else {
+      if(!D.equipos) h+='<div class="aviso"><b>No se pudieron leer los equipos.</b> Los vendedores salen todos juntos en "Mayoristas y otros" hasta la próxima actualización.</div>';
       const EQ=sumarEquipos(vend), card=k=>tablaEquipo(EQUIPOS.find(e=>e.k===k),EQ[k]);
       h+=versus(a,an,y);
       h+='<div class="g-2">'+card('on')+card('off')+'</div>';
@@ -326,11 +327,13 @@
     $('cuerpo').querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>{ VER[b.dataset.ver]=!VER[b.dataset.ver]; pintar(); });
   }
 
+  let falloUltimo=false;
+  const esHoy=f=>new Date(f).toDateString()===new Date().toDateString();
   function pintarEstado(){
-    if(!D){ return; }
+    if(!D||falloUltimo){ return; }
     const act=D.sync||D.actual.actualizado, min=act?Math.round((Date.now()-new Date(act))/60000):null;
     const viejo=min==null||min>45;
-    if(!EMB){ $('estado').innerHTML='<span class="pt'+(viejo?' viejo':'')+'"></span> Actualizado a las '+hora(act||ultima); return; }
+    if(!EMB){ $('estado').innerHTML='<span class="pt'+(viejo?' viejo':'')+'"></span> Actualizado '+(act&&!esHoy(act)?'el '+new Date(act).toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'})+' ':'')+'a las '+hora(act||ultima); return; }
     $('estado').innerHTML='<span class="pt'+(viejo?' viejo':'')+'"></span> '
       +(act?(D.sync?'CUBO revisado a las ':'Datos de CUBO al ')+hora(act)+(min!=null?' (hace '+(min<1?'menos de 1':min)+' min)':''):'Sin datos de actualización')
       +(viejo?' · la última carga se demoró; se reintenta sola':'')
@@ -352,13 +355,14 @@
       }
       if(!r.ok) throw new Error(d.error||('Error '+r.status));
       if(pedido!==clave()) return;      // mientras cargaba, eligieron otro período
-      d._clave=pedido; D=d; ultima=new Date(); reintento[pedido]=false; pintar(); pintarEstado();
+      falloUltimo=false; d._clave=pedido; D=d; ultima=new Date(); reintento[pedido]=false; pintar(); pintarEstado();
     }catch(e){
       // 20/11/2026: la primera vez que falla un período se reintenta enseguida (la base suele estar
       // "fría" y el segundo pedido ya entra). El mensaje ya no repite el error del servidor, y si lo
       // que está en pantalla es de otro período, se avisa en vez de dejarlo como si fuera este.
       if(pedido===clave() && !reintento[pedido]){ reintento[pedido]=true; setTimeout(cargar,1500); }
       else if(!D || D._clave!==clave()) $('cuerpo').innerHTML='<div class="card vacio">No se pudieron calcular las ventas. Se vuelve a intentar en unos minutos.</div>';
+      falloUltimo=true;
       $('estado').innerHTML='<span class="pt viejo"></span> No se pudo actualizar. Se reintenta sola.';
     }finally{ cargando=false; if(otraVez){ otraVez=false; cargar(); } }
   }

@@ -213,7 +213,7 @@
         +'<div class="kpi big"><div class="lbl">Entrando ahora</div><div class="v">'+$M(t.en_camino_monto)+'</div><div class="f">'+(t.en_camino_n||0)+((t.en_camino_n===1)?' cobro':' cobros')+' sin imputar en el ERP</div></div>'
         +'<div class="kpi"><div class="lbl">Confirmados hoy</div><div class="v">'+$M(t.confirmados_hoy_monto)+'</div><div class="f">'+(t.confirmados_hoy_n||0)+((t.confirmados_hoy_n===1)?' cobro':' cobros')+' que Tesorería ya cargó hoy.</div></div>'
         +'<div class="kpi warn"><div class="lbl">Comprobantes sin asignar</div><div class="v">'+(t.sin_asignar_n||0)+'</div><div class="f">Llegaron por WhatsApp y falta decir de qué cliente son.</div></div>'
-        +'<div class="kpi"><div class="lbl">Total del día</div><div class="v">'+$M((t.en_camino_monto||0)+(t.confirmados_hoy_monto||0))+'</div><div class="f">Entrando + confirmados hoy.</div></div>'
+        +'<div class="kpi"><div class="lbl">Cargados hoy</div><div class="v">'+$M(t.hoy_monto)+'</div><div class="f">'+(t.hoy_n||0)+(t.hoy_n===1?' cobro':' cobros')+' que los vendedores cargaron hoy.</div></div>'
         +'</div>';
       const pm=t.por_medio||{}, claves=Object.keys(pm);
       if(claves.length) h+='<div class="medios">'+claves.map(k=>'<span class="mp"><i></i>'+esc(k)+' <b>'+$M(pm[k])+'</b></span>').join('')+'</div>';
@@ -235,7 +235,8 @@
         +'<div class="feed">'+cf.map(p=>tarjeta(p,'ok')).join('')+'</div>';
     }
     h+='<div class="nota">Son los pagos que los <b>vendedores ya cobraron</b> (efectivo, transferencia, cheque, e-cheq) y cargaron en su rendición, más los comprobantes de WhatsApp o del portal. '
-      +'<b>Todavía no están en el ERP</b>: aparecen cuando Tesorería los imputa. Tocá un cliente para ver todo su historial. Solo lectura. Se actualiza sola cada 45 segundos.</div>';
+      +'<b>Todavía no están en el ERP</b>: aparecen cuando Tesorería los imputa. Tocá un cliente para ver todo su historial. Solo lectura. Se actualiza sola cada 45 segundos.'
+      +(t.ya_en_erp_n?' Hay '+t.ya_en_erp_n+' cobros que ya tienen recibo en el ERP y Tesorería todavía no tildó: no se cuentan acá.':'')+'</div>';
 
     $('cont').innerHTML=h;
     $('upd').innerHTML='<span class="dot"></span>En vivo · '+horaAR(D.ahora||new Date().toISOString());

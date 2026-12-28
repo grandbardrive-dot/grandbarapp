@@ -158,7 +158,14 @@ exports.handler = async (event) => {
 
     // 5) Detalle de comprobantes (con caché en Supabase). De a uno, con pausa.
     log.paso = 'comprobantes';
-    const cacheRows = await (await hub('incentivo_comprobantes_cache?select=k,d')).json();
+    const cacheRows = [];   // de a mil: la base corta ahí sin avisar
+    for (let d0 = 0; ; d0 += 1000) {
+      const rc = await hub('incentivo_comprobantes_cache?select=k,d&order=k&limit=1000&offset=' + d0);
+      const lote = rc.ok ? await rc.json() : null;
+      if (!Array.isArray(lote)) throw new Error('No se pudo leer la caché de comprobantes');
+      cacheRows.push(...lote);
+      if (lote.length < 1000) break;
+    }
     const cache = {}; (Array.isArray(cacheRows) ? cacheRows : []).forEach(r => { cache[r.k] = r.d; });
     const faltan = [...claves].filter(k => !(k in cache));
     const start = Date.now(); const BUDGET = Number(process.env.PR_BUDGET_MS || 720000);
@@ -256,7 +263,10 @@ exports.handler = async (event) => {
         const avance = await ot.avance(cfg.desde, cfg.hasta);
         const clientes = await ot.calcular();
         data.ontrade_final = { desde: cfg.desde, hasta: cfg.hasta, avance, clientes };
-      } catch (e) { log.ontrade = String((e && e.message) || e); }
+      } catch (e) {   // sin el ON Trade congelado no es final: la próxima corrida lo vuelve a intentar
+        log.ontrade = String((e && e.message) || e);
+        data.final = false; delete data.finalizado; delete data.ontrade_final;
+      }
     }
     const up = await hub('incentivos_snapshots?on_conflict=incentivo', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ incentivo: incentivoId, corte, data, updated_at: new Date().toISOString() }) });
     if (!up.ok) throw new Error('No pude escribir el snapshot: ' + (await up.text()).slice(0, 160));

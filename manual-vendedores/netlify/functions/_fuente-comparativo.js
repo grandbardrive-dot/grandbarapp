@@ -51,8 +51,11 @@ async function fuente() {
 // Vendedores del Manual con su equipo (Presupuesto Ventas) y su provincia (Comparativo fuente).
 async function vendedores(src) {
   const man = (p) => fetch(MAN_URL + '/rest/v1/' + p, { headers: { apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY } });
-  const lista = await (await man('vendedores?select=codigo,nombre')).json();
-  const vs = (Array.isArray(lista) ? lista : []).map(v => ({ codigo: cod3(v.codigo), nombre: String(v.nombre || '').trim() })).filter(v => v.codigo);
+  const rv = await man('vendedores?select=codigo,nombre');
+  const lista = rv.ok ? await rv.json().catch(() => null) : null;
+  // Sin la lista no se sigue: una vacía quedaba guardada media hora y la pantalla salía sin nadie.
+  if (!Array.isArray(lista) || !lista.length) throw new Error('No se pudo leer la lista de vendedores.');
+  const vs = lista.map(v => ({ codigo: cod3(v.codigo), nombre: String(v.nombre || '').trim() })).filter(v => v.codigo);
   const equipo = {};
   try {
     let grupo = [];
@@ -60,7 +63,9 @@ async function vendedores(src) {
       if (fila.grupo) { const e = EQUIPO_DE_GRUPO[String(fila.nombre).trim().toUpperCase()]; if (e) grupo.forEach(c => { equipo[c] = e; }); grupo = []; continue; }
       const c = OBJ.codigoDeFila(fila, vs); if (c) grupo.push(c);
     }
-  } catch (e) {}
+  } catch (e) {   // la planilla no se pudo leer: los equipos fijos de _objetivos-vendedores.js
+    OBJ.EQUIPOS_PRESUPUESTO.forEach(g => { const eq = EQUIPO_DE_GRUPO[g.nombre]; if (eq) g.codigos.forEach(c => { equipo[c] = eq; }); });
+  }
   const provincia = {};
   src.provincias.forEach(p => {
     const v = vs.find(v => norm(v.nombre) === norm(p.nombre)) || vs.find(v => OBJ.esElMismo(p.nombre, v.nombre));

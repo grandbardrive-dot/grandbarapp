@@ -124,9 +124,11 @@ function periodos(p, qd, qh) {
   }
 }
 
-async function resumen(r) {
+// limite: la hora en que hay que cortar. Netlify corta a los 10 s sin explicación (28/12/2026).
+const queda = limite => AbortSignal.timeout(Math.max(300, (limite || Date.now() + 8500) - Date.now()));
+async function resumen(r, limite) {
   const res = await fetch(MAN_URL + '/rest/v1/rpc/dir_ventas', {
-    method: 'POST',
+    method: 'POST', signal: queda(limite),
     headers: { apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_desde: r.desde, p_hasta: r.hasta, p_vend_excl: await exclArr() }),
   });
@@ -139,7 +141,7 @@ async function resumen(r) {
   // compra neta positiva y daba distinto (Franco Fernández 53 contra 61). Si falla, queda el de dir_ventas.
   try {
     const rc = await fetch(MAN_URL + '/rest/v1/rpc/ccc_por_vendedor', {
-      method: 'POST',
+      method: 'POST', signal: queda(limite),
       headers: { apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_desde: r.desde, p_hasta: r.hasta }),
     });
@@ -154,17 +156,35 @@ async function resumen(r) {
 // Venta y unidades de los artículos más vendidos del período, en otro período (30/10/2026):
 // así los "Productos más vendidos" se comparan contra el mes y el año anterior aunque en ese
 // período no hayan estado entre los primeros. Si falla, la pantalla muestra raya.
-async function ventasSkus(r, skus) {
+async function ventasSkus(r, skus, limite) {
   if (!r || !skus.length) return [];
   try {
     const res = await fetch(MAN_URL + '/rest/v1/rpc/dir_ventas_skus', {
-      method: 'POST',
+      method: 'POST', signal: queda(limite),
       headers: { apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_desde: r.desde, p_hasta: r.hasta, p_skus: skus, p_vend_excl: await exclArr() }),
     });
     const d = await res.json().catch(() => []);
     return res.ok && Array.isArray(d) ? d : [];
   } catch (e) { return []; }
+}
+// Clientes con compras de cada equipo, sin repetir (28/12/2026): sumando los de cada vendedor, el
+// que le compra a dos del mismo equipo se contaba dos veces. null = no se pudo leer.
+async function clientesEquipo(r, equipos, limite) {
+  if (!equipos) return null;
+  try {
+    const excl = new Set(await exclArr()), mapa = {};
+    Object.keys(equipos).forEach(c => { if (!excl.has(c)) mapa[c] = equipos[c].e; });
+    const res = await fetch(MAN_URL + '/rest/v1/rpc/clientes_por_equipo', {
+      method: 'POST', signal: queda(limite),
+      headers: { apikey: MAN_KEY, Authorization: 'Bearer ' + MAN_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_desde: r.desde, p_hasta: r.hasta, p_equipos: mapa }),
+    });
+    const d = res.ok ? await res.json() : null;
+    if (!Array.isArray(d)) return null;
+    const out = {}; d.forEach(x => { out[x.equipo] = Number(x.clientes) || 0; });
+    return out;
+  } catch (e) { return null; }
 }
 // Para comparar alcanza con los totales (sin las listas largas). Con unidades, para comparar
 // plata y unidades contra el mes y el año anterior (30/10/2026).
@@ -200,7 +220,7 @@ exports.handler = async (event) => {
     // Equipo de cada código de vendedor. San Luis va primero (ahí hay vendedores marcados OFF);
     // los mayoristas y las cuentas sin usuario quedan en "otros".
     const equiposP = fetch(HUB_URL + '/rest/v1/usuarios?codigo_vendedor=not.is.null&select=codigo_vendedor,nombre,rol,canal,region,es_supervisor,activo',
-      { headers: { apikey: srole, Authorization: 'Bearer ' + srole } }).then(r => r.ok ? r.json() : []).then(us => {
+      { headers: { apikey: srole, Authorization: 'Bearer ' + srole } }).then(r => r.ok ? r.json() : null).then(us => {
         const eq = {};
         (Array.isArray(us) ? us : []).forEach(u => {
           const cod = String(u.codigo_vendedor || '').trim(), rol = String(u.rol || '').toLowerCase(), canal = String(u.canal || '').toLowerCase();
@@ -208,8 +228,8 @@ exports.handler = async (event) => {
           const e = rol !== 'ventas' ? 'otros' : regionDe(u) === 'san_luis' ? 'sl' : canal === 'on' ? 'on' : canal === 'off' ? 'off' : 'otros';
           eq[cod] = { e, sup: !!u.es_supervisor };
         });
-        return eq;
-      }).catch(() => ({}));
+        return Object.keys(eq).length ? eq : null;
+      }).catch(() => null);   // null = no se pudieron leer: la pantalla lo avisa
     // "En el año" no cargaba (20/11/2026): con la clave pública la base corta cada consulta a los
     // 3 s, y el año (1,2 s en caliente, 2 s o más en frío) se pedía junto con el año pasado: los dos
     // a la vez no entraban. Sin MANUAL_SERVICE_ROLE, los períodos largos van de a uno y, si la base
@@ -217,10 +237,10 @@ exports.handler = async (event) => {
     // Las comparaciones que no llegan a tiempo quedan afuera (la pantalla ya sabe mostrar el período
     // sin "vs año anterior") para no pasar los 10 s de Netlify. Con MANUAL_SERVICE_ROLE no hace falta.
     const largo = r => r && (Date.parse(r.hasta) - Date.parse(r.desde)) / 864e5 > 62;
-    const t0 = Date.now();
+    const t0 = Date.now(), limite = t0 + 8300;
     const conReintento = async r => {
-      try { return await resumen(r); }
-      catch (e) { if (/57014|timeout/i.test(String(e && e.message)) && Date.now() - t0 < 4500) return resumen(r); throw e; }
+      try { return await resumen(r, limite); }
+      catch (e) { if (/57014|timeout/i.test(String(e && e.message)) && Date.now() - t0 < 4500) return resumen(r, limite); throw e; }
     };
     const opcional = async r => { if (!r || Date.now() - t0 > 6000) return null; try { return await conReintento(r); } catch (e) { return null; } };
     let actual, anterior, anio, sync, equipos;
@@ -231,11 +251,12 @@ exports.handler = async (event) => {
       [sync, equipos] = await Promise.all([syncP, equiposP]);
     } else {
       [actual, anterior, anio, sync, equipos] = await Promise.all([
-        resumen(P.actual), P.anterior ? resumen(P.anterior) : null, P.anio ? resumen(P.anio) : null, syncP, equiposP,
+        conReintento(P.actual), opcional(P.anterior), opcional(P.anio), syncP, equiposP,
       ]);
     }
     const skus = (actual.por_producto || []).map(x => x.sku).filter(Boolean);
-    const [prodAnt, prodAnio] = await Promise.all([anterior ? ventasSkus(P.anterior, skus) : [], anio ? ventasSkus(P.anio, skus) : []]);
+    const [prodAnt, prodAnio, clientesEq] = await Promise.all([anterior ? ventasSkus(P.anterior, skus, limite) : [], anio ? ventasSkus(P.anio, skus, limite) : [], clientesEquipo(P.actual, equipos, limite)]);
+    actual.clientes_equipo = clientesEq;
     return json(200, {
       periodo: P.rango ? 'rango' : (qp.periodo || 'mes'), titulo: P.titulo,
       actual,

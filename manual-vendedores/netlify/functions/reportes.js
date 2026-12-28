@@ -147,7 +147,9 @@ exports.handler = async (event) => {
       if (!isDir && !mira) return json(403, { error: 'Solo Dirección.' });
       let path = 'reportes?select=*&order=created_at.desc&limit=500';
       if (qp.estado && ESTADOS.includes(qp.estado)) path += '&estado=eq.' + qp.estado;
-      const rows = await (await sb(path)).json();
+      const rl = await sb(path);
+      if (!rl.ok) throw new Error('No se pudieron leer los reportes.');
+      const rows = await rl.json();
       // Las copias que Dirección reenvía ("↪ …") son de quien las recibe: no son reportes
       // nuevos y no se cuentan (antes el único "Aprobado" era un reenvío de Fernando).
       const arr = (Array.isArray(rows) ? rows : []).filter((r) => !/^↪/.test(String(r.titulo || '')));
