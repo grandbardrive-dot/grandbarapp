@@ -19,6 +19,10 @@ const MAN_KEY = 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
 const BUCKET = 'acciones-evidencias';
 const PREF = 'ejec/';
 const MAX_FOTOS = 3, MAX_BYTES = 3 * 1024 * 1024;
+// Video de una ejecución (28/12/2026): el celular lo sube directo a la carpeta privada con un permiso
+// de un solo uso, porque un pedido a la función no puede pasar los 6 MB.
+const MAX_VIDEO = 50 * 1024 * 1024;
+const VIDEO_EXT = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp' };
 // Presentaciones: fotos y videos por ejecución (en el deck van pasando en la misma filmina).
 const MAX_MEDIOS_PRES = 12;
 const TIPOS_PRES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp' };
@@ -264,6 +268,19 @@ exports.handler = async (event) => {
     if (event.httpMethod !== 'POST') return json(405, { error: 'Método no permitido.' });
     let b = {}; try { b = JSON.parse(event.body || '{}'); } catch (e) { return json(400, { error: 'Datos inválidos.' }); }
 
+    // ============ Video: permiso de un solo uso para subirlo directo (vendedor y KAF) ============
+    if (b.accion === 'permiso_video') {
+      if (!esVend && !esKaf) return json(403, { error: 'Solo los vendedores y el KAF cargan ejecuciones.' });
+      const ext = VIDEO_EXT[String(b.tipo || '').toLowerCase()];
+      if (!ext) return json(400, { error: 'Ese formato de video no se acepta. Grabalo con la cámara del celular.' });
+      if (!(Number(b.tamano) > 0) || Number(b.tamano) > MAX_VIDEO) return json(400, { error: 'El video pesa más de 50 MB. Grabá uno más corto.' });
+      const p = PREF + 'v/' + user.id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+      const r = await st('object/upload/sign/' + BUCKET + '/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const d = r.ok ? await r.json().catch(() => ({})) : {};
+      if (!d.url) return json(502, { error: 'No se pudo preparar la subida del video. Probá de nuevo.' });
+      return json(200, { ok: true, path: p, url: HUB_URL + '/storage/v1' + d.url });
+    }
+
     // ============ Cargar (vendedor) ============
     if (b.accion === 'cargar') {
       if (!esVend && !esKaf) return json(403, { error: 'Solo los vendedores y el KAF cargan ejecuciones.' });
@@ -272,7 +289,20 @@ exports.handler = async (event) => {
       if (!tipo || tipo.activo === false) return json(404, { error: 'Esa ejecución ya no está disponible.' });
       if (esKaf && provKaf && !matchProv(tipo.proveedor)) return json(403, { error: 'Esa ejecución no es de tu marca (' + provKaf + ').' });
       const fotos = Array.isArray(b.fotos) ? b.fotos.slice(0, MAX_FOTOS) : [];
-      if (!fotos.length) return json(400, { error: 'Sumá al menos una foto.' });
+      if (!fotos.length) return json(400, { error: 'Sumá al menos una foto o un video.' });
+      // Los videos ya están subidos: se confirma que sean de quien carga y que hayan llegado enteros.
+      const preVid = PREF + 'v/' + user.id + '/';
+      const videos = [...new Set(fotos.map(x => String(x || '')).filter(x => x.indexOf(PREF) === 0))];
+      for (const vp of videos) {
+        const nom = vp.slice(preVid.length);
+        if (vp.indexOf(preVid) !== 0 || !/^\d+-[a-z0-9]{1,8}\.(mp4|mov|webm|3gp)$/.test(nom)) return json(400, { error: 'Uno de los videos no es válido.' });
+        const lr = await st('object/list/' + BUCKET, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: preVid.slice(0, -1), search: nom, limit: 5 }) });
+        const obj = (lr.ok ? await lr.json() : []).find(o => o && o.name === nom);
+        if (!obj) return json(400, { error: 'Un video no terminó de subir. Probá de nuevo.' });
+        // Si se cortó la señal justo al guardar, el celular reintenta con el mismo video: no se duplica.
+        const ya = (await hub('ejecuciones?usuario_id=eq.' + user.id + '&fotos=cs.' + encodeURIComponent(JSON.stringify([vp])) + '&select=*&limit=1'))[0];
+        if (ya) return json(200, { ok: true, repetida: true, ejecucion: (await firmar([ya]))[0] });
+      }
 
       // Cliente: opcional para el vendedor; obligatorio para el KAF.
       let cli = null;
@@ -299,12 +329,14 @@ exports.handler = async (event) => {
       // Guardamos el canal en el resultado para que el deck muestre "botellas" (OFF) o "copas" (ON).
       if (resultado) resultado._canal = String(tipo.canal || '').toLowerCase();
 
-      // Subir fotos.
-      const subidas = [];
+      // Subir fotos. Si algo falla se borran solo las fotos de este pedido: el video ya subido queda,
+      // para que al reintentar no haya que subirlo otra vez.
+      const subidas = [], medios = [];
       const borrar = () => st('object/' + BUCKET, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: subidas }) }).catch(() => {});
       const base = PREF + (texto(perfil.codigo_vendedor, 20) || 'sin') + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
       for (let i = 0; i < fotos.length; i++) {
         const s = String(fotos[i] || '');
+        if (videos.includes(s)) { if (!medios.includes(s)) medios.push(s); continue; }
         const mi = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(s);
         const mv = mi ? null : /^data:video\/(mp4|webm|quicktime);base64,(.+)$/.exec(s);
         const m = mi || mv;
@@ -317,7 +349,7 @@ exports.handler = async (event) => {
         const p = base + '-' + (i + 1) + '.' + ext;
         const up = await st('object/' + BUCKET + '/' + p, { method: 'POST', headers: { 'Content-Type': ct, 'x-upsert': 'false' }, body: buf });
         if (!up.ok) { await borrar(); return json(502, { error: 'No se pudo subir la evidencia. Probá de nuevo.' }); }
-        subidas.push(p);
+        subidas.push(p); medios.push(p);
       }
 
       const nueva = {
@@ -325,7 +357,7 @@ exports.handler = async (event) => {
         puntos: esKaf ? 0 : intOf(tipo.puntos, 0), fuente: esKaf ? 'kaf' : 'vendedor',
         usuario_id: user.id, vendedor_codigo: texto(perfil.codigo_vendedor, 20), vendedor_nombre: texto(perfil.nombre, 120),
         cliente_id: cli ? cli.id : null, cliente_codigo: cli ? texto(cli.codigo_cliente, 30) : null, cliente_nombre: cliNombre,
-        fotos: subidas, comentario: texto(b.comentario, 500), resultado, estado: esKaf ? 'aprobada' : 'pendiente',
+        fotos: medios, comentario: texto(b.comentario, 500), resultado, estado: esKaf ? 'aprobada' : 'pendiente',
       };
       const ins = await sb('ejecuciones', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(nueva) });
       if (!ins.ok) { await borrar(); return json(502, { error: 'No se pudo guardar la ejecución.' }); }

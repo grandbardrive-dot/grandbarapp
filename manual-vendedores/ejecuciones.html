@@ -172,6 +172,7 @@
   .fotos{display:flex;gap:8px;flex-wrap:wrap}
   .f{position:relative;width:84px;height:84px;overflow:hidden;border:2px solid var(--ink)}
   .f img,.f video{width:100%;height:100%;object-fit:cover;background:#000}
+  .f .fi{position:absolute;left:0;right:0;bottom:0;background:rgba(20,18,14,.78);color:#fff;font-size:10.5px;font-weight:700;line-height:1.2;padding:3px 4px;text-align:center}
   .f button{position:absolute;top:0;right:0;width:24px;height:24px;border:0;background:var(--ink);color:#fff;font-size:13px;cursor:pointer}
   .add{display:flex;align-items:center;justify-content:center;gap:7px;border:1.5px dashed #c3b9a2;padding:14px;font-family:'Archivo';font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);cursor:pointer;background:#fff}
   .add:hover{border-color:var(--red);color:var(--red)}
@@ -201,7 +202,8 @@
       <div><b id="carNom"></b><small id="carDesc"></small></div>
       <span class="minipts" id="carPts"></span>
     </div>
-    <label class="lb">Fotos del punto de venta <small>(hasta 3)</small></label>
+    <label class="lb">Fotos o videos del punto de venta <small>(hasta 3)</small></label>
+    <div class="qnota" style="margin:0 0 8px">Cada video, hasta 60 segundos y 50 MB.</div>
     <div class="fotos" id="carFotos"></div>
     <label class="add" id="carAdd" style="margin-top:8px"><input type="file" accept="image/*,video/*" multiple id="carFile" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 8h3l1.5-2h9L18 8h3v11H3z"/><circle cx="12" cy="13" r="3.2"/></svg>Agregar foto o video</label>
     <label class="lb" for="carCli" id="carCliLb">Punto de venta</label>
@@ -239,6 +241,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const EMBED=new URLSearchParams(location.search).get('embed')==='1';
 // En modo embed, le avisamos al contenedor el alto real para que el iframe crezca
 // al contenido y NO haya doble barra de scroll (scrollea solo la página).
+let ENVIANDO=false, SUBIDA=null;   // mientras se manda una ejecución, y el video que se está subiendo
 let HUBCLI=null, DATA=null, FOTOS=[], ACTUAL=null, CARTERA=[], PROV=null, ESKAF=false, TORNEO=false;
 const IC={
   cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 8h3l1.5-2h9L18 8h3v11H3z"/><circle cx="12" cy="13" r="3.2"/></svg>',
@@ -247,7 +250,10 @@ const IC={
 function hub(){ return HUBCLI=HUBCLI||supabase.createClient('https://xqhyemccbwmzxqzkrtwa.supabase.co','sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc'); }
 async function token(){ try{ const {data}=await hub().auth.getSession(); return data&&data.session&&data.session.access_token||null; }catch(e){ return null; } }
 function abrir(id){ document.getElementById(id).hidden=false; document.body.style.overflow='hidden'; }
-function cerrar(id){ document.getElementById(id).hidden=true; document.body.style.overflow=''; }
+function cerrar(id){
+  // Con un video a medio subir no se cierra sin preguntar.
+  if(id==='ovCar'&&ENVIANDO){ if(!SUBIDA||!confirm('El video se está subiendo. ¿Querés cancelar la carga?')) return; if(SUBIDA) SUBIDA.abort(); }
+  document.getElementById(id).hidden=true; document.body.style.overflow=''; }
 function money(n){ return '$'+Math.round(n).toLocaleString('es-AR'); }
 function fcorta(f){ if(!f) return ''; const p=String(f).slice(0,10).split('-'); return p[2]+'/'+p[1]; }
 const COMING=[
@@ -430,7 +436,7 @@ function misHTML(){
   return m.map(e=>{
     const st=ESKAF?['ap','Cargada']:e.estado==='aprobada'?['ap','Aprobada']:e.estado==='rehacer'?['re','Rehacer']:e.estado==='rechazada'?['re','No aprobada']:['pe','Pendiente'];
     const m0=(e.fotos_url&&e.fotos_url[0])||'';
-    const foto=m0?(/\.(mp4|webm|mov|m4v)(\?|$)/i.test(m0)?'<video src="'+esc(m0)+'" muted playsinline></video>':'<img src="'+esc(m0)+'" alt="">'):IC.cam;
+    const foto=m0?(/\.(mp4|webm|mov|m4v|3gp)(\?|$)/i.test(m0)?'<video src="'+esc(m0)+'" muted playsinline></video>':'<img src="'+esc(m0)+'" alt="">'):IC.cam;
     const sub=(e.cliente_nombre?esc(e.cliente_nombre):'Sin cliente')+' · '+fcorta(e.created_at)+(!ESKAF&&e.estado!=='pendiente'&&e.validacion_comentario?' · '+esc(e.validacion_comentario):'');
     const fb=e.proveedor_feedback?'<div class="fbnote"><b>💬 '+esc(e.proveedor_feedback_por||'La marca')+' te comentó:</b> '+esc(e.proveedor_feedback)+'</div>':'';
     // KAF (18/12/2026): al lado de "Cargar el resultado", "Ver resumen" con todo lo que cargó.
@@ -477,7 +483,7 @@ function qText(t){
   return t;
 }
 function abrirCarga(id){
-  const t=tipoPorId(id); if(!t) return; ACTUAL=t; FOTOS=[];
+  const t=tipoPorId(id); if(!t||ENVIANDO) return; ACTUAL=t; vaciarFotos();
   document.getElementById('carNom').textContent=t.nombre;
   document.getElementById('carDesc').textContent=t.descripcion||'';
   const pill=document.getElementById('carPts'); if(ESKAF){ pill.style.display='none'; } else { pill.style.display=''; pill.textContent=(t.puntos||0)+' pts'; }
@@ -505,51 +511,99 @@ function comprimir(file){
       while(d.length>1200000&&q>.4){ q-=.1; d=cv.toDataURL('image/jpeg',q); } ok(d); };
     img.onerror=()=>{ URL.revokeObjectURL(url); ko(new Error('No se pudo leer esa foto.')); }; img.src=url; });
 }
-// Lee cada archivo: si es video (hasta 5 MB) va tal cual; si es foto, se comprime.
-function leerArchivo(file){
-  if(/^video\//.test(file.type||'')){
-    return new Promise((ok,ko)=>{ if(file.size>5*1024*1024){ ko(new Error('El video supera 5 MB. Grabá uno más corto.')); return; }
-      const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>ko(new Error('No se pudo leer el video.')); r.readAsDataURL(file); });
-  }
-  return comprimir(file);
+// El video no se achica: se controla el largo y el peso, y se sube directo a la carpeta privada
+// (28/12/2026; igual que en Evidencias). En FOTOS, una foto es su texto y un video es {file,url,info,path}.
+const MAX_VIDEO=50*1024*1024, MAX_SEG=60;
+const TIPOS_VID={mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm','3gp':'video/3gpp'};
+const extDe=f=>(String(f.name||'').split('.').pop()||'').toLowerCase();
+const esArchVideo=f=>/^video\//.test(f.type||'')||(!f.type&&!!TIPOS_VID[extDe(f)]);
+const tipoVideo=f=>(Object.values(TIPOS_VID).includes(f.type)?f.type:TIPOS_VID[extDe(f)])||'';
+const mb=n=>(n/1048576).toFixed(1).replace('.',',')+' MB';
+function duracion(url){
+  return new Promise(ok=>{ const v=document.createElement('video'); let listo=false;
+    const fin=d=>{ if(listo) return; listo=true; v.removeAttribute('src'); ok(d); };
+    v.preload='metadata'; v.muted=true; v.onloadedmetadata=()=>fin(v.duration); v.onerror=()=>fin(null);
+    setTimeout(()=>fin(null),8000); v.src=url; });
+}
+async function leerVideo(file){
+  if(!tipoVideo(file)) throw new Error('Ese formato de video no se acepta. Grabalo con la cámara del celular.');
+  if(!file.size) throw new Error('No se pudo leer el video.');
+  if(file.size>MAX_VIDEO) throw new Error('El video pesa '+mb(file.size)+' y el máximo es 50 MB. Grabá uno más corto.');
+  const url=URL.createObjectURL(file), d=await duracion(url), hay=d&&isFinite(d);
+  if(hay&&d>MAX_SEG+1){ URL.revokeObjectURL(url); throw new Error('El video dura '+Math.round(d)+' segundos y el máximo es '+MAX_SEG+'. Grabá uno más corto.'); }
+  return {file,url,info:(hay?Math.max(1,Math.round(d))+' s · ':'')+mb(file.size)};
+}
+function leerArchivo(file){ return esArchVideo(file)?leerVideo(file):comprimir(file); }
+function vaciarFotos(){ FOTOS.forEach(x=>{ if(x&&x.url) URL.revokeObjectURL(x.url); }); FOTOS=[]; }
+// Sube el video con un permiso de un solo uso. Si ya subió en un intento anterior, no se repite.
+async function subirVideo(v,cual,btn){
+  if(v.path) return v.path;
+  const tok=await token(); if(!tok) throw new Error('Tu sesión venció. Entrá de nuevo desde el Portal.');
+  const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({accion:'permiso_video',tipo:tipoVideo(v.file),tamano:v.file.size})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||!/^https:\/\//.test(d.url||'')) throw new Error(d.error||'No se pudo preparar la subida del video.');
+  await new Promise((ok,ko)=>{
+    const x=SUBIDA=new XMLHttpRequest();
+    x.open('PUT',d.url);
+    x.setRequestHeader('Content-Type',tipoVideo(v.file));
+    x.setRequestHeader('apikey','sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc');
+    x.upload.onprogress=ev=>{ if(ev.lengthComputable) btn.textContent='Subiendo video'+cual+'… '+Math.round(ev.loaded/ev.total*100)+'%'; };
+    x.onload=()=>(x.status>=200&&x.status<300?ok():ko(new Error('No se pudo subir el video ('+x.status+'). Probá de nuevo.')));
+    x.onerror=()=>ko(new Error('Se cortó la conexión subiendo el video. Probá de nuevo con mejor señal.'));
+    x.onabort=()=>ko(new Error('Cancelaste la carga: no se envió nada.'));
+    x.send(v.file);
+  }).finally(()=>{ SUBIDA=null; });
+  return (v.path=d.path);
 }
 async function sumarFotos(files){
-  const l=Array.prototype.slice.call(files||[]);
-  for(let i=0;i<l.length&&FOTOS.length<3;i++){ try{ FOTOS.push(await leerArchivo(l[i])); }catch(e){ document.getElementById('carMsg').textContent=e.message; } }
+  if(ENVIANDO) return;
+  const l=Array.prototype.slice.call(files||[]), msg=document.getElementById('carMsg'), t=ACTUAL;
+  msg.textContent=l.length>3-FOTOS.length?'El máximo es 3 entre fotos y videos.':'';
+  for(let i=0;i<l.length&&FOTOS.length<3;i++){
+    try{ const x=await leerArchivo(l[i]);
+      if(ACTUAL!==t||ENVIANDO||FOTOS.length>=3){ if(x.url) URL.revokeObjectURL(x.url); break; }
+      FOTOS.push(x); pintarFotos();
+    }catch(e){ msg.textContent=e.message; }
+  }
   pintarFotos();
 }
 function pintarFotos(){
   const box=document.getElementById('carFotos');
   box.innerHTML=FOTOS.map((d,i)=>{
-    const media=/^data:video\//.test(d)?'<video src="'+d+'" muted playsinline></video>':'<img src="'+d+'">';
-    return '<div class="f">'+media+'<button type="button" data-q="'+i+'">✕</button></div>';
+    const media=d.file?'<video src="'+d.url+'#t=0.1" muted playsinline preload="metadata"></video><span class="fi">'+esc(d.info)+'</span>':'<img src="'+d+'" alt="Foto '+(i+1)+'">';
+    return '<div class="f">'+media+'<button type="button" data-q="'+i+'" aria-label="Quitar">✕</button></div>';
   }).join('');
-  box.querySelectorAll('button[data-q]').forEach(b=>b.onclick=()=>{ FOTOS.splice(+b.dataset.q,1); pintarFotos(); });
+  box.querySelectorAll('button[data-q]').forEach(b=>b.onclick=()=>{ if(ENVIANDO) return; const x=FOTOS.splice(+b.dataset.q,1)[0]; if(x&&x.url) URL.revokeObjectURL(x.url); pintarFotos(); });
   document.getElementById('carAdd').style.display=FOTOS.length>=3?'none':'flex';
 }
 async function enviar(){
   const msg=document.getElementById('carMsg'), btn=document.getElementById('carOk');
-  if(!ACTUAL) return;
-  if(!FOTOS.length){ msg.textContent='Sumá al menos una foto.'; return; }
+  if(!ACTUAL||ENVIANDO) return;
+  if(!FOTOS.length){ msg.textContent='Sumá al menos una foto o un video.'; return; }
   const cli=document.getElementById('carCli').value.trim();
   if(ESKAF && !cli){ msg.textContent='Elegí el punto de venta.'; return; }
   let resultado=null;
   if((DATA.preguntas||[]).length){ resultado={}; DATA.preguntas.forEach(p=>{ const v=(document.getElementById('q_'+p.k)||{}).value; if(v!=null&&String(v).trim()!=='') resultado[p.k]=v; }); if(!Object.keys(resultado).length) resultado=null; }
-  btn.disabled=true; const t0=btn.textContent; btn.textContent='Enviando…'; msg.textContent='';
+  // Lo que se manda queda fijo acá: con un video la subida puede tardar.
+  const tipoId=ACTUAL.id, comentario=document.getElementById('carCom').value.trim()||null, medios=FOTOS.slice(), videos=medios.filter(x=>x.file);
+  ENVIANDO=true; btn.disabled=true; const t0=btn.textContent; btn.textContent='Enviando…'; msg.textContent='';
   try{
+    for(let i=0;i<videos.length;i++) await subirVideo(videos[i],videos.length>1?' '+(i+1)+' de '+videos.length:'',btn);
+    btn.textContent='Enviando…';
     const tok=await token(); if(!tok) throw new Error('Tu sesión venció. Entrá de nuevo desde el Portal.');
     const m=CARTERA.find(c=>c.label===cli||c.codigo===cli);
     const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},
-      body:JSON.stringify({accion:'cargar',tipo_id:ACTUAL.id,fotos:FOTOS,
+      body:JSON.stringify({accion:'cargar',tipo_id:tipoId,fotos:medios.map(x=>x.file?x.path:x),
         cliente_codigo:m?m.codigo:(/^[\w-]{1,20}$/.test(cli)?cli:null), cliente_nombre:m?null:(cli||null),
-        comentario:document.getElementById('carCom').value.trim()||null, resultado})});
+        comentario, resultado})});
     const d=await r.json().catch(()=>({}));
-    if(!r.ok) throw new Error(d.error||'No se pudo enviar.');
-    cerrar('ovCar'); await cargarCatalogo();
+    if(!r.ok) throw new Error(d.error||(r.status===413?'Las fotos pesan demasiado. Sacá una y probá de nuevo.':'No se pudo enviar. Probá de nuevo.'));
+    ENVIANDO=false; cerrar('ovCar'); vaciarFotos(); await cargarCatalogo();
     alert(ESKAF?'Ejecución registrada. Va a la presentación del mes.':'Ejecución enviada. Le llegó a Trade para validar. Cuando la apruebe, sumás los puntos.');
-  }catch(e){ msg.textContent=e.message||String(e); }
-  finally{ btn.disabled=false; btn.textContent=t0; }
+  }catch(e){ msg.textContent=/failed to fetch|networkerror|load failed/i.test(e.message||'')?'Se cortó la conexión. Tocá Enviar de nuevo: el video ya subido no se vuelve a subir.':(e.message||String(e)); }
+  finally{ ENVIANDO=false; btn.disabled=false; btn.textContent=t0; }
 }
+window.addEventListener('beforeunload',e=>{ if(ENVIANDO){ e.preventDefault(); e.returnValue=''; } });
 // Completar lo que vendió con la acción (Mis ejecuciones).
 function qTextCanal(t,canal){
   return String(canal||'').toLowerCase()==='off'?String(t).replace(/copas\s*\/\s*tragos/gi,'botellas').replace(/copas/gi,'botellas').replace(/tragos/gi,'botellas'):String(t);
@@ -611,7 +665,7 @@ function abrirResumen(id){
   preg.forEach(p=>{ const s=p.seccion||'Datos'; let g=secs.find(x=>x.s===s); if(!g) secs.push(g={s,l:[]}); g.l.push(p); });
   const urls=e.fotos_url||[];
   let h='<div class="carbox"><div><b>'+esc(e.tipo_nombre||'Ejecución')+'</b><small>'+esc([e.proveedor,e.cliente_nombre||'Sin cliente',fcorta(e.created_at)].filter(Boolean).join(' · '))+'</small></div></div>';
-  if(urls.length) h+='<div class="sumfotos">'+urls.map((u,i)=>'<a href="'+esc(u)+'" target="_blank" rel="noopener" title="Ver la foto '+(i+1)+'">'+(/\.(mp4|webm|mov|m4v)(\?|$)/i.test(u)?'<video src="'+esc(u)+'" muted playsinline></video>':'<img src="'+esc(u)+'" alt="Foto '+(i+1)+'" loading="lazy">')+'</a>').join('')+'</div>';
+  if(urls.length) h+='<div class="sumfotos">'+urls.map((u,i)=>'<a href="'+esc(u)+'" target="_blank" rel="noopener" title="Ver la foto '+(i+1)+'">'+(/\.(mp4|webm|mov|m4v|3gp)(\?|$)/i.test(u)?'<video src="'+esc(u)+'" muted playsinline></video>':'<img src="'+esc(u)+'" alt="Foto '+(i+1)+'" loading="lazy">')+'</a>').join('')+'</div>';
   let faltaRes=false;
   secs.forEach(g=>{
     const filas=g.l.filter(p=>hay(r[p.k]));
