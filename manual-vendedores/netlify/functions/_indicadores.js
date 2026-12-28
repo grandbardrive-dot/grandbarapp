@@ -7,8 +7,8 @@
 //  Fuentes (nada se inventa: si una no se puede leer, ese número queda en null):
 //   · Saldo de cuentas corrientes de clientes: cuentas_cubo (base de Cobranzas, CUBO cada
 //     hora), solo las cuentas vigentes, igual que el Inicio.
-//   · Cheques de clientes en cartera sin acreditar: Cheques.xlsx (Disponibilidad), con su
-//     fecha de acreditación → también los "ingresos previstos por cheques" por semana.
+//   · Cheques de clientes en cartera sin acreditar: Listado de Cheques Recibidos (_cheques-cartera.js),
+//     con su fecha de acreditación → también los "ingresos previstos por cheques" por semana.
 //   · Facturas de proveedores a pagar y echeqs entregados sin debitar:
 //     Proceso_Pago_Proveedores.xlsx, hoja "Resumen Semanal".
 //   · Ventas con IVA (netas de notas de crédito): RPC ventas_con_iva_por_dia (base del Manual).
@@ -19,6 +19,7 @@ const COB_URL = 'https://qpaoyfubyaloyhepatlm.supabase.co';
 const MAN_URL = 'https://fzaxwuuodseyyinveknn.supabase.co';
 const MAN_KEY = process.env.MANUAL_ANON_KEY || 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
 const ARCHIVOS = require('./_finanzas-archivos');
+const { chequesEnCartera } = require('./_cheques-cartera');
 const { traerTodo } = require('./_paginar');
 const { filtroVigentes } = require('./_cuentas-vigentes');
 
@@ -55,19 +56,7 @@ const hoyAR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argent
 
 // Cheques de clientes en cartera: cada uno con su fecha de acreditación.
 async function cheques() {
-  const f = await hoja(ARCHIVOS.cheques, 'Cheques');
-  const cab = (f.shift() || []).map(c => String(c).trim().toLowerCase());
-  const ix = (re, def) => { const i = cab.findIndex(c => re.test(c)); return i >= 0 ? i : def; };
-  const iAcr = ix(/acredit/, 2), iImp = ix(/importe/, 5), iEst = ix(/^estado/, 6), iRec = ix(/recepci/, 8);
-  const lista = [];
-  let ultimaRecepcion = null;
-  f.forEach(r => {
-    const imp = monto(r[iImp]); if (imp == null) return;
-    const est = String(r[iEst] || '').trim().toUpperCase();
-    if (est && est !== 'C') return;                       // C = en cartera (no entregado ni depositado)
-    lista.push({ acr: isoDe(r[iAcr]), imp });
-    const rec = isoDe(r[iRec]); if (rec && (!ultimaRecepcion || rec > ultimaRecepcion)) ultimaRecepcion = rec;
-  });
+  const { lista, ultimaRecepcion } = await chequesEnCartera();
   return { total: lista.reduce((s, x) => s + x.imp, 0), cantidad: lista.length, lista, ultimaRecepcion };
 }
 

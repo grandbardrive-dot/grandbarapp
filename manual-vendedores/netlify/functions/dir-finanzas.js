@@ -7,7 +7,7 @@
 //  Dirección (roles direccion, admin, duenio) y los enlaces no salen de acá.
 //
 //   Efectivo.xlsx                → saldo de caja, por sucursal
-//   Cheques.xlsx                 → cartera de cheques y qué se acredita cuándo
+//   Listado de Cheques Recibidos → cartera de cheques y qué se acredita cuándo
 //   Proceso_Pago_Proveedores.xlsx→ cuánto hay que pagar, semana por semana
 //   Ordenes Compra activa.xlsx   → mercadería pedida que todavía no llegó
 //
@@ -22,6 +22,7 @@ const DIR_ROLES = ['direccion', 'admin', 'duenio'];
 // Los IDs están en _finanzas-archivos.js (17/11/2026: Efectivo y Cheques pasaron a la
 // carpeta "Disponibilidad"; se leían los viejos, que quedaron en la papelera al 23/10).
 const ARCHIVOS = require('./_finanzas-archivos');
+const { chequesEnCartera } = require('./_cheques-cartera');   // cheques en cartera (28/12/2026)
 const { miraDireccion } = require('./_ver-direccion');   // Sebastián: panel de Dirección solo para mirar (01/12/2026)
 
 const json = (s, b) => ({ statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) });
@@ -107,20 +108,14 @@ async function efectivo() {
 
 // ── Cheques en cartera ─────────────────────────────────────────────────────
 async function cheques() {
-  const f = await traer(ARCHIVOS.cheques, 'Cheques');
-  const cab = f.shift() || [];
-  let iAcr = cab.findIndex(c => /acredit/i.test(c));
-  let iImp = cab.findIndex(c => /importe/i.test(c));
-  if (iAcr < 0) iAcr = 2;
-  if (iImp < 0) iImp = 5;
-  const s = semanaActual();
+  const { lista } = await chequesEnCartera();
+  const s = semanaActual(), hoy = iso(s.hoy), hasta = iso(s.hasta);
   let total = 0, semana = 0, atrasados = 0, nSemana = 0, nAtras = 0;
-  f.forEach(fila => {
-    const imp = monto(fila[iImp]); if (imp == null) return;
+  lista.forEach(({ acr, imp }) => {
     total += imp;
-    const d = aFecha(fila[iAcr]); if (!d) return;
-    if (d < s.hoy) { atrasados += imp; nAtras++; }
-    else if (d <= s.hasta) { semana += imp; nSemana++; }
+    if (!acr) return;
+    if (acr < hoy) { atrasados += imp; nAtras++; }
+    else if (acr <= hasta) { semana += imp; nSemana++; }
   });
   return { total, semana, cantidadSemana: nSemana, atrasados, cantidadAtrasados: nAtras };
 }
