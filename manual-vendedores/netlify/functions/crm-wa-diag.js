@@ -29,5 +29,20 @@ exports.handler = async (event) => {
   out.subscribe   = await g(waba + '/subscribed_apps', 'POST');
   out.subs_after  = await g(waba + '/subscribed_apps');
   out.phone_info  = await g(phone + '?fields=id,display_phone_number,verified_name,code_verification_status,quality_rating,platform_type');
+
+  // debug_token: qué scopes y app tiene el token
+  try {
+    const dr = await fetch('https://graph.facebook.com/v21.0/debug_token?input_token=' + encodeURIComponent(tok) + '&access_token=' + encodeURIComponent(tok));
+    out.debug_token = await dr.json().catch(() => ({}));
+  } catch (e) { out.debug_token = { err: String(e) }; }
+
+  // envío crudo de prueba para ver el error COMPLETO (code/subcode)
+  const to = (event.queryStringParameters && event.queryStringParameters.to) || '';
+  if (to) {
+    const payload = { messaging_product: 'whatsapp', to: to.replace(/\D/g, ''), type: 'template', template: { name: 'prueba_crm_pipi', language: { code: 'es_AR' }, components: [] } };
+    const sr = await fetch('https://graph.facebook.com/v21.0/' + phone + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    out.test_send = { status: sr.status, j: await sr.json().catch(() => ({})) };
+  }
+
   return json(200, out);
 };
