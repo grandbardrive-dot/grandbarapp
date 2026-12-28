@@ -29,6 +29,8 @@ exports.handler = async (event) => {
   out.subscribe   = await g(waba + '/subscribed_apps', 'POST');
   out.subs_after  = await g(waba + '/subscribed_apps');
   out.phone_info  = await g(phone + '?fields=id,display_phone_number,verified_name,code_verification_status,quality_rating,platform_type');
+  out.phone_health = await g(phone + '?fields=health_status');
+  out.waba_info   = await g(waba + '?fields=id,name,account_review_status,business_verification_status,currency,health_status');
 
   // debug_token: qué scopes y app tiene el token
   try {
