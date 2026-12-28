@@ -16,8 +16,16 @@
 <!-- Indicadores financieros (24/11/2026), pedido de Fernando con dos PDF: plazo medio de cobranza
      (hasta el pago y hasta la acreditación de los cheques), ingresos previstos por cheques y plazo
      de pago a proveedores. Cierre de cada mes y actualización semanal. Datos: función dir-indicadores. -->
+<!-- cobranzas.css y cobranzas.js: el cuadro Pago efectivo (28/12/2026, antes en Cobranzas › Clientes). dir.css va después. -->
+<link rel="stylesheet" href="assets/cobranzas.css">
 <link rel="stylesheet" href="assets/dir.css" />
 <style>
+  :root{--red:#c0392b}
+  .tabs{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0 4px;border:0}
+  .tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .tabs button:hover{border-color:var(--gold)}
+  .tabs button[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+  .pv-vacio{color:var(--muted);font-size:13px;padding:30px 10px;text-align:center}
   .sec{font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px}
   .ind{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
   .ind .kpi .v{font-size:30px}
@@ -52,7 +60,12 @@
       <span class="ic"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
       <div><h1>Indicadores financieros</h1><div class="sub" id="sub">Plazo de cobranza y de pago a proveedores: cierre de cada mes y actualización semanal.</div></div>
     </div>
+    <div class="tabs">
+      <button type="button" data-t="plazos" aria-pressed="true">Plazos y cheques</button>
+      <button type="button" data-t="pago-efectivo" aria-pressed="false">Pago efectivo</button>
+    </div>
     <div id="cont"><div class="vacio">Calculando…</div></div>
+    <div id="pe-cont" hidden></div>
   </div></div>
 </div>
 
@@ -60,6 +73,7 @@
 <script src="assets/auth-persist.js?v=2"></script>
 <script src="assets/dir-nav.js?v=10"></script>
 <script src="assets/dir-notif.js?v=2"></script>
+<script src="assets/cobranzas.js?v=65"></script>
 <script>
 (function(){
   const HUB={url:"https://xqhyemccbwmzxqzkrtwa.supabase.co",key:"sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc"};
@@ -137,6 +151,24 @@
 
     $('cont').innerHTML=h;
   }
+
+  // ── Pago efectivo: se calcula recién cuando se abre (cobPagoEfectivo, de cobranzas.js) ──
+  let peListo=false;
+  async function ver(t){
+    const pe=t==='pago-efectivo';
+    $('cont').hidden=pe; $('pe-cont').hidden=!pe;
+    document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===t)));
+    history.replaceState(null,'',location.pathname+location.search+(pe?'#pago-efectivo':''));
+    if(!pe||peListo) return;
+    peListo=true;
+    const { data:{ session } }=await hub.auth.getSession(); if(!session) return;
+    COB_TOKEN=session.access_token;
+    await cobPagoEfectivo();
+    if($('pe-cont').querySelector('.aviso')) peListo=false;   // si falló, al volver a tocarlo reintenta
+  }
+  document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>ver(b.dataset.t)));
+  const delHash=()=>ver(location.hash==='#pago-efectivo'?'pago-efectivo':'plazos');
+  window.addEventListener('hashchange',delHash); delHash();
 
   (async()=>{
     try{

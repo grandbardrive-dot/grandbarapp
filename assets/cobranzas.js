@@ -177,7 +177,6 @@ const cobClientesModos = () => cobSoloLectura() ? `
   <div class="cb-paginado ps-modos">
     <button class="cb-b ${_cModo === 'sup' ? 'on' : ''}" onclick="_cModo='sup';cobClientes()">Por supervisor</button>
     <button class="cb-b ${_cModo === 'mora' ? 'on' : ''}" onclick="_cModo='mora';cobClientes()">Mora por equipo</button>
-    <button class="cb-b ${_cModo === 'pago' ? 'on' : ''}" onclick="_cModo='pago';cobClientes()">Pago efectivo</button>
     <button class="cb-b ${_cModo === 'buscar' ? 'on' : ''}" onclick="_cModo='buscar';cobClientes(0)">Buscar un cliente</button>
   </div>` : '';
 
@@ -322,14 +321,15 @@ async function cobMoraEquipos() {
 // ── Pago efectivo (Dirección, 07/12/2026) ─────────────────────
 // Los tres indicadores del Inicio del tablero de Cuentas Corrientes de Luciana, con los
 // recibos de CUBO y el listado de cheques recibidos. Textos y orden: los de su tablero.
+// Desde el 28/12/2026 se ve en Indicadores financieros (dir-indicadores.html), que carga este
+// archivo y pone el lugar donde se dibuja (#pe-cont); antes era un botón de Clientes.
 const PE_MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const peMes = m => PE_MES[Number(m.slice(5, 7)) - 1] || m;
 const peFecha = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
 const PE_CAJAS = [['Equipo Mollar', 'Mollar'], ['Equipo Sebastianelli', 'Sebastianelli'], ['Equipo San Luis', 'San Luis'],
   ['Distribución Mayorista', 'Mayorista Mza'], ['Cuentas Corrientes Administración', 'Administración']];
 async function cobPagoEfectivo() {
-  cq('cob').innerHTML = cobCabecera('Clientes', 'Cuánto tardan en entrar los cobros y cuánto cuesta la deuda vencida.') +
-    cobClientesModos() + `<div id="pe-cont"><div class="pv-vacio">Cargando…</div></div>`;
+  cq('pe-cont').innerHTML = '<div class="pv-vacio">Cargando…</div>';
   try {
     const d = await cobApi('?que=pago-efectivo');
     const meses = d.meses || [];
@@ -407,7 +407,6 @@ let _cPag = 0, _cQ = '', _cDeuda = false;
 async function cobClientes(pag) {
   if (cobSoloLectura() && _cModo === 'sup') return cobPorSupervisor();
   if (cobSoloLectura() && _cModo === 'mora') return cobMoraEquipos();
-  if (cobSoloLectura() && _cModo === 'pago') return cobPagoEfectivo();
   if (pag != null) _cPag = pag;
   cq('cob').innerHTML = cobCabecera('Clientes', 'Cuenta corriente de cada cliente.') + cobClientesModos() +
     `<div class="buscador"><span class="lupa">🔎</span>
