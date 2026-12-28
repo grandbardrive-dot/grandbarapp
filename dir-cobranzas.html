@@ -35,7 +35,16 @@
     padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
   #cob-nav .sb-item:hover{border-color:var(--gold)}
   #cob-nav .sb-item.on{background:var(--navy);border-color:var(--navy);color:#fff}
-  #cob-nav .sb-item .i{font-size:14px}
+  /* Con las pestañas siempre a la vista, el "Volver al tablero" repite la primera */
+  #cob .cb-volver[onclick="cobTablero()"]{display:none}
+  /* El buscador está siempre arriba: el botón "Buscar un cliente" sobra */
+  #cob .ps-modos .cb-b[onclick*="'buscar'"]{display:none}
+  .cob-at{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 0}
+  .cob-at button{flex:1 1 260px;display:flex;align-items:center;gap:8px;padding:13px 16px;border:1px solid var(--line);
+    border-radius:10px;background:var(--card,#fff);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+  .cob-at button:hover{border-color:var(--gold)}
+  .cob-at b{font-size:18px}
+  .cob-at span{margin-left:auto;color:var(--muted);font-size:18px}
 </style>
 <link rel="stylesheet" href="assets/mobile.css?v=3">
 <script src="assets/embed-panel.js?v=1"></script>
@@ -53,8 +62,8 @@
 <script src="assets/auth-persist.js?v=2"></script>
 <script src="assets/supabase-config.js"></script>
 <script src="assets/auth.js"></script>
-<script src="assets/dir-nav.js?v=9"></script>
-<script src="assets/dir-notif.js"></script>
+<script src="assets/dir-nav.js?v=10"></script>
+<script src="assets/dir-notif.js?v=2"></script>
 <script src="assets/cobranzas.js?v=64"></script>
 <script>
   // Lo que Dirección no ve adentro de Cobranzas: las conversaciones y las tareas
@@ -68,37 +77,94 @@
       if (OCULTAS.indexOf(COB_SECCIONES[i].id) > -1) COB_SECCIONES.splice(i, 1);
       else if (COB_SECCIONES[i].id === 'planillas') COB_SECCIONES[i].d = 'Las rendiciones de cobranzas que mandan los vendedores, por día.';
     }
-    // Si algún botón del tablero apunta a una de esas secciones, vuelve al tablero.
-    var abrir = window.cobAbrir;
-    window.cobAbrir = function (id) { return OCULTAS.indexOf(id) > -1 ? cobTablero() : abrir(id); };
-    // El subtítulo del tablero habla de tareas, que acá no están.
-    // Análisis (27/10/2026): el tablero de datos de la cobranza, adentro del panel.
-    window.COB_EXTRA = [{ id: 'analisis', ico: '📈', n: 'Análisis', arriba: true, abrir: function () {
-      document.getElementById('cob').innerHTML = '<iframe src="/cobranzas-analisis.html?embed=1&dir=1" title="Análisis de cobranzas" style="display:block;width:100%;height:calc(100vh - 150px);min-height:600px;border:0;background:transparent"></iframe>';
-    } }];
-    var tablero = window.cobTablero;
-    window.cobTablero = function () {
-      tablero();
-      var sub = document.querySelector('#cob .head-sub');
-      if (sub) sub.textContent = 'Cuenta corriente de los clientes, cómo viene la cobranza y los reclamos.';
-      marcar('');
+    // ── Una sola entrada en el menú y seis pestañas (28/12/2026, validado con Fernando) ──
+    // Resumen (tablero + estadísticas) · Clientes y deuda · Pagos y planillas · Comprobantes ·
+    // Reclamos · Análisis. Todo esto vive acá y no en cobranzas.js, que es el mismo archivo que
+    // usa el panel de Administración: ahí no cambia nada. Las direcciones viejas (#estadisticas,
+    // #planillas, etc.) siguen andando.
+    var PESTANAS = [
+      { id: 'tablero', n: 'Resumen' }, { id: 'clientes', n: 'Clientes y deuda' },
+      { id: 'pagos', n: 'Pagos y planillas', son: ['pagos', 'planillas'] },
+      { id: 'comprobantes', n: 'Comprobantes' }, { id: 'reclamos', n: 'Reclamos' }, { id: 'analisis', n: 'Análisis' }];
+    var cob = function () { return document.getElementById('cob'); };
+    var marco = function (src, titulo, alto) { return '<iframe src="' + src + '" title="' + titulo + '" style="display:block;width:100%;height:calc(100vh - ' + alto + 'px);min-height:600px;border:0;background:transparent"></iframe>'; };
+    var titulo = function (t) { var h = document.querySelector('#cob .head h1'); if (h) h.textContent = t; };
+    window.COB_EXTRA = [
+      { id: 'analisis', n: 'Análisis', abrir: function () { cob().innerHTML = marco('/cobranzas-analisis.html?embed=1&dir=1', 'Análisis de cobranzas', 150); } },
+      { id: 'pagos', n: 'Pagos ingresando', abrir: function () { cob().innerHTML = marco('/dir-pagos.html?embed=1', 'Pagos ingresando', 200); } }];
+
+    window.cobNav = function () {
+      document.getElementById('cob-nav').innerHTML = PESTANAS.map(function (p) {
+        var on = (p.son || [p.id]).indexOf(COB_VISTA) > -1;
+        return '<button type="button" class="sb-item' + (on ? ' on' : '') + '"' + (on ? ' aria-current="page"' : '') + ' onclick="cobAbrir(\'' + p.id + '\')">' + p.n + '</button>';
+      }).join('');
     };
-    // Menú de Dirección por secciones (03/12/2026): cada sección de Cobranzas está en el menú
-    // lateral como dir-cobranzas.html#seccion. La dirección dice en qué sección está, así el
-    // menú la marca en dorado, y un clic en otra sección del menú (cambia solo el #) la abre.
-    // (No se usa COB_HASH porque ese borra el ?embed=1 del panel de Sebastián.)
+
+    // La dirección dice en qué sección está. (No se usa COB_HASH porque ese borra el ?embed=1
+    // del panel de Sebastián.)
     function marcar(id) {
       var h = id ? '#' + id : '';
       if ((location.hash || '') !== h) history.replaceState(null, '', location.pathname + location.search + h);
-      if (window.gbDirNavMarcar) window.gbDirNavMarcar();
     }
-    var abrirSec = window.cobAbrir;
+    // dir-cobranzas.html#cliente-CODIGO abre la ficha de ese cliente (la usa el buscador).
+    function clienteDelHash() {
+      var m = /^#cliente-(.+)$/.exec(location.hash || '');
+      if (!m) return false;
+      COB_VISTA = 'clientes'; cobNav();
+      cobFicha(decodeURIComponent(m[1]));
+      return true;
+    }
+
+    // Resumen: lo que necesita atención y, abajo, los números de la cartera.
+    window.cobTablero = function () {
+      if (clienteDelHash()) return;
+      COB_VISTA = 'tablero'; cobNav(); marcar('');
+      cobEstadisticas();
+      titulo('Cobranzas');
+      var r = COB_RESUMEN || {}, n = Number(r.compPend) || 0, m = Number(r.reclAbiertos) || 0;
+      var fila = function (id, cant, txt) { return '<button type="button" onclick="cobAbrir(\'' + id + '\')"><b>' + cant.toLocaleString('es-AR') + '</b> ' + txt + '<span aria-hidden="true">›</span></button>'; };
+      document.getElementById('e-cont').insertAdjacentHTML('beforebegin', '<div class="cob-at">'
+        + fila('comprobantes', n, n === 1 ? 'comprobante sin confirmar' : 'comprobantes sin confirmar')
+        + fila('reclamos', m, m === 1 ? 'reclamo abierto' : 'reclamos abiertos') + '</div>');
+    };
+
+    // Clientes y deuda: el buscador siempre arriba, en vez de un botón más.
+    var clientes = window.cobClientes;
+    window.cobClientes = function (pag) {
+      COB_VISTA = 'clientes'; marcar('clientes');
+      var r = clientes(pag);
+      titulo('Clientes y deuda');
+      var modos = document.querySelector('#cob .ps-modos'), b = document.querySelector('#cob .buscador');
+      if (!modos) return r;
+      if (!b) {
+        b = document.createElement('div'); b.className = 'buscador';
+        b.innerHTML = '<span class="lupa">🔎</span><input type="text" aria-label="Buscar un cliente" placeholder="Buscar por código o nombre…">';
+        b.querySelector('input').addEventListener('keydown', function (e) {
+          var q = this.value.trim();
+          if (e.key === 'Enter' && q) { _cQ = q; _cModo = 'buscar'; window.cobClientes(0); }
+        });
+      }
+      modos.parentNode.insertBefore(b, modos);
+      return r;
+    };
+
+    // Pagos y planillas: los dos juntos, con un botón para cada uno.
+    function pagosPlanillas(id) {
+      var bt = function (x, n) { return '<button type="button" class="cb-b' + (x === id ? ' on' : '') + '" onclick="cobAbrir(\'' + x + '\')">' + n + '</button>'; };
+      cob().insertAdjacentHTML('afterbegin', '<div class="cb-paginado" style="margin:0 0 14px">' + bt('pagos', 'Pagos ingresando') + bt('planillas', 'Planillas de rendición') + '</div>');
+    }
+
+    var abrir = window.cobAbrir;
     window.cobAbrir = function (id) {
-      var r = abrirSec(id);
-      if (OCULTAS.indexOf(id) < 0 && id !== 'tablero') marcar(id);
+      if (id === 'tablero' || id === 'estadisticas' || OCULTAS.indexOf(id) > -1) { marcar(''); return cobTablero(); }
+      var r = abrir(id);
+      marcar(id);
+      if (id === 'pagos' || id === 'planillas') pagosPlanillas(id);
+      if (id === 'comprobantes') titulo('Comprobantes');
       return r;
     };
     window.addEventListener('hashchange', function () {
+      if (clienteDelHash()) return;
       var id = (location.hash || '').slice(1);
       if (id) window.cobAbrir(id); else window.cobTablero();
     });

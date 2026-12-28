@@ -14,14 +14,32 @@ const ROL_NOMBRE = { ventas: 'Ventas', torneo: 'Trade Marketing', diseno: 'Dise�
   marketing: 'Marketing', tesoreria: 'Tesorería', administracion: 'Administración', equipo_admin: 'Administración', deposito: 'Depósito',
   kaf: 'KAF', mayorista: 'Tienda mayorista', reclamos: 'Reclamos', direccion: 'Dirección', admin: 'Dirección', duenio: 'Dirección' };
 
-// Las mismas cinco pantallas del menú de Dirección (Ventas se sumó el 14/10). Las maquetas (Compras,
-// Administración, Marketing, Depósito, Desarrollo, Clientes, Vendedores,
-// Proveedores) se sacaron el 25/09/2026: la lupa no puede llevar a donde el menú no lleva.
+// Las mismas pantallas del menú de Dirección (assets/dir-nav.js, 28/12/2026). Las maquetas (Compras,
+// Administración, Marketing, Depósito, Desarrollo, Clientes, Vendedores, Proveedores) se sacaron el
+// 25/09/2026: la lupa no puede llevar a donde el menú no lleva. `mails`: las confidenciales, igual que en el menú.
+const SOLO_FER = ['fmalanca@grandbar.com.ar'];
 const SECCIONES = [
   { titulo: 'Inicio', link: 'direccion.html', kw: 'inicio home resumen finanzas efectivo cheques pagos' },
-  { titulo: 'Ventas', link: 'dir-ventas.html', kw: 'ventas margen facturacion facturado rubros proveedores productos vendedores' },
-  { titulo: 'Cobranzas', link: 'dir-cobranzas.html', kw: 'cobranzas administracion cuenta corriente clientes deuda comprobantes' },
-  { titulo: 'Reportes', link: 'reportes.html', kw: 'reportes entregas' },
+  { titulo: 'Ventas y rentabilidad', link: 'dir-ventas.html', kw: 'ventas margen facturacion facturado rubros proveedores productos vendedores' },
+  { titulo: 'Comparativo', link: 'dir-comparativo.html', kw: 'comparativo año anterior mes inflacion' },
+  { titulo: 'Diagnóstico de ventas', link: 'dir-diagnostico.html', kw: 'diagnostico ccc botellas vendedor' },
+  { titulo: 'Reporte diario', link: 'dir-reporte.html', kw: 'reporte diario unidades clientes con compra' },
+  { titulo: 'Cobranzas', link: 'dir-cobranzas.html', kw: 'cobranzas cuenta corriente cartera estadisticas' },
+  { titulo: 'Cobranzas › Clientes y deuda', link: 'dir-cobranzas.html#clientes', kw: 'clientes deuda vencida mora supervisor pago efectivo' },
+  { titulo: 'Cobranzas › Pagos ingresando', link: 'dir-cobranzas.html#pagos', kw: 'pagos ingresando' },
+  { titulo: 'Cobranzas › Planillas de rendición', link: 'dir-cobranzas.html#planillas', kw: 'planillas rendicion' },
+  { titulo: 'Cobranzas › Comprobantes', link: 'dir-cobranzas.html#comprobantes', kw: 'comprobantes supervision de cobranzas' },
+  { titulo: 'Cobranzas › Reclamos', link: 'dir-cobranzas.html#reclamos', kw: 'reclamos' },
+  { titulo: 'Cobranzas › Análisis', link: 'dir-cobranzas.html#analisis', kw: 'analisis de cobranzas' },
+  { titulo: 'Indicadores financieros', link: 'dir-indicadores.html', kw: 'indicadores financieros plazo cheques proveedores' },
+  { titulo: 'Análisis de gastos', link: 'gastos.html', kw: 'gastos', mails: SOLO_FER },
+  { titulo: 'Resumen apertura', link: 'dir-apertura.html', kw: 'apertura presupuesto', mails: SOLO_FER },
+  { titulo: 'Incentivos', link: 'dir-incentivos.html', kw: 'incentivos' },
+  { titulo: 'Presupuestos', link: 'dir-presupuestos.html', kw: 'presupuestos cotizaciones marketing' },
+  { titulo: 'Reportes recibidos', link: 'reportes.html', kw: 'reportes entregas archivos' },
+  { titulo: 'Procesos', link: 'procesos-direccion.html', kw: 'procesos cumplimiento' },
+  { titulo: 'Perfiles del equipo (Sara)', link: 'entrevistador-dir.html', kw: 'perfiles equipo sara' },
+  { titulo: 'Calendario CRM', link: 'dir-calendario.html', kw: 'calendario crm acciones' },
   { titulo: 'Agenda', link: 'dir-agenda.html', kw: 'agenda reuniones' },
 ];
 
@@ -64,7 +82,8 @@ exports.handler = async (event) => {
         const cs = await (await cob('cuentas_cubo?or=(nombre.ilike.' + like + ',codigo.ilike.' + like + ')&select=codigo,nombre,saldo,vencida&limit=8')).json();
         (Array.isArray(cs) ? cs : []).forEach(c => res.push({
           tipo: 'Cliente', titulo: c.nombre || ('Cliente ' + c.codigo), sub: 'Cód ' + c.codigo + (Number(c.vencida) > 0 ? ' · vencido' : ''),
-          link: 'dir-cobranzas.html', icon: '🏢',
+          // Abre su ficha (28/12/2026): antes llevaba a Cobranzas y había que buscarlo de nuevo.
+          link: 'dir-cobranzas.html#cliente-' + encodeURIComponent(c.codigo), icon: '🏢',
         }));
       }
     } catch (e) {}
@@ -78,8 +97,9 @@ exports.handler = async (event) => {
     } catch (e) {}
 
     // Secciones del panel
-    const ql = q.toLowerCase();
-    SECCIONES.filter(s => s.titulo.toLowerCase().includes(ql) || s.kw.includes(ql)).forEach(s => res.push({ tipo: 'Sección', titulo: s.titulo, sub: 'Ir a la sección', link: s.link, icon: '📁' }));
+    const plano = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const ql = plano(q), mail = String(user.email || '').toLowerCase();
+    SECCIONES.filter(s => (!s.mails || s.mails.includes(mail)) && (plano(s.titulo).includes(ql) || plano(s.kw).includes(ql))).forEach(s => res.push({ tipo: 'Sección', titulo: s.titulo, sub: 'Ir a la sección', link: s.link, icon: '📁' }));
 
     return json(200, { resultados: res.slice(0, 30) });
   } catch (e) {

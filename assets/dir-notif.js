@@ -153,6 +153,11 @@
     ov.addEventListener('click', function (e) { if (e.target.id === 'gbSearchOv') cerrar(); });
 
     if (lupa) lupa.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); abrir(); });
+    // El botón Buscar del menú (dir-nav.js, 28/12/2026): está en todas las pantallas.
+    var bm = document.getElementById('dbuscar');
+    if (bm) { bm.hidden = false; bm.addEventListener('click', abrir); }
+    // Un resultado que apunta a la pantalla en la que ya está solo cambia el #: se cierra el buscador.
+    window.addEventListener('hashchange', cerrar);
     document.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); abrir(); }
     });

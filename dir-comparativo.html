@@ -28,6 +28,8 @@
     <div class="dhead">
       <span class="ic"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V9M9 20V4M15 20v-7M20 20V11"/><path d="M2 20h20"/></svg></span>
       <div><h1>Comparativo</h1><div class="sub">El mes elegido contra el mismo mes del año anterior.</div></div>
+      <!-- Comparativa anual (28/12/2026): el mismo Excel de Reportes › Archivos, a mano desde acá. -->
+      <button type="button" class="btn-sm" id="compAnual" style="margin-left:auto;padding:8px 14px;font-size:13px" hidden>Descargar Comparativa anual</button>
     </div>
     <iframe class="rep" src="/comparativo.html?embed=1&dir=1" title="Comparativo"></iframe>
   </div></div>
@@ -35,8 +37,23 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assets/auth-persist.js?v=2"></script>
-<script src="assets/dir-nav.js?v=9"></script>
-<script src="assets/dir-notif.js"></script>
+<script src="assets/dir-nav.js?v=10"></script>
+<script src="assets/dir-notif.js?v=2"></script>
+<script>
+  // El link y la fecha los da dir-archivos (controla que sea Dirección); el Excel se baja directo de Drive.
+  (async function(){
+    const c=supabase.createClient("https://xqhyemccbwmzxqzkrtwa.supabase.co","sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc");
+    const s=(await c.auth.getSession()).data.session; if(!s) return;
+    try{
+      const r=await fetch('/.netlify/functions/dir-archivos?archivo=comparativa',{headers:{Authorization:'Bearer '+s.access_token}});
+      const d=await r.json(); if(!r.ok||!d.url) return;
+      const b=document.getElementById('compAnual');
+      if(d.actualizado) b.title='Actualizada el '+new Date(d.actualizado).toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'});
+      if(d.tamano) b.textContent+=' ('+Math.round(d.tamano/1048576)+' MB)';
+      b.hidden=false; b.onclick=()=>{ location.href=d.url; };
+    }catch(e){}
+  })();
+</script>
 <script src="assets/user-menu.js?v=1"></script>
 <script src="assets/mobile-nav.js?v=1"></script>
 <script src="/assets/minuta-fab.js?v=3"></script>
