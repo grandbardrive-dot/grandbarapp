@@ -58,6 +58,10 @@
   .evi .efs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .evi .efs a{width:68px;height:68px;border-radius:8px;overflow:hidden;background:var(--cream);display:block}
   .evi .efs img{width:100%;height:100%;object-fit:cover;display:block}
+  /* Video: el primer cuadro con el triángulo. Si el navegador no lo puede mostrar, queda el fondo oscuro con el triángulo. */
+  .evi .efs a.vid{position:relative;background:#0d2230}
+  .evi .efs video{width:100%;height:100%;object-fit:cover;display:block}
+  .evi .efs a.vid svg{position:absolute;inset:0;margin:auto;width:26px;height:26px;pointer-events:none}
   .evi .eco{font-size:13px;margin-top:6px;background:var(--cream);border-radius:8px;padding:6px 9px;white-space:pre-wrap}
   /* Feedback del proveedor al vendedor sobre la evidencia (15/12/2026) */
   .fbk{margin-top:10px;border-top:1px dashed var(--line2);padding-top:9px}
@@ -417,6 +421,12 @@ async function cargarEvidencias(){
 }
 
 // ── Ejecuciones de la marca en el punto de venta (aprobadas por Trade) ──────
+// El vendedor y el KAF pueden cargar fotos o videos en la misma lista (28/12/2026: el video salía como foto rota).
+const esVideo=u=>/\.(mp4|webm|mov|m4v|3gp)(\?|$)/i.test(String(u||''));
+function medioHTML(u,i){
+  if(!esVideo(u)) return `<a href="${esc(u)}" target="_blank" rel="noopener" title="Ver la foto ${i+1}"><img src="${esc(u)}" alt="Foto ${i+1}" loading="lazy"></a>`;
+  return `<a class="vid" href="${esc(u)}" target="_blank" rel="noopener" title="Ver el video" aria-label="Ver el video"><video src="${esc(u)}#t=0.5" muted playsinline preload="metadata" tabindex="-1"></video><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="rgba(13,34,48,.72)"/><path d="M9.6 7.6v8.8l7-4.4z" fill="#fff"/></svg></a>`;
+}
 async function cargarEjecProv(){
   const cont=$('ejecProv'); if(!cont) return;
   try{
@@ -432,7 +442,7 @@ async function cargarEjecProv(){
         <div class="et">${esc(e.tipo||'Ejecución')}</div>
         <div class="ec">Cliente: <b>${esc(e.cliente||'—')}</b></div>
         <div class="em">${e.fecha?'Aprobada el <b>'+fFecha(e.fecha)+'</b>':''}${e.vendedor?' · vendedor: '+esc(e.vendedor):''}</div>
-        <div class="efs">${(e.fotos||[]).map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener" title="Ver la foto ${i+1}"><img src="${esc(u)}" alt="Foto ${i+1}" loading="lazy"></a>`).join('')}</div>
+        <div class="efs">${(e.fotos||[]).map(medioHTML).join('')}</div>
         ${fbkHTML(e)}
       </div>
     </div>`).join('');
