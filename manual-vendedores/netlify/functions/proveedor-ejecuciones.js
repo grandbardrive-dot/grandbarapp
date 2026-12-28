@@ -79,6 +79,19 @@ exports.handler = async (event) => {
         try { await sb('notificaciones', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ destinatario_id: ej.usuario_id, icono: '💬', titulo: empresa + ' comentó tu ejecución', detalle: det, link: '/manual-vendedores/ejecuciones.html' }) }); } catch (e) {}
         try { await pushA(sb, ej.usuario_id, { title: '💬 ' + empresa + ' comentó tu ejecución', body: det, url: '/manual-vendedores/ejecuciones.html' }); } catch (e) {}
       }
+      // También a Trade (28/12/2026, pedido de Juan Pablo Sepúlveda): lo lee en Ejecuciones a validar › Con comentario.
+      if (!borrar) {
+        const link = '/trade-ejecuciones.html?ver=comentadas', titulo = empresa + ' comentó una ejecución';
+        const det = [ej.vendedor_nombre, ej.cliente_nombre || ej.tipo_nombre, txt.slice(0, 160)].filter(Boolean).join(' · ');
+        try {
+          const tr = await sb('usuarios?rol=eq.torneo&select=id,activo');
+          const trade = tr.ok ? await tr.json() : [];
+          for (const u of (Array.isArray(trade) ? trade : []).filter(u => u.activo !== false && u.id !== ej.usuario_id)) {
+            try { await sb('notificaciones', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ destinatario_id: u.id, icono: '💬', titulo, detalle: det, link }) }); } catch (e) {}
+            try { await pushA(sb, u.id, { title: '💬 ' + titulo, body: det, url: link }); } catch (e) {}
+          }
+        } catch (e) {}
+      }
       return json(200, { ok: true, feedback: txt, feedback_por: borrar ? null : empresa, feedback_at: borrar ? null : ahora });
     }
 
@@ -88,7 +101,7 @@ exports.handler = async (event) => {
     // Sin "resultado": los datos de la ejecución que carga el vendedor los ve Trade, no el proveedor (16/12/2026).
     const r = await fetch(HUB_URL + '/rest/v1/ejecuciones?estado=eq.aprobada'
       + '&select=id,proveedor,tipo_nombre,cliente_nombre,vendedor_nombre,puntos,fotos,created_at,validado_at,proveedor_feedback,proveedor_feedback_at'
-      + '&order=validado_at.desc.nullslast&limit=2000', { headers: cab });
+      + '&order=created_at.desc&limit=2000', { headers: cab });
     const todas = r.ok ? await r.json() : [];
     const mias = (Array.isArray(todas) ? todas : []).filter(e => mismaEmpresa(nrmProv(e.proveedor), en));
 
@@ -115,6 +128,8 @@ exports.handler = async (event) => {
       feedback: e.proveedor_feedback || null,
       feedback_at: e.proveedor_feedback_at || null,
     }));
+    // Las del KAF entran sin pasar por validación (sin validado_at): se ordenan todas por su fecha, lo último arriba.
+    ejecuciones.sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
     return json(200, { empresa, ejecuciones, total: ejecuciones.length });
   } catch (e) {
     return json(500, { error: 'No se pudieron leer las ejecuciones.', detalle: String((e && e.message) || e).slice(0, 200) });

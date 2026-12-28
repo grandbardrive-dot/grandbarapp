@@ -217,6 +217,8 @@ exports.handler = async (event) => {
         if (!verCola) return json(403, { error: 'No autorizado.' });
         let q = 'ejecuciones?select=*&order=created_at.desc&limit=400';
         if (qp.estado === 'pendiente' || qp.estado === 'aprobada' || qp.estado === 'rechazada' || qp.estado === 'rehacer') q = 'ejecuciones?estado=eq.' + qp.estado + '&select=*&order=created_at.desc&limit=400';
+        // Las que comentó la marca desde su portal, la última arriba (28/12/2026).
+        if (qp.estado === 'comentadas') q = 'ejecuciones?proveedor_feedback=not.is.null&select=*&order=proveedor_feedback_at.desc.nullslast&limit=400';
         const filas = await hub(q);
         if (!Array.isArray(filas)) return json(502, { error: 'No se pudieron leer las ejecuciones.' });
         return json(200, { config: await config(), ejecuciones: await firmar(filas), puedeValidar: esValida });

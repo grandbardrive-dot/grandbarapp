@@ -70,7 +70,9 @@
     const { data:u } = await hub.from('usuarios').select('nombre,rol').eq('id', session.user.id).maybeSingle();
     if(!u || !ROLES.includes(String(u.rol || '').toLowerCase())){ location.replace('hub.html'); return; }
     if(u.nombre){ $('uName').textContent = u.nombre; $('av').textContent = u.nombre.trim().split(/\s+/).map(w => w[0]).slice(0,2).join('').toUpperCase(); }
-    $('marco').src = '/manual-vendedores/trade-ejecuciones.html?embed=1';
+    // ?ver=comentadas: lo abre el aviso de que un proveedor comentó una ejecución.
+    const ver = new URLSearchParams(location.search).get('ver');
+    $('marco').src = '/manual-vendedores/trade-ejecuciones.html?embed=1' + (ver ? '&ver=' + encodeURIComponent(ver) : '');
   })();
 </script>
 <script src="assets/notif.js?v=6"></script>

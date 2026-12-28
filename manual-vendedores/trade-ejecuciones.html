@@ -67,6 +67,11 @@
   .datos .pend{color:var(--amber);font-weight:700}
   .datos .sube{color:var(--green-d)} .datos .baja{color:var(--danger)}
   .datos .cu{color:var(--muted);font-weight:500;font-size:12px}
+  /* Lo que escribió el proveedor desde su portal (28/12/2026). */
+  .marca{background:var(--gold-s);border-radius:9px;padding:9px 11px;font-size:13.5px;line-height:1.45;margin-top:4px}
+  .marca .mt{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);margin-bottom:3px}
+  .marca .mt b{color:var(--amber);font-weight:700}
+  .marca .tx{white-space:pre-wrap;overflow-wrap:anywhere}
   .pie{display:flex;gap:8px;align-items:center;padding:11px 15px;border-top:1px solid var(--line2);flex-wrap:wrap}
   .pie .hist{font-size:12.5px;color:var(--muted);flex:1;min-width:140px}
   .pie .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
@@ -119,6 +124,8 @@ if(document.documentElement.classList.contains('gb-embed')){ const vol=document.
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 let HUBCLI=null, CFG=null, FILTRO='pendiente', PEND=0;
+// El aviso "Campari comentó una ejecución" abre directo en las comentadas (?ver=comentadas).
+{ const ver=new URLSearchParams(location.search).get('ver'); if(['aprobada','rehacer','rechazada','comentadas'].includes(ver)) FILTRO=ver; }
 function hub(){ return HUBCLI=HUBCLI||supabase.createClient('https://xqhyemccbwmzxqzkrtwa.supabase.co','sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc'); }
 async function token(){ try{ const {data}=await hub().auth.getSession(); return data&&data.session&&data.session.access_token||null; }catch(e){ return null; } }
 function fcorta(f){ if(!f) return ''; const p=String(f).slice(0,10).split('-'); return p[2]+'/'+p[1]; }
@@ -162,13 +169,14 @@ function pintarLista(){
   const filtrado=F_PROV||F_QUIEN;
   $('cuenta').textContent=l.length+(l.length===1?' ejecución':' ejecuciones')+(filtrado&&LISTA.length?' de '+LISTA.length:'');
   $('list').innerHTML = l.length ? l.map(c=>card(c,PUEDE)).join('')
-    : '<div class="vacio">'+(filtrado&&LISTA.length?'No hay ejecuciones con ese filtro en este estado.':'No hay ejecuciones '+(FILTRO==='pendiente'?'pendientes. ¡Al día!':'en este estado.'))+'</div>';
+    : '<div class="vacio">'+(filtrado&&LISTA.length?'No hay ejecuciones con ese filtro en este estado.':FILTRO==='comentadas'?'Todavía no hay comentarios de los proveedores.':'No hay ejecuciones '+(FILTRO==='pendiente'?'pendientes. ¡Al día!':'en este estado.'))+'</div>';
 }
 $('fProv').onchange=e=>{ F_PROV=e.target.value; pintarLista(); };
 $('fQuien').onchange=e=>{ F_QUIEN=e.target.value; pintarLista(); };
 function pintarFiltros(){
-  const fs=[['pendiente','Pendientes',PEND],['aprobada','Aprobadas'],['rehacer','A rehacer'],['rechazada','No aprobadas'],['','Todas']];
+  const fs=[['pendiente','Pendientes',PEND],['aprobada','Aprobadas'],['rehacer','A rehacer'],['rechazada','No aprobadas'],['comentadas','Con comentario'],['','Todas']];
   $('filtros').innerHTML=fs.map(f=>'<button type="button" class="'+(FILTRO===f[0]?'on':'')+'" data-f="'+f[0]+'">'+f[1]+(f.length>2?'<span class="n">'+f[2]+'</span>':'')+'</button>').join('');
+  const t=$('filtros'), on=t.querySelector('.on'); if(on) t.scrollLeft=on.offsetLeft-t.offsetLeft-(t.clientWidth-on.offsetWidth)/2; // en el celular, que se vea la elegida
 }
 $('filtros').addEventListener('click',ev=>{ const b=ev.target.closest('button[data-f]'); if(!b) return; FILTRO=b.dataset.f; pintarFiltros(); $('list').innerHTML='<div class="vacio">Cargando…</div>'; cargar(); window.scrollTo(0,0); });
 // Datos de la ejecución (lo que el vendedor le preguntó al cliente). Los ve Trade; al proveedor no le llegan.
@@ -199,6 +207,12 @@ function datosHTML(c){
   if(!filas.length) return '';
   return '<div class="datos"><div class="dt">Datos de la ejecución</div>'+filas.map(f=>'<div class="fila"><span>'+f[0]+'</span><b>'+f[1]+'</b></div>').join('')+'</div>';
 }
+// Lo que comentó el proveedor en su portal: lo leen el vendedor (o el KAF) que la cargó y Trade.
+function marcaHTML(c){
+  if(!c.proveedor_feedback) return '';
+  return '<div class="marca"><div class="mt"><b>Comentario de '+esc(c.proveedor_feedback_por||c.proveedor||'la marca')+'</b><span>'+fFecha(c.proveedor_feedback_at)+'</span></div>'+
+    '<div class="tx">'+esc(c.proveedor_feedback)+'</div></div>';
+}
 function card(c,puede){
   const urls=c.fotos_url||[];
   const f0=urls.find(u=>!esVideo(u));
@@ -228,7 +242,7 @@ function card(c,puede){
       '<div class="dato"><span class="k">'+(c.fuente==='kaf'?'Cargó':'Vendedor')+'</span><span>'+esc(vend)+'</span></div>'+
       '<div class="dato"><span class="k">Cargada</span><span>'+fFecha(c.created_at)+' '+fHora(c.created_at)+'</span></div>'+
       (c.comentario?'<div class="det">'+esc(c.comentario)+'</div>':'')+
-      fotos+datosHTML(c)+
+      fotos+marcaHTML(c)+datosHTML(c)+
       (c.estado!=='pendiente'&&c.validacion_comentario?'<div class="det">Motivo: '+esc(c.validacion_comentario)+'</div>':'')+
     '</div>'+
     '<div class="pie">'+pie+'</div></div>';
