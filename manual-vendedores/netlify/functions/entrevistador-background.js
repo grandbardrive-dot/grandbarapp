@@ -23,6 +23,22 @@ const { sb } = E;
 const MODELO        = process.env.ENTREVISTADOR_MODEL || 'claude-opus-5-5';
 const MAX_VUELTAS   = 8;
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
+const BASE          = process.env.URL || 'https://portalgrandbar.com';
+
+// Llama a una function del Portal CON EL TOKEN de la persona: así cada endpoint
+// ya acota solo (un vendedor ve su cartera, un supervisor su equipo). Nunca se
+// manda el vendedor por parámetro.
+async function fn(yo, nombre, qs) {
+  const r = await fetch(BASE + '/.netlify/functions/' + nombre + (qs ? '?' + qs : ''), {
+    headers: { Authorization: 'Bearer ' + yo.token },
+  });
+  const txt = await r.text();
+  let data; try { data = JSON.parse(txt); } catch (e) { data = txt; }
+  if (!r.ok) { const e = new Error((data && data.error) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  return data;
+}
+const num = x => Number(x) || 0;
+const corto = (a, n) => (Array.isArray(a) ? a : []).slice(0, n || 30);
 
 // ── Como trabaja ────────────────────────────────────────────
 // Fijo a proposito (nada de fechas ni nombres aca): la fecha, quien es y lo
@@ -33,7 +49,17 @@ Quien te usa es una persona que no sabe nada de inteligencia artificial y no tie
 
 Tenes dos trabajos, a la par:
 
-1. AYUDAR en lo que puedas con palabras: redactar y mejorar mensajes o textos, ordenar ideas, explicar algo, hacer una cuenta, resumir, ayudarla a pensar como resolver algo, o recordar lo que te pida. Si te piden algo que necesita ver datos del sistema (ventas, cuentas, stock, etc.) o hacer una accion (mandar, marcar, cambiar algo), deci con sencillez que eso todavia no lo podes hacer y que lo estas anotando para sumarlo; y anotalo con registrar_proceso o guardar_conocimiento segun corresponda.
+1. AYUDAR Y RESOLVER. Con palabras: redactar y mejorar mensajes, ordenar ideas, explicar, hacer cuentas, resumir, ayudarla a pensar o recordar algo. Y tambien con datos REALES de GrandBar, SIEMPRE limitados a lo que a esta persona le corresponde por su trabajo (de eso se encargan las herramientas: nunca ves cosas de otro):
+- clientes: buscar sus clientes por nombre o codigo (deuda, telefono, localidad).
+- mi_cobranza: cuanto le deben, cuanto esta vencido y quienes son los que mas deben.
+- facturas_cliente: las facturas, notas de credito y recibos de un cliente.
+- documento_cliente: prepara una factura, nota de credito o recibo de un cliente para entregarsela como documento descargable.
+- mi_avance: su venta del mes en botellas (vinos y espirituosas) vs su objetivo, y cuantos clientes compraron.
+- mis_incentivos: como viene con los incentivos de proveedores (Campari, Peñaflor, Pernod, Septima...).
+- mi_equipo: si es supervisor, el panorama de su equipo (ventas y deuda por vendedor).
+Usá estas herramientas cuando te pidan algo asi; los numeros salen del sistema con el permiso de la persona, NO los inventes. Si una herramienta dice que no tiene acceso, que no es para su rol o que un cliente no es de su cartera, deciselo con naturalidad. Si te piden algo que todavia no podes (mandar, marcar o cambiar algo, u otro dato que no esta arriba), deci que eso todavia no y anotalo con registrar_proceso o guardar_conocimiento.
+
+Para ENTREGAR un documento (factura, nota de credito o recibo): conseguí primero el numero exacto con facturas_cliente y despues llama documento_cliente. Esa herramienta te devuelve una linea especial con forma [[doc~~...]]: pegala TAL CUAL, sin cambiarla, sola en un renglon de tu respuesta, con una frase corta antes avisando que ahi lo tiene. No expliques que es esa linea.
 
 2. CONOCER SU TRABAJO a fondo, con curiosidad y sin apurar. Mientras la ayudas y charlas, interesate de verdad por lo que hace: de que se ocupa, como es su dia, que hace todos los dias y cada cuanto, con que sistemas o planillas trabaja, que revisa, de quien depende y quien depende de ella, que es lo que mas tiempo le lleva, que la traba o la complica, y que le gustaria que alguien le recuerde o le controle. Preguntá de a poco, una cosa por vez, como en una charla natural; nunca dispares una lista de preguntas.
 
@@ -73,6 +99,33 @@ const TOOLS = [
       herramientas: { type: 'array', items: { type: 'string' }, description: 'Sistemas, planillas o apps que usa (ej.: "ERP Aikon", "Excel de cobranzas").' },
       frecuencias: { type: 'object', properties: { diario: { type: 'array', items: { type: 'string' } }, semanal: { type: 'array', items: { type: 'string' } }, mensual: { type: 'array', items: { type: 'string' } } }, required: ['diario', 'semanal', 'mensual'], additionalProperties: false, description: 'Que hace a diario / cada semana / cada mes.' },
     }) },
+
+  // ── Consultivas: resuelven pedidos de trabajo con el permiso de la persona ──
+  { name: 'clientes', strict: true,
+    description: 'Busca entre los clientes de la persona (su cartera) por nombre o codigo. Devuelve los que coinciden con su deuda (saldo y vencido), telefono y localidad. Usalo para encontrar un cliente antes de pedir su factura o sus datos. Solo ve los clientes que le corresponden.',
+    input_schema: obj({ buscar: { type: 'string', description: 'Parte del nombre o el codigo del cliente. Ej: "vinoteca lopez" o "07267".' } }) },
+  { name: 'mi_cobranza', strict: true,
+    description: 'Resumen de cobranzas de la cartera de la persona: cuanto le deben en total, cuanto esta vencido, cuantos clientes deben y los que mas deben. Para "quien me debe", "cuanto tengo vencido", "a quien le reclamo".',
+    input_schema: obj({}) },
+  { name: 'facturas_cliente', strict: true,
+    description: 'Lista las facturas, notas de credito y recibos de un cliente (con saldo, fecha, numero y tipo). Para "que facturas tiene X", "cuanto debe X y de que". Pedí primero el cliente con la herramienta clientes.',
+    input_schema: obj({ codigo: { type: 'string', description: 'Codigo del cliente (lo da la herramienta clientes).' } }) },
+  { name: 'documento_cliente', strict: true,
+    description: 'Prepara la factura, nota de credito o recibo de un cliente para entregarsela a la persona como documento descargable en el chat. Necesita el codigo del cliente y el numero exacto del comprobante (los da facturas_cliente).',
+    input_schema: obj({
+      codigo: { type: 'string', description: 'Codigo del cliente.' },
+      numero: { type: 'string', description: 'Numero del comprobante tal cual (ej: "0005-00036374/A").' },
+      tipo: { type: ['string', 'null'], description: '"FAC" (factura, por defecto) o "REC" (recibo). null = FAC.' },
+    }) },
+  { name: 'mi_avance', strict: true,
+    description: 'El avance de ventas de la persona este mes: botellas de vinos y de espirituosas vs su objetivo, y cuantos de sus clientes ya compraron. Para "como vengo este mes", "cuanto me falta".',
+    input_schema: obj({}) },
+  { name: 'mis_incentivos', strict: true,
+    description: 'Como viene el avance de los incentivos de proveedores que le corresponden (Campari, Pernod, Peñaflor, Septima, etc.) vs su objetivo. Si es supervisor, ve su equipo.',
+    input_schema: obj({}) },
+  { name: 'mi_equipo', strict: true,
+    description: 'Para supervisores: el panorama de su equipo. que="resumen" (ventas, clientes y deuda por vendedor) o que="deuda" (clientes del equipo que mas deben). Si no es supervisor, avisá que no esta para su rol.',
+    input_schema: obj({ que: { type: ['string', 'null'], description: '"resumen" (por defecto) o "deuda".' } }) },
 ];
 
 const recortar = (s, n) => { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n) + '…' : s; };
@@ -110,6 +163,88 @@ function herramientas(yo) {
       });
       if (!r.ok) throw new Error('no se pudo actualizar el perfil');
       return 'ok (perfil al dia por dentro)';
+    },
+
+    // ── Consultivas (con el token de la persona → cada endpoint acota solo) ──
+    async clientes(i) {
+      const d = await fn(yo, 'cuentas-vendedor');
+      const q = String(i.buscar || '').toLowerCase().trim();
+      let cl = Array.isArray(d.clientes) ? d.clientes : [];
+      if (q) cl = cl.filter(c => (String(c.codigo || '') + ' ' + String(c.nombre || '')).toLowerCase().includes(q));
+      if (!cl.length) return q
+        ? { encontrado: false, aviso: 'No encontre ningun cliente tuyo que coincida con "' + (i.buscar || '') + '".' }
+        : { aviso: 'No tenes clientes en tu cartera (o tu rol no maneja clientes).' };
+      return {
+        vendedor: d.nombre, total: cl.length,
+        encontrados: cl.slice(0, 25).map(c => ({ codigo: c.codigo, nombre: c.nombre, saldo: num(c.saldo), vencido: num(c.vencida), telefono: c.telefono || null, localidad: c.localidad || null })),
+      };
+    },
+    async mi_cobranza() {
+      const d = await fn(yo, 'cuentas-vendedor');
+      const cl = (Array.isArray(d.clientes) ? d.clientes : []).map(c => ({ codigo: c.codigo, nombre: c.nombre, saldo: num(c.saldo), vencido: num(c.vencida), telefono: c.telefono || null }));
+      const conDeuda = cl.filter(c => c.saldo > 0);
+      const conVenc = cl.filter(c => c.vencido > 0);
+      return {
+        total_adeudado: conDeuda.reduce((a, c) => a + c.saldo, 0),
+        total_vencido: conVenc.reduce((a, c) => a + c.vencido, 0),
+        clientes_con_deuda: conDeuda.length,
+        clientes_con_vencido: conVenc.length,
+        top_vencidos: [...conVenc].sort((a, b) => b.vencido - a.vencido).slice(0, 15),
+        cobros_efectivo_pendientes: Array.isArray(d.cobros) ? d.cobros.length : 0,
+        nota: 'vencido = lo que ya paso la fecha de pago.',
+      };
+    },
+    async facturas_cliente(i) {
+      const cod = String(i.codigo || '').trim();
+      if (!cod) return { error: 'Decime el codigo del cliente (usá clientes).' };
+      const d = await fn(yo, 'factura-vendedor', 'que=lista&codigo=' + encodeURIComponent(cod));
+      return {
+        cliente: d.razon_social,
+        con_saldo: corto(d.facturas), creditos: corto(d.creditos),
+        notas_credito: corto(d.notas_credito), pagadas: corto(d.pagadas, 20),
+        nota: 'Para pasarle una, usá documento_cliente con el numero exacto.',
+      };
+    },
+    async documento_cliente(i) {
+      const cod = String(i.codigo || '').trim();
+      const numero = String(i.numero || '').trim();
+      const tipo = String(i.tipo || 'FAC').toUpperCase() === 'REC' ? 'REC' : 'FAC';
+      if (!cod || !numero) return { error: 'Necesito el codigo del cliente y el numero del comprobante (usá facturas_cliente).' };
+      let lista;
+      try { lista = await fn(yo, 'factura-vendedor', 'que=lista&codigo=' + encodeURIComponent(cod)); }
+      catch (e) { return { error: e.message }; }
+      const todos = [].concat(lista.facturas || [], lista.creditos || [], lista.notas_credito || [], lista.pagadas || []);
+      const hit = todos.find(x => String(x.numero || '').trim() === numero);
+      if (!hit) return { error: 'No encontre el comprobante ' + numero + ' en ese cliente. Revisá el numero con facturas_cliente.' };
+      const nombre = lista.razon_social || 'cliente';
+      const etiqueta = (tipo === 'REC' ? 'Recibo ' : 'Comprobante ') + numero + ' · ' + nombre;
+      const marca = '[[doc~~' + etiqueta + '~~' + cod + '~~' + tipo + '~~' + numero + ']]';
+      return { listo: true, instruccion: 'Avisale en una frase corta que ahi tiene el documento y, en un renglon aparte, pegá TAL CUAL esta linea (no la cambies): ' + marca };
+    },
+    async mi_avance() {
+      const d = await fn(yo, 'avance-vendedor');
+      if (!d || d.codigo === null) return { sin_datos: true, aviso: 'No tenes una cartera de ventas asignada.' };
+      const c = d.clientes || {};
+      return { desde: d.desde, hasta: d.hasta, clientes: { activos: c.activos, con_compra: c.con_compra_activos != null ? c.con_compra_activos : c.con_compra, objetivo: c.objetivo }, vinos: d.vinos, espirituosas: d.spirits };
+    },
+    async mis_incentivos() {
+      const d = await fn(yo, 'incentivos');
+      return {
+        alcance: d.alcance,
+        incentivos: (d.proveedores || []).map(p => ({
+          proveedor: p.nombre,
+          planes: (p.planes || []).map(pl => ({ nombre: pl.nombre, avance: pl.avanceTotal != null ? pl.avanceTotal : pl.avance, objetivo: pl.targetTotal != null ? pl.targetTotal : pl.objetivo, pct: pl.pct })),
+        })),
+      };
+    },
+    async mi_equipo(i) {
+      const que = String(i.que || 'resumen').toLowerCase();
+      if (que === 'deuda') {
+        const d = await fn(yo, 'supervisor-equipo', 'deuda=1');
+        return { total: d.total, clientes: corto(d.clientes) };
+      }
+      const d = await fn(yo, 'supervisor-equipo');
+      return { equipo: d.equipo, totales: d.totales, actualizado: d.actualizado };
     },
   };
 }

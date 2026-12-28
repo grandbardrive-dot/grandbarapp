@@ -121,6 +121,10 @@
     ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); mandar(); } });
     ov.querySelector('#gbent-send').onclick = mandar;
     ov.querySelector('#gbent-mic').onclick = micToggle;
+    ov.querySelector('#gbent-body').addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('.gbent-doc') : null;
+      if (b) descargarDoc(b);
+    });
     return ov;
   }
 
@@ -237,7 +241,8 @@
     var body = document.getElementById('gbent-body'); if (!body) return;
     var html = vista.map(function (m) {
       if (m.de === 'yo') return '<div style="align-self:flex-end;max-width:85%;background:#2f8f6e;color:#fff;border-radius:14px 14px 4px 14px;padding:9px 12px;font-size:14px;line-height:1.4">' + md(m.texto) + '</div>';
-      return '<div style="align-self:flex-start;max-width:88%;background:#fff;border:1px solid #eadfce;border-radius:14px 14px 14px 4px;padding:9px 12px;font-size:14px;line-height:1.45">' + md(m.texto) + '</div>';
+      var dc = docChips(m.texto);
+      return '<div style="align-self:flex-start;max-width:88%;background:#fff;border:1px solid #eadfce;border-radius:14px 14px 14px 4px;padding:9px 12px;font-size:14px;line-height:1.45">' + md(dc.texto) + dc.chips + '</div>';
     }).join('');
     if (pensando) html += '<div style="align-self:flex-start;color:#8a9aa3;font-size:13px;padding:4px 2px">Pensando\u2026</div>';
     if (!vista.length && !pensando) html = '<div style="text-align:center;color:#9a9187;font-size:13.5px;margin:auto 10px">Hola \uD83D\uDC4B Soy <b>Sara</b>. Escrib\u00edme lo que necesites: te ayudo a redactar, ordenar o pensar algo. Y de paso me vas contando c\u00f3mo es tu laburo.</div>';
@@ -273,6 +278,63 @@
     enviando = false;
     if (r && r.error) { if (body) { var e = document.createElement('div'); e.style.cssText = 'align-self:center;color:#c0603e;font-size:12.5px'; e.textContent = r.error; body.appendChild(e); } return; }
     await refrescar(true);
+  }
+
+  // ---- Documentos (factura/recibo) que Sara entrega como chip descargable ----
+  // Sara pega en su texto un marcador [[doc~~titulo~~codigo~~tipo~~numero]];
+  // acá lo convertimos en un botón que baja el comprobante en PDF.
+  function docChips(texto) {
+    var chips = '';
+    var t = String(texto == null ? '' : texto).replace(/\[\[doc~~([\s\S]*?)~~([\s\S]*?)~~([\s\S]*?)~~([\s\S]*?)\]\]/g, function (_m, tit, cod, tipo, nmbr) {
+      chips += '<button class="gbent-doc" data-cod="' + esc(cod) + '" data-tipo="' + esc(tipo) + '" data-num="' + esc(nmbr) + '" data-tit="' + esc(tit) + '" style="display:flex;align-items:center;gap:9px;width:100%;margin-top:8px;border:1px solid #e0d8c8;background:#fff;border-radius:12px;padding:9px 11px;cursor:pointer;text-align:left;font:inherit">'
+        + '<span style="font-size:20px">\uD83D\uDCC4</span>'
+        + '<span style="flex:1;min-width:0;line-height:1.25"><span style="display:block;font-weight:700;color:#15323f;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(tit) + '</span>'
+        + '<span class="gbent-doc-st" style="color:#8a6410;font-size:11.5px;font-weight:700">Descargar PDF</span></span></button>';
+      return '';
+    });
+    return { texto: t.trim(), chips: chips };
+  }
+
+  async function descargarDoc(btn) {
+    if (btn.dataset.busy) return; btn.dataset.busy = '1';
+    var st = btn.querySelector('.gbent-doc-st');
+    var cod = btn.dataset.cod, tipo = btn.dataset.tipo, nmbr = btn.dataset.num, tit = btn.dataset.tit;
+    if (st) st.textContent = 'Preparando\u2026';
+    try {
+      var tk = await token(); if (!tk) throw new Error('sesion');
+      var url = '/.netlify/functions/factura-vendedor?codigo=' + encodeURIComponent(cod) + '&tipo=' + encodeURIComponent(tipo) + '&numero=' + encodeURIComponent(nmbr);
+      var r = await fetch(url, { headers: { Authorization: 'Bearer ' + tk } });
+      if (!r.ok) { var tx = await r.text().catch(function () { return ''; }); throw new Error((tx || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || ('HTTP ' + r.status)); }
+      var html = await r.text();
+      var ok = await aPdf(html, tit);
+      if (!ok) { try { window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank'); } catch (e) {} }
+      if (st) st.textContent = 'Descargar PDF';
+    } catch (e) {
+      if (st) st.textContent = 'No pude \u00b7 tocá de nuevo';
+    }
+    btn.dataset.busy = '';
+  }
+
+  function cargarHtml2pdf() {
+    return new Promise(function (res, rej) {
+      if (window.html2pdf) return res();
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js';
+      s.onload = res; s.onerror = rej; document.head.appendChild(s);
+    });
+  }
+  function nombreArch(t) { return (String(t || 'comprobante').replace(/[^0-9A-Za-z._-]+/g, '_').replace(/^_+|_+$/g, '') || 'comprobante').slice(0, 60); }
+  async function aPdf(html, tit) {
+    try {
+      await cargarHtml2pdf();
+      var cont = document.createElement('div');
+      cont.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+      cont.innerHTML = String(html).replace(/<script[\s\S]*?<\/script>/gi, '');
+      document.body.appendChild(cont);
+      await window.html2pdf().set({ margin: 0, filename: nombreArch(tit) + '.pdf', image: { type: 'jpeg', quality: 0.96 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: '#fff' }, jsPDF: { unit: 'pt', format: 'a4', orientation: 'portrait' } }).from(cont).save();
+      cont.remove();
+      return true;
+    } catch (e) { return false; }
   }
 
   if (document.readyState !== 'loading') init(); else document.addEventListener('DOMContentLoaded', init);
