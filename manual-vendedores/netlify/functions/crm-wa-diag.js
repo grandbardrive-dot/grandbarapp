@@ -32,6 +32,16 @@ exports.handler = async (event) => {
   out.phone_health = await g(phone + '?fields=health_status');
   out.waba_info   = await g(waba + '?fields=id,name,account_review_status,business_verification_status,currency,health_status');
 
+  // asignar al usuario del sistema el permiso MESSAGING sobre la WABA (destraba 2593181)
+  const qp = event.queryStringParameters || {};
+  if (qp.assign === '1') {
+    const su = qp.su || '61597350882184';
+    const tasks = encodeURIComponent('["MANAGE","MESSAGING"]');
+    const ar = await fetch('https://graph.facebook.com/v21.0/' + waba + '/assigned_users?user=' + su + '&tasks=' + tasks, { method: 'POST', headers: { Authorization: 'Bearer ' + tok } });
+    out.assign = { status: ar.status, j: await ar.json().catch(() => ({})) };
+    out.who = await g('me?fields=id,name');
+  }
+
   // debug_token: qué scopes y app tiene el token
   try {
     const dr = await fetch('https://graph.facebook.com/v21.0/debug_token?input_token=' + encodeURIComponent(tok) + '&access_token=' + encodeURIComponent(tok));
