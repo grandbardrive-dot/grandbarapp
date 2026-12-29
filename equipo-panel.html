@@ -62,6 +62,7 @@
       <a class="sb-item" href="#agenda" data-v="agenda"><span class="i">📅</span> Agenda del equipo</a>
       <a class="sb-item" href="#mi-agenda" data-v="mi-agenda"><span class="i">🗓️</span> Mi agenda</a>
       <a class="sb-item" href="#gastos" data-v="gastos" id="ep-gastos-nav" style="display:none"><span class="i">📉</span> Análisis de gastos</a>
+      <a class="sb-item" href="#eerr" data-v="eerr" id="ep-eerr-nav" style="display:none"><span class="i"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg></span> EERR</a>
       <div class="sb-rol" id="ep-dir-tit" style="display:none;margin-top:16px">Dirección · solo lectura</div>
       <a class="sb-item ep-dir" href="#dir-inicio" data-v="dir-inicio" style="display:none"><span class="i">🏠</span> Inicio de Dirección</a>
       <a class="sb-item" href="#ventas" data-v="ventas" id="ep-ventas-nav" style="display:none"><span class="i">📈</span> Ventas</a>
@@ -224,6 +225,13 @@
       main.innerHTML = '<iframe class="ep-marco" src="/gastos.html?embed=1" title="Análisis de gastos"></iframe>';
       return;
     }
+    // EERR, Estado de Resultados (29/12/2026): por ahora SOLO Kathy. El servidor controla quién:
+    // función gastos, ACCESO_EERR.
+    if (v === 'eerr' && veEerr()) {
+      main.classList.add('sin-pad');
+      main.innerHTML = '<iframe class="ep-marco" src="/eerr.html?embed=1" title="EERR"></iframe>';
+      return;
+    }
     // Mermas y roturas (10/12/2026): Laura da de baja; Sebastián administra las listas y ve todo.
     // Quién entra lo decide la función mermas (tabla mermas_acceso): acá solo se arma el menú.
     if (v === 'mermas' && veMermas()) {
@@ -304,6 +312,7 @@
   };
   const veMermas = () => !!SES && ['proveedores@grandbar.com.ar', 'sbertoldi@grandbar.com.ar'].includes(String((SES.user && SES.user.email) || '').toLowerCase());
   const veGastos = () => !!SES && ['kolivares@grandbar.com.ar', 'sbertoldi@grandbar.com.ar'].includes(String((SES.user && SES.user.email) || '').toLowerCase());
+  const veEerr = () => !!SES && String((SES.user && SES.user.email) || '').toLowerCase() === 'kolivares@grandbar.com.ar';
   const veVentas = () => !!SES && (String((SES.user && SES.user.email) || '').toLowerCase() === 'sbertoldi@grandbar.com.ar' || ['desarrollo', 'diseno'].includes(String(SES.role || '').toLowerCase()));
 
   (async function () {
@@ -320,6 +329,7 @@
     if (veMermas()) eqQ('ep-mermas-nav').style.display = '';
     if (veVentas()) eqQ('ep-ventas-nav').style.display = '';
     if (veGastos()) eqQ('ep-gastos-nav').style.display = '';
+    if (veEerr()) eqQ('ep-eerr-nav').style.display = '';
     if (veReporte()) eqQ('ep-reporte-nav').style.display = '';
     if (veDireccion()) {
       eqQ('ep-dir-tit').style.display = '';

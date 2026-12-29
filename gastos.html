@@ -18,6 +18,9 @@
      la misma lógica de cálculo. CONFIDENCIAL: solo Kathy (administra), Fernando y Sebastián (lectura).
      Quién entra lo decide la función gastos (por mail); las tablas gastos_* están cerradas.
      Fernando lo abre desde su menú (dir-nav.js); Kathy y Sebastián, desde equipo-panel.html (?embed=1).
+     Desde el 29/12/2026 el mismo balance alimenta el EERR (eerr.html, solo Kathy): las cuentas 04, 05,01
+     y el Anticipo de Ganancias están en el plan y se guardan al cargar, pero NO entran en ningún número
+     de esta pantalla (esGasto).
      Todo cruce es por CÓDIGO de cuenta; la clasificación vive en el plan y se aplica a todo el historial. -->
 <link rel="stylesheet" href="assets/dir.css" />
 <style>
@@ -168,6 +171,8 @@
   const hub=supabase.createClient(HUB.url,HUB.key);
   const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   const CODIGO=/^\d{2}(,\d{2})+$/;
+  const esGasto=c=>c.startsWith('05,')&&!c.startsWith('05,01');
+  const esEerr=c=>c.startsWith('04,')||c.startsWith('05,01')||c==='01,01,03,02,01,13';   // solo para el EERR
   const COLORES=['#1f447f','#c0912f','#2f8f6e','#c0603e','#6b5bd0'];
 
   // ── Formatos ──────────────────────────────────────────────────────────
@@ -213,7 +218,8 @@
   const val=(c,k)=>{ const mm=M.get(k); if(!mm) return null; return mm.get(c)||0; };
   const nomL=id=>id==null?'Sin asignar':(L.get(id)||{}).valor||'Sin asignar';
   const nomSuc=id=>id==null?'Sin asignar':tc(nomL(id));
-  const cuentas=()=>[...PLAN.values()].filter(p=>{
+  const planG=()=>[...PLAN.values()].filter(p=>esGasto(p.codigo));   // las del tablero de gastos
+  const cuentas=()=>planG().filter(p=>{
     if(S.suc==='') return true;
     if(S.suc==='sa') return p.sucursal_id==null;
     return String(p.sucursal_id)===S.suc;
@@ -248,8 +254,8 @@
   // ── Barra de arriba ─────────────────────────────────────────────────────
   function pintarBarra(){
     $('barra').hidden=!KS.length;
-    const sucs=D.listas.filter(x=>x.tipo==='sucursal'&&!/^-+/.test(x.valor)&&(x.activo||[...PLAN.values()].some(p=>p.sucursal_id===x.id)));
-    const haySA=[...PLAN.values()].some(p=>p.sucursal_id==null);
+    const sucs=D.listas.filter(x=>x.tipo==='sucursal'&&!/^-+/.test(x.valor)&&(x.activo||planG().some(p=>p.sucursal_id===x.id)));
+    const haySA=planG().some(p=>p.sucursal_id==null);
     $('fSuc').innerHTML='<option value="">Todas</option>'+sucs.map(x=>'<option value="'+x.id+'">'+esc(tc(x.valor))+'</option>').join('')+(haySA?'<option value="sa">Sin asignar</option>':'');
     $('fSuc').value=S.suc; if($('fSuc').value!==S.suc){ S.suc=''; $('fSuc').value=''; }
     $('fMes').innerHTML=[...KS].reverse().map(k=>'<option value="'+k+'">'+nomMes(k)+'</option>').join('');
@@ -258,7 +264,7 @@
     $('fComp').textContent=S.k==null?'':(kp!=null?'comparado con '+nomMes(kp):'sin un mes anterior cargado para comparar');
     // Aviso para Kathy: cuentas nuevas sin clasificar.
     const n=ADMIN?sinAsignar().length:0;
-    $('aviso').innerHTML=n?'<div class="aviso"><span>Hay <b>'+n+(n===1?' cuenta con algo sin asignar':' cuentas con algo sin asignar')+'</b> en el plan de cuentas. Eso no cambia el total de gastos.</span><a id="avIr">Clasificarlas ›</a></div>':'';
+    $('aviso').innerHTML=n?'<div class="aviso"><span>Hay <b>'+n+(n===1?' cuenta con algo sin asignar':' cuentas con algo sin asignar')+'</b> en el plan de cuentas. Eso no cambia el total de gastos, pero lo que no tiene INDICADORES no suma en el EERR.</span><a id="avIr">Clasificarlas ›</a></div>':'';
     if(n) $('avIr').onclick=()=>{ S.pl.sin=true; ir('plan'); };
   }
   $('fSuc').onchange=e=>{ S.suc=e.target.value; pintar(); };
@@ -541,7 +547,9 @@
     const lista=t=>D.listas.filter(x=>x.tipo===t);
     const sel=(p,campo,t)=>{ const v=p[campo];
       return '<select data-c="'+esc(p.codigo)+'" data-f="'+campo+'" class="'+(v==null?'sa':'')+'"><option value="">Sin asignar</option>'
-        +lista(t).filter(x=>x.activo||x.id===v).map(x=>'<option value="'+x.id+'"'+(x.id===v?' selected':'')+'>'+esc(x.valor)+(x.activo?'':' (inactivo)')+'</option>').join('')+'</select>'; };
+        +lista(t).filter(x=>x.activo||x.id===v||noUsar(p,x)).map(x=>'<option value="'+x.id+'"'+(x.id===v?' selected':'')+'>'+(noUsar(p,x)?'NO USAR':esc(x.valor)+(x.activo?'':' (inactivo)'))+'</option>').join('')+'</select>'; };
+    // Las cuentas que son solo del EERR van con NO USAR en departamento, tipo de gasto y sucursal.
+    const noUsar=(p,x)=>x.clave==='no_usar'&&(x.tipo==='indicador'||esEerr(p.codigo));
     const todas=[...PLAN.values()].sort((a,b)=>a.codigo<b.codigo?-1:1);
     const filas=todas.filter(p=>(!f.sin||faltaAsignar(p))&&(!q||p.codigo.includes(q)||nrm(p.nombre).includes(q)));
     let h='<div class="pl-f"><input type="search" id="pQ" placeholder="Buscar por código o nombre" value="'+esc(f.q)+'">'
@@ -609,13 +617,17 @@
       if(x>=0&&y>=0&&z>=0){ hdr=i; cNum=x; cDesc=y; cSaldo=z; }
     }
     if(hdr<0) throw new Error('No encontré las columnas "Cuenta Número", "Cuenta Descripción" y "Ejercicio Saldo".');
-    const filas=[], vistos=new Set(), ventas={};
+    const filas=[], eerr=[], vistos=new Set(), ventas={};
     let sumaArchivo=0;
     for(let i=hdr+2;i<rows.length;i++){
       const r=rows[i]||[]; const c=r[cNum]==null?'':String(r[cNum]).trim();
       if(!CODIGO.test(c)) continue;   // guiones, TOTAL GENERAL, renglones vacíos
       const monto=aNum(r[cSaldo]), nombre=r[cDesc]==null?'':String(r[cDesc]).trim();
-      if(c.startsWith('05,')&&!c.startsWith('05,01')){
+      if(esEerr(c)){
+        if(vistos.has(c)) throw new Error('La cuenta '+c+' aparece dos veces en el archivo.');
+        vistos.add(c); eerr.push({codigo:c,nombre,monto});
+      }
+      if(esGasto(c)){
         if(vistos.has(c)) throw new Error('La cuenta '+c+' aparece dos veces en el archivo.');
         vistos.add(c); filas.push({codigo:c,nombre,monto}); sumaArchivo+=monto;
       }
@@ -624,7 +636,7 @@
     if(!filas.length) throw new Error('El archivo no tiene cuentas de gasto (las que empiezan con 05).');
     const vk=['04,01,01,00,00,00','04,01,02,00,00,00','04,01,03,00,00,00'];
     const ventaNeta=vk.every(c=>ventas[c])?-vk.reduce((s,c)=>s+ventas[c].monto,0):null;
-    return {anio:per.h[2],mes:per.h[1],filas,sumaArchivo:Math.round(sumaArchivo*100)/100,ventas,ventaNeta,faltanVentas:vk.filter(c=>!ventas[c])};
+    return {anio:per.h[2],mes:per.h[1],filas,eerr,sumaArchivo:Math.round(sumaArchivo*100)/100,ventas,ventaNeta,faltanVentas:vk.filter(c=>!ventas[c])};
   }
 
   function vCargar(){
@@ -643,7 +655,7 @@
     drop.ondrop=e=>{ e.preventDefault(); drop.classList.remove('on'); const f=e.dataTransfer.files[0]; if(f) procesar(f); };
     if(S.prev) pintarPrev();
   }
-  const ctrlDeCarga=c=>({anio:c.anio,mes:c.mes,cuentas:c.cuentas,total:Number(c.total),totalArchivo:c.total_archivo==null?null:Number(c.total_archivo),nuevas:c.nuevas||[],renombradas:c.renombradas||[],cuando:c.cargado_at});
+  const ctrlDeCarga=c=>({anio:c.anio,mes:c.mes,cuentas:c.cuentas,total:Number(c.total),totalArchivo:c.total_archivo==null?null:Number(c.total_archivo),nuevas:c.nuevas||[],renombradas:c.renombradas||[],eerr:c.eerr_cuentas,cuando:c.cargado_at});
   // Las listas largas (la primera carga trae todas las cuentas como nuevas) van plegadas.
   const lista=(tt,items)=>!items.length?tt+': <b>0</b><br>'
     :items.length<=6?tt+': <b>'+items.length+'</b><ul>'+items.map(x=>'<li>'+x+'</li>').join('')+'</ul>'
@@ -653,6 +665,7 @@
     return '<div class="ctrl"><div class="h">Control de carga</div>'
       +'Mes cargado: <b>'+nomMes(K(c.anio,c.mes))+'</b><br>'
       +'Cuentas de gasto importadas: <b>'+c.cuentas+'</b><br>'
+      +'Cuentas para el EERR (04, 05,01 y Anticipo): <b>'+(c.eerr||0)+'</b><br>'
       +'Total importado: <b>'+pesos2(c.total)+'</b><br>'
       +'Suma de las cuentas 05 del archivo (sin 05,01): <b>'+(c.totalArchivo==null?'—':pesos2(c.totalArchivo))+'</b> '
       +(c.totalArchivo==null?'':coincide?'<span class="ok">coinciden</span>':'<span class="mal">no coinciden</span>')+'<br>'
@@ -679,6 +692,10 @@
     let h='<div class="res"><div>Mes del archivo<b>'+nomMes(k)+'</b></div><div>Cuentas de gasto<b>'+b.filas.length+'</b></div><div>Total de gastos<b>'+millones(b.sumaArchivo)+'</b></div><div>Venta neta<b>'+(b.ventaNeta==null?'—':millones(b.ventaNeta))+'</b></div></div>';
     if(b.faltanVentas.length) h+='<div class="nota">No vinieron las cuentas de venta '+b.faltanVentas.join(', ')+': el indicador de gastos sobre ventas queda sin dato este mes.</div>';
     if(nuevas.length) h+='<div class="nota"><b>'+nuevas.length+(nuevas.length===1?' cuenta nueva</b> se va':' cuentas nuevas</b> se van')+' a sumar al plan como "Sin asignar".</div>';
+    const nuevasE=b.eerr.filter(f=>!PLAN.has(f.codigo));
+    h+='<div class="nota">Para el EERR se guardan además <b>'+b.eerr.length+' cuentas</b> (04, 05,01 y Anticipo de Ganancias). No suman en los gastos.</div>';
+    if(!b.eerr.some(f=>f.codigo.startsWith('05,01,01'))) h+='<div class="nota"><b>Atención:</b> el archivo no trae el Costo Mercadería Vendida (05,01,01). El EERR de este mes va a quedar sin ese costo.</div>';
+    if(nuevasE.length) h+='<div class="nota"><b>'+nuevasE.length+(nuevasE.length===1?' cuenta nueva</b> del EERR entra':' cuentas nuevas</b> del EERR entran')+' al plan con NO USAR y sin INDICADORES: '+nuevasE.map(f=>esc(f.codigo+' '+f.nombre)).join(' · ')+'.</div>';
     if(renom.length) h+='<div class="nota"><b>'+renom.length+(renom.length===1?' cuenta</b> viene con otro nombre: se actualiza.':' cuentas</b> vienen con otro nombre: se actualizan.')+'</div>';
     if(existe){
       const viejo=M.get(k), tv=[...viejo.values()].reduce((s,v)=>s+v,0);
@@ -700,10 +717,10 @@
     $('btnCargar').onclick=async()=>{
       const bt=$('btnCargar'); bt.disabled=true; bt.textContent='Cargando…';
       try{
-        const r=await api('POST',{accion:'cargar',anio:b.anio,mes:b.mes,reemplazar:existe,archivo:b.archivo,filas:b.filas,total_archivo:b.sumaArchivo,venta_neta:b.ventaNeta,
+        const r=await api('POST',{accion:'cargar',anio:b.anio,mes:b.mes,reemplazar:existe,archivo:b.archivo,filas:b.filas,eerr:b.eerr,total_archivo:b.sumaArchivo,venta_neta:b.ventaNeta,
           ventas:Object.fromEntries(Object.entries(b.ventas).map(([c,v])=>[c,v.monto]))});
         const x=r.resultado;
-        S.ctrl={anio:x.anio,mes:x.mes,cuentas:x.cuentas,total:Number(x.total),totalArchivo:b.sumaArchivo,nuevas:x.nuevas||[],renombradas:x.renombradas||[]};
+        S.ctrl={anio:x.anio,mes:x.mes,cuentas:x.cuentas,total:Number(x.total),totalArchivo:b.sumaArchivo,nuevas:x.nuevas||[],renombradas:x.renombradas||[],eerr:x.eerr_cuentas};
         S.prev=null; await recargar(); S.k=K(x.anio,x.mes)>=KS[KS.length-1]?KS[KS.length-1]:S.k; pintar();
       }catch(e){ bt.disabled=false; bt.textContent=existe?'Reemplazar mes':'Cargar '+nomMes(k); $('cargaErr').innerHTML='<div class="err">'+esc(e.message)+'</div>'; }
     };

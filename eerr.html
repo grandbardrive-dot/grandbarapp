@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="es">
+<head>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GrandBar">
+<meta name="theme-color" content="#0d2230">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex">
+<title>GrandBar Hub — EERR</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<!-- EERR, Estado de Resultados (29/12/2026). CONFIDENCIAL: por ahora solo Kathy, desde equipo-panel.html.
+     Quién entra lo decide la función gastos (ACCESO_EERR). Comparte con Análisis de gastos el balance
+     de sumas y saldos (se sube una sola vez, en Cargar balance) y la columna INDICADORES del plan.
+     En el balance los ingresos vienen en negativo y los costos en positivo: acá todo se muestra por su
+     efecto en el resultado (suma en positivo, resta en negativo). -->
+<link rel="stylesheet" href="assets/dir.css" />
+<style>
+  .barra[hidden]{display:none}
+  .barra{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:4px 0 14px}
+  .barra label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--muted)}
+  .barra select{font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+  .barra .comp{font-size:12.5px;color:var(--muted)}
+  .aviso{background:var(--amber-soft);border:1px solid #ecdcae;border-radius:12px;padding:10px 14px;font-size:13px;margin:0 0 14px;line-height:1.5}
+  .aviso b{color:var(--gold-d)}
+  .cols{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:16px;align-items:start}
+  .cols > *{min-width:0}
+  .lado{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+  .tw{overflow-x:auto}
+  table.er{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.er th{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}
+  table.er td{padding:11px 14px;border-bottom:1px solid var(--line-2)}
+  table.er .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  table.er tr.d td:first-child{padding-left:28px}
+  table.er tr.r td{font-weight:800;background:var(--gold-soft);border-bottom-color:var(--line)}
+  table.er tr.v td{font-weight:800}
+  table.er tr.f td{font-weight:800;background:var(--navy);color:#fff;border-bottom:0}
+  table.er tr.r .mal{color:var(--danger)}
+  table.er tr.f .mal{color:#f2b8a6}
+  .kpi .v{font-size:24px}
+  .kpi .formula{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5}
+  .kpi .formula + .formula{margin-top:2px;font-variant-numeric:tabular-nums}
+  .nota{font-size:11.5px;color:var(--muted);margin-top:12px;line-height:1.55}
+  .vacio{color:var(--muted);font-size:13px;padding:30px 10px;text-align:center;line-height:1.6}
+  @media(max-width:980px){ .er-cols{grid-template-columns:minmax(0,1fr)!important} }
+  @media(max-width:560px){ table.er th,table.er td{padding:9px 5px;font-size:11.5px} table.er th{letter-spacing:0;font-size:10px;white-space:normal!important} table.er tr td:first-child{white-space:normal!important} table.er tr.d td:first-child{padding-left:16px} }
+</style>
+<link rel="stylesheet" href="assets/mobile.css?v=3">
+<script src="assets/embed-panel.js?v=1"></script>
+</head>
+<body>
+<div class="app">
+  <div class="main"><div class="wrap">
+    <div class="dhead">
+      <span class="ic"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg></span>
+      <div><h1>Estado de Resultados</h1><div class="sub">Mes a mes, desde el balance de sumas y saldos.</div></div>
+    </div>
+    <div class="barra" id="barra" hidden>
+      <label>Mes <select id="fMes"></select></label>
+      <span class="comp" id="fComp"></span>
+    </div>
+    <div id="cont"><div class="vacio">Cargando…</div></div>
+  </div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="assets/auth-persist.js?v=2"></script>
+<script>
+(function(){
+  const HUB={url:"https://xqhyemccbwmzxqzkrtwa.supabase.co",key:"sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc"};
+  const EMBED=/[?&]embed=1(&|$)/.test(location.search);
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const hub=supabase.createClient(HUB.url,HUB.key);
+  const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const nf0=new Intl.NumberFormat('es-AR',{maximumFractionDigits:0});
+  const nf2=new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const pesos=v=>{ const r=Math.round(v); return (r<0?'−':'')+'$ '+nf0.format(Math.abs(r)); };
+  const pct=v=>v==null||!isFinite(v)?'—':(v<0&&Math.abs(v)>=0.005?'−':'')+nf2.format(Math.abs(v))+' %';
+  const nomMes=m=>MESES[m.mes-1]+' '+m.anio;
+  const ctas=l=>l.map(x=>esc(x.codigo+' '+x.nombre)+' ('+pesos(-x.monto)+')').join(' · ');
+  let D=null, SEL='';
+
+  // g: sumas del balance (ingresos en negativo, costos en positivo). Devuelve el efecto en el resultado.
+  function calcular(g){
+    const e={}; Object.keys(g).forEach(k=>{ e[k]=-g[k]||0; });
+    e.mc=e.ventas+e.cvd+e.cvi;
+    e.ebitda=e.mc+e.cfo;
+    e.rai=e.ebitda+e.fin+e.ext+e.amo;
+    e.rn=e.rai+e.ant;
+    const hay=e.ventas>0;
+    e.pmc=hay?e.mc/e.ventas:null;
+    e.pe=e.pmc>0?-e.cfo/e.pmc:null;
+    e.peso=hay?-e.cfo/e.ventas*100:null;
+    return e;
+  }
+  // [clave, rubro, clase, costo]. Los costos muestran el % en positivo; Financieros, Extraordinarios
+  // y los resultados, con el signo de su efecto (definido con Kathy).
+  const RUBROS=[['ventas','Ventas','v'],['cvd','Costo variable directo','d',1],['cvi','Costo variable indirecto','d',1],['mc','Margen de contribución','r'],
+    ['cfo','Costos fijos operativos','d',1],['ebitda','EBITDA','r'],['fin','Financieros','d'],['ext','Extraordinarios','d'],['amo','Amortizaciones','d',1],
+    ['rai','Resultado antes de impuestos','r'],['ant','Anticipo Impuesto a las Ganancias','d',1],['rn','Resultado neto','f']];
+
+  function pintar(){
+    const m=D.meses.find(x=>x.anio+'-'+x.mes===SEL);
+    $('fComp').textContent='Balance subido el '+new Date(m.cargado_at).toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'})+(m.cargado_por?' por '+m.cargado_por:'');
+    if(!m.eerr_cuentas){
+      $('cont').innerHTML='<div class="card"><div class="vacio"><b>Falta volver a subir el balance de '+nomMes(m)+'.</b><br>Se cargó antes de que existiera el EERR y no quedó guardado el costo de la mercadería.<br>Subilo desde Análisis de gastos, en Cargar balance.</div></div>';
+      return;
+    }
+    const e=calcular(m.grupos);
+    let h='';
+    if(m.pendientes.length) h+='<div class="aviso"><b>'+(m.pendientes.length===1?'1 cuenta con saldo no está sumada':m.pendientes.length+' cuentas con saldo no están sumadas')+'</b> porque no '+(m.pendientes.length===1?'tiene':'tienen')+' INDICADORES en el plan de cuentas: '+ctas(m.pendientes)+'.</div>';
+    h+='<div class="cols er-cols"><div class="card" style="padding:6px 8px"><div class="tw"><table class="er"><thead><tr><th>Rubros</th><th class="n">Saldos</th><th class="n">% sobre ventas</th></tr></thead><tbody>'
+      +RUBROS.map(([k,t,cl,costo])=>{ const v=e[k], mal=v<0&&(cl==='r'||cl==='f')?' mal':'';
+        return '<tr class="'+cl+'"><td>'+t+'</td><td class="n'+mal+'">'+pesos(v)+'</td><td class="n'+mal+'">'+(e.ventas>0?pct((costo?-v:v)/e.ventas*100):'—')+'</td></tr>'; }).join('')
+      +'</tbody></table></div></div><div class="lado">';
+    h+='<div class="kpi"><div class="lbl">Punto de equilibrio</div><div class="v">'+(e.pe==null?'—':pesos(e.pe))+'</div>'
+      +'<div class="formula">Costos fijos ÷ % Margen de contribución</div>'
+      +'<div class="formula">'+(e.pe==null?'No se puede calcular: el margen de contribución no es positivo.':pesos(-e.cfo)+' ÷ '+pct(e.pmc*100))+'</div></div>';
+    h+='<div class="kpi"><div class="lbl">Peso de la estructura</div><div class="v">'+pct(e.peso)+'</div>'
+      +'<div class="formula">Costos fijos ÷ Ventas</div>'
+      +(e.peso==null?'':'<div class="formula">'+pesos(-e.cfo)+' ÷ '+pesos(e.ventas)+'</div>')+'</div></div></div>';
+    if(m.afuera.length) h+='<div class="nota">Fuera del EERR por estar en NO USAR: '+ctas(m.afuera)+'.</div>';
+    $('cont').innerHTML=h;
+  }
+  $('fMes').onchange=ev=>{ SEL=ev.target.value; pintar(); };
+
+  (async()=>{
+    try{
+      const { data:{ session } }=await hub.auth.getSession();
+      if(!session){ location.href='index.html'; return; }
+      if(!EMBED&&String(session.user.email||'').toLowerCase()==='kolivares@grandbar.com.ar'){ location.replace('equipo-panel.html#eerr'); return; }
+      const r=await fetch('/.netlify/functions/gastos?vista=eerr',{headers:{Authorization:'Bearer '+session.access_token}});
+      D=await r.json().catch(()=>({}));
+      if(!r.ok){ const x=new Error(D.error||('Error '+r.status)); x.status=r.status; throw x; }
+      if(!D.meses.length){ $('cont').innerHTML='<div class="card"><div class="vacio">Todavía no hay balances cargados.</div></div>'; return; }
+      const l=[...D.meses].reverse(), ini=l.find(m=>m.eerr_cuentas)||l[0];
+      SEL=ini.anio+'-'+ini.mes;
+      $('fMes').innerHTML=l.map(m=>'<option value="'+m.anio+'-'+m.mes+'">'+nomMes(m)+(m.eerr_cuentas?'':' (falta subir)')+'</option>').join('');
+      $('fMes').value=SEL; $('barra').hidden=false; pintar();
+    }catch(x){
+      $('cont').innerHTML='<div class="card"><div class="vacio">'+(x.status===403?'No tenés acceso a este módulo.':'No se pudo leer el Estado de Resultados. '+esc(x.message||x))+'</div></div>';
+    }
+  })();
+})();
+</script>
+<script src="assets/user-menu.js?v=1"></script>
+<script src="/assets/cuenta-activa.js?v=1"></script>
+</body>
+</html>

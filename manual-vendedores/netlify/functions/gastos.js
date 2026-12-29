@@ -16,6 +16,12 @@
 //         (IPIM nivel general, _ipim.js) y la guarda con dos decimales.
 //  POST → solo Kathy: { accion: cargar | plan | lista_agregar | lista_renombrar | lista_activo |
 //         observacion | ipc }.
+//
+//  EERR (29/12/2026): Estado de Resultados, pantalla eerr.html. SOLO Kathy (ACCESO_EERR).
+//  GET ?vista=eerr → por mes, la suma de cada grupo de INDICADORES. Sale del mismo balance: los
+//  gastos (05) de gastos_montos y el resto (04, 05,01 y el Anticipo de Ganancias) de
+//  gastos_eerr_montos, tabla aparte para que el tablero de gastos no cambie. Los grupos se
+//  reconocen por gastos_listas.clave, no por el nombre (Kathy puede renombrarlos).
 //  Env: HUB_SERVICE_ROLE
 // ============================================================
 const HUB_URL  = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
@@ -27,8 +33,13 @@ const ACCESO = {
   'fmalanca@grandbar.com.ar': 'lectura',
   'sbertoldi@grandbar.com.ar': 'lectura',
 };
+const ACCESO_EERR = ['kolivares@grandbar.com.ar'];
 const { serieIpim } = require('./_ipim');   // inflación mayorista (24/12/2026; antes, IPC). La tabla y la acción se siguen llamando "ipc".
 const CODIGO = /^\d{2}(,\d{2})+$/;
+const esGasto = c => c.startsWith('05,') && !c.startsWith('05,01');
+const ANTICIPO = '01,01,03,02,01,13';
+const esEerr = c => c.startsWith('04,') || c.startsWith('05,01') || c === ANTICIPO;   // las que solo usa el EERR
+const GRUPOS = ['ventas', 'cvd', 'cvi', 'cfo', 'fin', 'ext', 'amo', 'ant'];
 
 const json = (s, b) => ({ statusCode: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(b) });
 
@@ -51,16 +62,42 @@ exports.handler = async (event) => {
     if (perfil.activo === false) return json(403, { error: 'Tu usuario está desactivado.' });
     const quien = perfil.nombre || email;
 
+    if (event.httpMethod === 'GET' && (event.queryStringParameters || {}).vista === 'eerr') {
+      if (!ACCESO_EERR.includes(email)) return json(403, { error: 'No tenés acceso a este módulo.' });
+      const [meses, gastos, resto, plan, listas] = await Promise.all([
+        traerTodo(fetcher, 'gastos_meses?select=anio,mes,eerr_cuentas,cargado_at,cargado_por&order=anio,mes', 20000, true),
+        traerTodo(fetcher, 'gastos_montos?select=anio,mes,codigo,monto&order=anio,mes,codigo', 200000, true),
+        traerTodo(fetcher, 'gastos_eerr_montos?select=anio,mes,codigo,monto&order=anio,mes,codigo', 200000, true),
+        traerTodo(fetcher, 'gastos_plan?select=codigo,nombre,indicador_id&order=codigo', 20000, true),
+        traerTodo(fetcher, 'gastos_listas?select=id,clave&tipo=eq.indicador&order=id', 20000, true),
+      ]);
+      const clave = new Map(listas.map(l => [l.id, l.clave])), cta = new Map(plan.map(p => [p.codigo, p]));
+      const out = new Map(meses.map(m => [m.anio + '-' + m.mes, { ...m, grupos: Object.fromEntries(GRUPOS.map(g => [g, 0])), afuera: [], pendientes: [] }]));
+      for (const x of gastos.concat(resto)) {
+        const m = out.get(x.anio + '-' + x.mes); if (!m) continue;
+        const v = Number(x.monto), p = cta.get(x.codigo) || { nombre: x.codigo, indicador_id: null }, g = clave.get(p.indicador_id);
+        if (GRUPOS.includes(g)) m.grupos[g] += v;
+        else if (Math.abs(v) >= 0.005) (g === 'no_usar' ? m.afuera : m.pendientes).push({ codigo: x.codigo, nombre: p.nombre, monto: v });
+      }
+      return json(200, { quien, meses: [...out.values()] });
+    }
+
     if (event.httpMethod === 'GET') {
       let [meses, montos, plan, listas, obs, ipc, cargas] = await Promise.all([
-        traerTodo(fetcher, 'gastos_meses?select=anio,mes,origen,venta_neta,ventas,total,cuentas,cargado_at,cargado_por&order=anio,mes'),
+        traerTodo(fetcher, 'gastos_meses?select=anio,mes,origen,venta_neta,ventas,total,cuentas,eerr_cuentas,cargado_at,cargado_por&order=anio,mes'),
         traerTodo(fetcher, 'gastos_montos?select=anio,mes,codigo,monto&order=anio,mes,codigo', 200000),
         traerTodo(fetcher, 'gastos_plan?select=codigo,nombre,departamento_id,tipo_id,sucursal_id,indicador_id&order=codigo'),
-        traerTodo(fetcher, 'gastos_listas?select=id,tipo,valor,activo,orden&order=tipo,orden,valor'),
+        traerTodo(fetcher, 'gastos_listas?select=id,tipo,valor,activo,orden,clave&order=tipo,orden,valor'),
         traerTodo(fetcher, 'gastos_observaciones?select=codigo,anio,mes,texto,actualizado_por,actualizado_at'),
         traerTodo(fetcher, 'gastos_ipc?select=anio,mes,valor,fuente,actualizado_por&order=anio,mes'),
         fetcher('gastos_cargas?select=*&order=cargado_at.desc&limit=60').then(r => r.ok ? r.json() : []),
       ]);
+      // Las cuentas que son solo del EERR las ve únicamente quien ve el EERR.
+      if (!ACCESO_EERR.includes(email)) {
+        plan = plan.filter(p => esGasto(p.codigo));
+        meses = meses.map(({ eerr_cuentas, ...m }) => m);
+        cargas = cargas.map(({ eerr_cuentas, ...c }) => c);
+      }
       // Desde el 24/12/2026 es la mayorista (fuente 'IPIM'). Las filas 'INDEC' son el IPC de antes: no se
       // muestran y se reemplazan solas. Lo cargado a mano ('manual') no se toca.
       ipc = ipc.filter(i => i.fuente !== 'INDEC');
@@ -97,18 +134,27 @@ exports.handler = async (event) => {
         const vistos = new Set();
         for (const f of filas) {
           const c = String(f.codigo || '');
-          if (!CODIGO.test(c) || !c.startsWith('05,') || c.startsWith('05,01')) return json(400, { error: 'Código de gasto inválido: ' + c });
+          if (!CODIGO.test(c) || !esGasto(c)) return json(400, { error: 'Código de gasto inválido: ' + c });
           if (vistos.has(c)) return json(400, { error: 'El código ' + c + ' está repetido en el archivo.' });
           vistos.add(c);
           if (!Number.isFinite(Number(f.monto))) return json(400, { error: 'Monto inválido en ' + c });
         }
+        const eerr = Array.isArray(b.eerr) ? b.eerr : [];
+        for (const f of eerr) {
+          const c = String(f.codigo || '');
+          if (!CODIGO.test(c) || !esEerr(c)) return json(400, { error: 'Código del EERR inválido: ' + c });
+          if (vistos.has(c)) return json(400, { error: 'El código ' + c + ' está repetido en el archivo.' });
+          vistos.add(c);
+          if (!Number.isFinite(Number(f.monto))) return json(400, { error: 'Monto inválido en ' + c });
+        }
+        const limpias = l => l.map(f => ({ codigo: String(f.codigo), nombre: String(f.nombre || '').trim().slice(0, 120), monto: Number(f.monto) }));
         const vn = b.venta_neta == null ? null : Number(b.venta_neta);
         const r = await fetcher('rpc/gastos_cargar', { method: 'POST', body: JSON.stringify({ p: {
           anio, mes, reemplazar: !!b.reemplazar, origen: 'balance', usuario: quien,
           archivo: String(b.archivo || '').slice(0, 200),
           total_archivo: Number.isFinite(Number(b.total_archivo)) ? Number(b.total_archivo) : null,
           venta_neta: Number.isFinite(vn) ? vn : null, ventas: b.ventas || null,
-          filas: filas.map(f => ({ codigo: String(f.codigo), nombre: String(f.nombre || '').trim().slice(0, 120), monto: Number(f.monto) })),
+          filas: limpias(filas), eerr: limpias(eerr),
         } }) });
         const t = await r.json().catch(() => ({}));
         if (!r.ok) {
