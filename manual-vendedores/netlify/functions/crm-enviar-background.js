@@ -17,8 +17,18 @@ const dormir = ms => new Promise(r => setTimeout(r, ms));
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return { statusCode: 405, body: 'Method not allowed' };
-  const q = await quienEres(event);
-  if (q.error) return q.error;   // sin permiso → no hace nada
+  // Disparo interno del cron de programados: header x-crm-cron con el secreto → sin sesión de Portal.
+  const cronSecret = process.env.CRM_CRON_SECRET;
+  const cronHdr = event.headers['x-crm-cron'] || event.headers['X-Crm-Cron'] || '';
+  let creadoPor;
+  if (cronSecret && cronHdr && cronHdr === cronSecret) {
+    let bb; try { bb = JSON.parse(event.body || '{}'); } catch {}
+    creadoPor = (bb && bb.creado_por) || 'Programado';
+  } else {
+    const q = await quienEres(event);
+    if (q.error) return q.error;   // sin permiso → no hace nada
+    creadoPor = q.nombre;
+  }
   const WA_TOKEN = process.env.WA_CRM_TOKEN;
   const PHONE_ID = await waPhoneId();   // WA_CRM_PHONE_ID, o se descubre desde WA_CRM_WABA_ID
   const service = process.env.COBRANZAS_SERVICE_ROLE;
@@ -38,7 +48,7 @@ exports.handler = async (event) => {
   const limpios = dest.filter(d => { const t = soloDig(d.telefono); if (t.length < 8 || vistos.has(t)) return false; vistos.add(t); d.telefono = t; return true; });
 
   await cob('crm_campanias', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify({ id: campId, nombre: b.nombre || plantilla, plantilla, idioma, imagen_url: b.imagen_url || null, params: { header: b.header_params || [], body: b.body_params || [] }, segmento: b.segmento || null, total: limpios.length, creado_por: q.nombre, estado: 'enviando' }) });
+    body: JSON.stringify({ id: campId, nombre: b.nombre || plantilla, plantilla, idioma, imagen_url: b.imagen_url || null, params: { header: b.header_params || [], body: b.body_params || [] }, segmento: b.segmento || null, total: limpios.length, creado_por: creadoPor, estado: 'enviando' }) });
 
   for (let i = 0; i < limpios.length; i += 500) {
     const chunk = limpios.slice(i, i + 500).map(d => ({ campania_id: campId, codigo: d.codigo || null, nombre: d.nombre || null, telefono: d.telefono, estado: 'pendiente' }));

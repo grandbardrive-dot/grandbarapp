@@ -64,6 +64,7 @@
 <div class="tabs">
   <button class="tab on" id="t-nuevo" onclick="tab('nuevo')">✉️ Nuevo envío</button>
   <button class="tab" id="t-camp" onclick="tab('camp')">📊 Campañas</button>
+  <button class="tab" id="t-prog" onclick="tab('prog')">🗓️ Programados</button>
   <button class="tab" id="t-plant" onclick="tab('plant')">📄 Plantillas</button>
 </div>
 
@@ -102,6 +103,19 @@
       <div class="step">Paso 3 · Enviar</div>
       <div class="row">
         <div style="flex:1;min-width:220px"><label>Nombre de la campaña</label><input id="camp-nom" placeholder="Ej: Smirnoff Raspberry · Vinotecas Mza"></div>
+      </div>
+      <div style="margin-top:12px"><label>¿Cuándo?</label>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+          <div class="chip on" id="modo-ahora" onclick="setCuando('ahora')">⚡ Enviar ahora</div>
+          <div class="chip" id="modo-prog" onclick="setCuando('prog')">🗓️ Programar</div>
+        </div>
+      </div>
+      <div id="prog-wrap" class="hide" style="margin-top:12px">
+        <label>Fecha y hora (horario de Argentina)</label>
+        <input type="datetime-local" id="prog-dt" style="max-width:260px">
+        <div class="muted" style="margin-top:4px">La lista de destinatarios se guarda tal cual está ahora. Se envía solo a esa hora.</div>
+      </div>
+      <div class="row" style="margin-top:14px">
         <button class="btn gold" id="btn-enviar" onclick="enviar()" disabled>Enviar</button>
       </div>
       <div class="muted" style="margin-top:8px">Se manda por nuestro número de WhatsApp (API oficial). Cada envío queda registrado con su estado.</div>
@@ -117,6 +131,11 @@
   <div id="v-camp" class="hide">
     <div class="card" id="camp-list"><div class="muted">Cargando campañas…</div></div>
     <div class="card hide" id="camp-det"></div>
+  </div>
+
+  <!-- PROGRAMADOS -->
+  <div id="v-prog" class="hide">
+    <div class="card" id="prog-list"><div class="muted">Cargando programados…</div></div>
   </div>
 
   <!-- PLANTILLAS -->
@@ -201,10 +220,21 @@ async function api(path,opt={}){ const t=await token(); const r=await fetch('/.n
 let PLANTILLAS=[], PL=null, SEG={rubro:new Set(),zona:new Set(),vend:new Set()}, DEST=[], OPC=null;
 
 function tab(x){
-  const ks={nuevo:'t-nuevo',camp:'t-camp',plant:'t-plant'};
+  const ks={nuevo:'t-nuevo',camp:'t-camp',prog:'t-prog',plant:'t-plant'};
   for(const k in ks){ $(ks[k]).classList.toggle('on',x===k); $('v-'+k).classList.toggle('hide',x!==k); }
   if(x==='camp') cargarCampanias();
+  if(x==='prog') cargarProgramados();
   if(x==='plant') cargarMisPlantillas();
+}
+
+// ── Cuándo: ahora vs programado ──
+let MODO='ahora';
+function setCuando(m){
+  MODO=m;
+  $('modo-ahora').classList.toggle('on',m==='ahora');
+  $('modo-prog').classList.toggle('on',m==='prog');
+  $('prog-wrap').classList.toggle('hide',m!=='prog');
+  $('btn-enviar').textContent = m==='prog'?'Programar envío':'Enviar';
 }
 
 // ── Paso 1: plantillas ──
@@ -264,11 +294,33 @@ function verificarEnviar(){ $('btn-enviar').disabled=!(PL&&DEST.length); }
 async function enviar(){
   if(!PL||!DEST.length) return;
   if(PL.header==='IMAGE'&&!imgUrl()){ alert('Esta plantilla lleva placa: pegá la URL de la imagen.'); return; }
-  if(!confirm('Vas a enviar "'+PL.name+'" a '+DEST.length+' contactos. ¿Confirmás?')) return;
   const id=(crypto.randomUUID&&crypto.randomUUID())||('c'+Date.now()+Math.random().toString(16).slice(2));
   const body={ campania_id:id, nombre:$('camp-nom').value.trim()||PL.name, plantilla:PL.name, idioma:PL.idioma,
     header:PL.header, imagen_url:imgUrl()||null, header_params:[], body_params:bodyParams(),
     destinatarios:DEST, segmento:{rubro:[...SEG.rubro],zona:[...SEG.zona],vendedor:[...SEG.vend]} };
+
+  // ── Programado ──
+  if(MODO==='prog'){
+    const v=$('prog-dt').value;
+    if(!v){ alert('Elegí la fecha y la hora del envío.'); return; }
+    const cuando=new Date(v);
+    if(isNaN(cuando.getTime())){ alert('Fecha u hora inválida.'); return; }
+    if(cuando.getTime() < Date.now()+30000){ alert('La fecha tiene que ser a futuro.'); return; }
+    const cuandoTxt=cuando.toLocaleString('es-AR',{weekday:'long',day:'2-digit',month:'long',hour:'2-digit',minute:'2-digit'});
+    if(!confirm('Vas a PROGRAMAR "'+PL.name+'" para '+DEST.length+' contactos.\n\nSe enviará el '+cuandoTxt+'. ¿Confirmás?')) return;
+    $('btn-enviar').disabled=true; $('btn-enviar').textContent='Programando…';
+    try{
+      const t=await token();
+      const r=await fetch('/.netlify/functions/crm-programar',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({ programar_para:cuando.toISOString(), payload:body })});
+      if(!r.ok) throw new Error((await r.text()).slice(0,200));
+      alert('✅ Programado para '+cuandoTxt);
+      tab('prog');
+    }catch(e){ alert('No se pudo programar: '+e.message); }
+    $('btn-enviar').textContent='Programar envío'; verificarEnviar(); return;
+  }
+
+  // ── Ahora ──
+  if(!confirm('Vas a enviar "'+PL.name+'" a '+DEST.length+' contactos. ¿Confirmás?')) return;
   $('btn-enviar').disabled=true; $('btn-enviar').textContent='Enviando…';
   try{
     const t=await token();
@@ -276,6 +328,25 @@ async function enviar(){
     tab('camp'); setTimeout(()=>abrirCampania(id),1200);
   }catch(e){ alert('No se pudo iniciar: '+e.message); }
   $('btn-enviar').textContent='Enviar'; verificarEnviar();
+}
+
+// ── Programados ──
+async function cargarProgramados(){
+  try{ const j=await api('crm-programados'); const ps=j.programados||[];
+    const fmt=s=>new Date(s).toLocaleString('es-AR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+    const tag=e=>e==='programado'?'<span class="tag pend">programado</span>':e==='disparado'?'<span class="tag ok">enviado</span>':e==='cancelado'?'<span class="tag err">cancelado</span>':'<span class="tag err">'+esc(e)+'</span>';
+    $('prog-list').innerHTML='<h2>Envíos programados</h2>'+(ps.length?('<div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Cuándo</th><th>Campaña</th><th>Plantilla</th><th>Contactos</th><th>Estado</th><th></th></tr></thead><tbody>'+
+      ps.map(p=>'<tr><td><b>'+fmt(p.programar_para)+'</b></td><td>'+esc(p.nombre)+'</td><td>'+esc(p.plantilla)+'</td><td>'+nf(p.total)+'</td><td>'+tag(p.estado)+'</td><td>'+(p.estado==='programado'?'<button class="btn navy" style="padding:4px 10px;font-size:13px" onclick="cancelarProgramado(\''+p.id+'\')">Cancelar</button>':'')+'</td></tr>').join('')+'</tbody></table></div>')
+      :'<p class="muted" style="margin-top:8px">No hay envíos programados. Armá uno en “Nuevo envío” eligiendo 🗓️ Programar.</p>');
+  }catch(e){ $('prog-list').innerHTML='<div class="err">'+esc(e.message)+'</div>'; }
+}
+async function cancelarProgramado(id){
+  if(!confirm('¿Cancelar este envío programado? No se va a enviar.')) return;
+  try{ const t=await token();
+    const r=await fetch('/.netlify/functions/crm-programados?cancelar='+encodeURIComponent(id),{method:'POST',headers:{Authorization:'Bearer '+t}});
+    if(!r.ok) throw new Error((await r.text()).slice(0,160));
+    cargarProgramados();
+  }catch(e){ alert('No se pudo cancelar: '+e.message); }
 }
 
 // ── Campañas ──
