@@ -238,6 +238,7 @@ async function cobPorSupervisor() {
             <div class="ps-tit"><b>${cesc(b.titulo)}</b><span>${cesc([sub(b), cant(b.total.clientes)].filter(Boolean).join(' · '))}</span></div>
             <div class="ps-tot"><span class="ps-k">Saldo total</span><b>${cnum(b.total.saldo)}</b></div>
             <div class="ps-tot"><span class="ps-k">Vencida</span><b class="${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}</b></div>
+            <div class="ps-tot ps-pct"><span class="ps-k">% vencido</span><b>${mePct({ saldo: b.total.saldo, vencido: b.total.vencida })}</b></div>
           </summary>
           <div class="ps-buscar"><input type="search" class="ps-q" data-id="${cesc(b.id)}" value="${cesc(_psQ[b.id] || '')}" placeholder="Buscar cliente, código o vendedor en este equipo…" autocomplete="off"></div>
           <table class="cb-tabla ps-tabla">
