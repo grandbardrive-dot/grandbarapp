@@ -191,7 +191,7 @@ function psFilas(b) {
   const q = psNorm((_psQ[b.id] || '').trim());
   const lista = b.clientes.map((c, i) => ({ c, i }))
     .filter(({ c }) => !q || psNorm(c.nombre).includes(q) || psNorm(c.codigo).includes(q) || psNorm(c.vendedor).includes(q));
-  if (!lista.length) return `<tr class="ps-masf"><td colspan="5">Ningún cliente de este equipo coincide con «${cesc((_psQ[b.id] || '').trim())}».</td></tr>`;
+  if (!lista.length) return `<tr class="ps-masf"><td colspan="6">Ningún cliente de este equipo coincide con «${cesc((_psQ[b.id] || '').trim())}».</td></tr>`;
   const n = _psVer[b.id] || 10;
   const quedan = lista.length - n;
   const filas = lista.slice(0, n).map(({ c, i }) => `<tr onclick="cobFicha('${cesc(c.codigo)}')">
@@ -199,11 +199,12 @@ function psFilas(b) {
               <td><b>${cesc(c.nombre || '—')}</b> <span class="ps-cod">${cesc(c.codigo || '')}</span><span class="ps-sub ps-vm">${cesc(c.vendedor || '')}</span></td>
               <td class="ps-v">${cesc(c.vendedor || '—')}</td>
               <td class="num">${cnum(c.saldo)}</td>
-              <td class="num ${c.vencida > 0 ? 'rojo' : ''}">${cnum(c.vencida)}</td>
+              <td class="num ${c.vencida > 0 ? 'rojo' : ''}">${cnum(c.vencida)}${c.saldo > 0 ? `<span class="ps-sub ps-vm ${pctRojo({ saldo: Number(c.saldo || 0), vencido: Number(c.vencida || 0) })}">${mePct({ saldo: Number(c.saldo || 0), vencido: Number(c.vencida || 0) })} del saldo</span>` : ''}</td>
+              <td class="num ps-p"><b class="${pctRojo({ saldo: Number(c.saldo || 0), vencido: Number(c.vencida || 0) })}">${mePct({ saldo: Number(c.saldo || 0), vencido: Number(c.vencida || 0) })}</b></td>
             </tr>`).join('');
   if (quedan <= 0 && n <= 10) return filas;
   const id = cesc(b.id);
-  return filas + `<tr class="ps-masf"><td colspan="5"><div class="ps-mas">
+  return filas + `<tr class="ps-masf"><td colspan="6"><div class="ps-mas">
     ${quedan > 0 ? `<button type="button" class="cb-b" data-mas="${id}">Ver ${Math.min(10, quedan)} más</button>` : ''}
     ${quedan > 10 ? `<button type="button" class="cb-b" data-todos="${id}">Ver todos</button>` : ''}
     ${n > 10 ? `<button type="button" class="cb-b" data-menos="${id}">Ver solo los 10 primeros</button>` : ''}
@@ -242,11 +243,12 @@ async function cobPorSupervisor() {
           </summary>
           <div class="ps-buscar"><input type="search" class="ps-q" data-id="${cesc(b.id)}" value="${cesc(_psQ[b.id] || '')}" placeholder="Buscar cliente, código o vendedor en este equipo…" autocomplete="off"></div>
           <table class="cb-tabla ps-tabla">
-            <thead><tr><th class="num ps-n">#</th><th>Cliente</th><th class="ps-v">Vendedor</th><th class="num">Saldo total</th><th class="num">Vencida</th></tr></thead>
+            <thead><tr><th class="num ps-n">#</th><th>Cliente</th><th class="ps-v">Vendedor</th><th class="num">Saldo total</th><th class="num">Vencida</th><th class="num ps-p">% vencido</th></tr></thead>
             <tbody id="ps-tb-${cesc(b.id)}">${psFilas(b)}</tbody>
             <tfoot><tr><td class="ps-n"></td><td>Total${b.equipo ? ' del equipo' : ''}</td><td class="ps-v"></td>
               <td class="num">${cnum(b.total.saldo)}</td>
-              <td class="num ${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}</td></tr></tfoot>
+              <td class="num ${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}<span class="ps-sub ps-vm ${pctRojo({ saldo: b.total.saldo, vencido: b.total.vencida })}">${mePct({ saldo: b.total.saldo, vencido: b.total.vencida })} del saldo</span></td>
+              <td class="num ps-p"><b class="${pctRojo({ saldo: b.total.saldo, vencido: b.total.vencida })}">${mePct({ saldo: b.total.saldo, vencido: b.total.vencida })}</b></td></tr></tfoot>
           </table>
         </details>`).join('')}`;
     cq('ps-cont').querySelectorAll('details.ps-bloque').forEach(el => el.addEventListener('toggle', () => {
@@ -438,7 +440,7 @@ async function cobClientes(pag) {
     const desde = d.pagina * d.porPagina + 1, hasta = Math.min(desde + d.filas.length - 1, d.total);
     cq('c-lista').innerHTML = `
       <table class="cb-tabla">
-        <thead><tr><th>Código</th><th>Cliente</th><th>Vendedor</th><th>Equipo</th><th class="num">Saldo</th><th class="num">Vencida</th><th></th></tr></thead>
+        <thead><tr><th>Código</th><th>Cliente</th><th>Vendedor</th><th>Equipo</th><th class="num">Saldo</th><th class="num">Vencida</th>${cobSoloLectura() ? '<th class="num">% vencido</th>' : ''}<th></th></tr></thead>
         <tbody>${d.filas.map(c => `<tr>
           <td>${cesc(c.codigo || '—')}</td>
           <td><b>${cesc(c.nombre || '—')}</b></td>
@@ -446,6 +448,7 @@ async function cobClientes(pag) {
           <td>${cesc(c.equipo || '—')}</td>
           <td class="num">${cnum(c.saldo)}</td>
           <td class="num ${Number(c.vencida) > 0 ? 'rojo' : ''}">${cnum(c.vencida)}</td>
+          ${cobSoloLectura() ? `<td class="num"><b class="${pctRojo({ saldo: Number(c.saldo || 0), vencido: Number(c.vencida || 0) })}">${mePct({ saldo: Number(c.saldo || 0), vencido: Number(c.vencida || 0) })}</b></td>` : ''}
           <td style="text-align:right"><button class="cb-b" onclick="cobFicha('${cesc(c.codigo)}')">Ver</button></td>
         </tr>`).join('')}</tbody>
       </table>
