@@ -356,12 +356,13 @@
       try{
         const r = await fetch('/.netlify/functions/direccion-resumen'+(region?('?region='+encodeURIComponent(region)):''),{headers:{Authorization:'Bearer '+TOKEN}});
         const sinDato = ids => ids.forEach(id=>set(id,'—'));
-        if(!r.ok){ sinDato(['adCC','adVenc','adCliVenc','adClientes','vtVend','vtClientes','vtVisHoy','vtVisMes','kpiVisMes','kpiCobHoy']); set('kpiCobSub','No se pudo leer'); set('kpiVisHoy','No se pudo leer'); if(tl) tl.innerHTML='<div class="t5"><span class="nm" style="color:var(--muted)">No se pudo leer</span></div>'; return; }
+        const pintarPct = alto => { const a=document.getElementById('adPctVenc'), b=document.getElementById('adVencPct'); if(a) a.classList.toggle('down',alto); if(b){ b.classList.toggle('down',alto); b.classList.toggle('mut',!alto); } };
+        if(!r.ok){ pintarPct(false); set('adVencPct','No se pudo leer'); sinDato(['adCC','adVenc','adCliVenc','adPctVenc','adClientes','vtVend','vtClientes','vtVisHoy','vtVisMes','kpiVisMes','kpiCobHoy']); set('kpiCobSub','No se pudo leer'); set('kpiVisHoy','No se pudo leer'); if(tl) tl.innerHTML='<div class="t5"><span class="nm" style="color:var(--muted)">No se pudo leer</span></div>'; return; }
         const d = await r.json();
         // Si cambiaron la sucursal mientras cargaba, esta respuesta ya no va.
         if(selSuc && (selSuc.value||'') !== (region||'')) return;
         // Lo que no llegó dice que no se pudo leer, en vez de quedar en "…".
-        if(!d.cobranzas){ sinDato(['adCC','adVenc','adCliVenc','adPctVenc','adClientes','vtVend','vtClientes']); set('adVencPct','No se pudo leer'); set('alRiesgo','No se pudo leer'); }
+        if(!d.cobranzas){ pintarPct(false); sinDato(['adCC','adVenc','adCliVenc','adPctVenc','adClientes','vtVend','vtClientes']); set('adVencPct','No se pudo leer'); set('alRiesgo','No se pudo leer'); }
         if(!d.cobranzasHoy){ set('kpiCobHoy','—'); set('kpiCobSub','No se pudo leer'); }
         if(!d.visitas){ sinDato(['vtVisHoy','vtVisMes','kpiVisMes']); set('kpiVisHoy','No se pudo leer'); }
         if(d.cobranzas){
@@ -370,6 +371,9 @@
           // Deuda vencida ÷ saldo total de cuenta corriente (29/12/2026). Sin saldo no hay porcentaje.
           const pct=c.saldo>0?(Math.round(c.vencida/c.saldo*1000)/10).toLocaleString('es-AR')+'%':'—';
           set('adPctVenc',pct); set('adVencPct',c.saldo>0?pct+' del saldo total ('+fmtM(c.saldo)+')':'Sin saldo');
+          // En rojo cuando supera el 35% (el mismo corte que Clientes y deuda, PCT_ROJO en assets/cobranzas.js).
+          const alto=c.saldo>0 && Math.round(c.vencida/c.saldo*1000)/10>35;
+          pintarPct(alto);
           set('vtVend',fmtInt(c.vendedores)); set('vtClientes',fmtInt(c.clientes));
           set('alRiesgo',fmtInt(c.clientesVencidos)+' clientes');
         }

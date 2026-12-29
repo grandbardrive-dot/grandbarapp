@@ -228,8 +228,8 @@ async function cobPorSupervisor() {
           <td><b>${cesc(b.titulo)}</b>${b.equipo ? `<span class="ps-sub">${cesc(sub(b))}</span>` : ''}</td>
           <td class="num ps-c">${b.total.clientes.toLocaleString('es-AR')}</td>
           <td class="num">${cnum(b.total.saldo)}</td>
-          <td class="num ${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}<span class="ps-sub ps-vm">${mePct({ saldo: b.total.saldo, vencido: b.total.vencida })} del saldo</span></td>
-          <td class="num ps-c"><b>${mePct({ saldo: b.total.saldo, vencido: b.total.vencida })}</b></td>
+          <td class="num ${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}<span class="ps-sub ps-vm ${pctRojo({ saldo: b.total.saldo, vencido: b.total.vencida })}">${mePct({ saldo: b.total.saldo, vencido: b.total.vencida })} del saldo</span></td>
+          <td class="num ps-c"><b class="${pctRojo({ saldo: b.total.saldo, vencido: b.total.vencida })}">${mePct({ saldo: b.total.saldo, vencido: b.total.vencida })}</b></td>
         </tr>`).join('')}</tbody>
       </table>
       ${bloques.map(b => `
@@ -238,7 +238,7 @@ async function cobPorSupervisor() {
             <div class="ps-tit"><b>${cesc(b.titulo)}</b><span>${cesc([sub(b), cant(b.total.clientes)].filter(Boolean).join(' · '))}</span></div>
             <div class="ps-tot"><span class="ps-k">Saldo total</span><b>${cnum(b.total.saldo)}</b></div>
             <div class="ps-tot"><span class="ps-k">Vencida</span><b class="${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}</b></div>
-            <div class="ps-tot ps-pct"><span class="ps-k">% vencido</span><b>${mePct({ saldo: b.total.saldo, vencido: b.total.vencida })}</b></div>
+            <div class="ps-tot ps-pct"><span class="ps-k">% vencido</span><b class="${pctRojo({ saldo: b.total.saldo, vencido: b.total.vencida })}">${mePct({ saldo: b.total.saldo, vencido: b.total.vencida })}</b></div>
           </summary>
           <div class="ps-buscar"><input type="search" class="ps-q" data-id="${cesc(b.id)}" value="${cesc(_psQ[b.id] || '')}" placeholder="Buscar cliente, código o vendedor en este equipo…" autocomplete="off"></div>
           <table class="cb-tabla ps-tabla">
@@ -282,6 +282,9 @@ function cobPsIr(id) {
 const meDias = v => v == null ? '+180' : String(v);
 const meDiasCls = v => v == null || v > 90 ? 'me-mal' : v > 60 ? 'me-ojo' : 'me-ok';
 const mePct = t => t.saldo > 0 ? (Math.round(t.vencido / t.saldo * 1000) / 10).toLocaleString('es-AR') + '%' : '—';
+// En rojo cuando lo vencido supera el 35% del saldo (29/12/2026). Se compara el % que se ve, con un decimal.
+const PCT_ROJO = 35;
+const pctRojo = t => t.saldo > 0 && Math.round(t.vencido / t.saldo * 1000) / 10 > PCT_ROJO ? 'rojo' : '';
 async function cobMoraEquipos() {
   cq('cob').innerHTML = cobCabecera('Clientes', 'La mora de cada equipo y de cada vendedor, con los datos de CUBO al día.') +
     cobClientesModos() + `<div id="me-cont"><div class="pv-vacio">Cargando…</div></div>`;
