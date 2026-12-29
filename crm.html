@@ -418,10 +418,18 @@ async function npCrear(){
 }
 async function cargarMisPlantillas(){
   try{ const j=await api('crm-plantillas?todas=1'); const ps=j.plantillas||[];
-    $('np-list').innerHTML = ps.length ? ('<div class="tablewrap"><table><thead><tr><th>Plantilla</th><th>Tipo</th><th>Encabezado</th><th>Estado</th></tr></thead><tbody>'+
-      ps.map(p=>'<tr><td><b>'+esc(p.name)+'</b></td><td>'+(String(p.categoria).toUpperCase()==='UTILITY'?'Aviso':'Promo')+'</td><td>'+(p.header==='IMAGE'?'🖼 placa':(p.header==='TEXT'?'texto':'—'))+'</td><td>'+estadoPl(p.status)+'</td></tr>').join('')+'</tbody></table></div>')
+    $('np-list').innerHTML = ps.length ? ('<div class="tablewrap"><table><thead><tr><th>Plantilla</th><th>Tipo</th><th>Encabezado</th><th>Estado</th><th></th></tr></thead><tbody>'+
+      ps.map(p=>'<tr><td><b>'+esc(p.name)+'</b></td><td>'+(String(p.categoria).toUpperCase()==='UTILITY'?'Aviso':'Promo')+'</td><td>'+(p.header==='IMAGE'?'🖼 placa':(p.header==='TEXT'?'texto':'—'))+'</td><td>'+estadoPl(p.status)+'</td><td><button class="btn navy" style="padding:4px 10px;font-size:13px" onclick="borrarPlantilla(\''+esc(p.name)+'\')">Borrar</button></td></tr>').join('')+'</tbody></table></div>')
       : '<p class="muted">Todavía no armaste ninguna plantilla.</p>';
   }catch(e){ $('np-list').innerHTML='<div class="err">'+esc(e.message)+'</div>'; }
+}
+async function borrarPlantilla(n){
+  if(!confirm('¿Borrar la plantilla "'+n+'"? No se puede deshacer.')) return;
+  try{ const t=await token();
+    const r=await fetch('/.netlify/functions/crm-crear-plantilla?nombre='+encodeURIComponent(n),{method:'DELETE',headers:{Authorization:'Bearer '+t}});
+    const j=await r.json().catch(()=>({})); if(!r.ok||j.error) throw new Error(j.error||('Error '+r.status));
+    cargarMisPlantillas();
+  }catch(e){ alert('No se pudo borrar: '+e.message); }
 }
 function estadoPl(s){ s=String(s||'').toUpperCase();
   if(s==='APPROVED') return '<span class="tag ok">aprobada</span>';
