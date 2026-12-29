@@ -91,7 +91,7 @@
   table.t select{font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:5px 7px;background:#fff;max-width:200px}
   table.t select.sa{border-color:#e6c46f;background:#fffaf0}
   table.t select.ok{border-color:var(--green)}
-  .listas{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .listas{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
   .listas .li{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line-2)}
   .listas .li input[type=text]{flex:1;min-width:0;font:inherit;font-size:12.5px;border:1px solid transparent;border-radius:7px;padding:5px 7px;background:transparent}
   .listas .li input[type=text]:hover,.listas .li input[type=text]:focus{border-color:var(--line);background:#fff}
@@ -203,7 +203,7 @@
     D.meses.forEach(m=>{ const k=K(m.anio,m.mes); MI.set(k,m); M.set(k,new Map()); });
     D.montos.forEach(x=>{ const mm=M.get(K(x.anio,x.mes)); if(mm) mm.set(x.codigo,Number(x.monto)); });
     // Por las dudas: un código con montos que no esté en el plan igual se muestra.
-    D.montos.forEach(x=>{ if(!PLAN.has(x.codigo)) PLAN.set(x.codigo,{codigo:x.codigo,nombre:x.codigo,departamento_id:null,tipo_id:null,sucursal_id:null}); });
+    D.montos.forEach(x=>{ if(!PLAN.has(x.codigo)) PLAN.set(x.codigo,{codigo:x.codigo,nombre:x.codigo,departamento_id:null,tipo_id:null,sucursal_id:null,indicador_id:null}); });
     OBS=new Map(D.observaciones.map(o=>[o.codigo+'|'+K(o.anio,o.mes),o]));
     IPC=new Map(D.ipc.map(i=>[K(i.anio,i.mes),i]));
     KS=[...M.keys()].sort((a,b)=>a-b);
@@ -219,7 +219,8 @@
     return String(p.sucursal_id)===S.suc;
   }).sort((a,b)=>a.codigo<b.codigo?-1:1);
   const total=(k,cs)=>{ if(!M.has(k)) return null; let t=0; cs.forEach(p=>{ t+=val(p.codigo,k); }); return t; };
-  const sinAsignar=()=>[...PLAN.values()].filter(p=>p.departamento_id==null||p.tipo_id==null||p.sucursal_id==null);
+  const faltaAsignar=p=>p.departamento_id==null||p.tipo_id==null||p.sucursal_id==null||p.indicador_id==null;
+  const sinAsignar=()=>[...PLAN.values()].filter(faltaAsignar);
   const varPct=(ant,act)=>Z(ant)?null:(act-ant)/Math.abs(ant)*100;
 
   // Clasificación de cambios: la del Excel, en este orden.
@@ -257,7 +258,7 @@
     $('fComp').textContent=S.k==null?'':(kp!=null?'comparado con '+nomMes(kp):'sin un mes anterior cargado para comparar');
     // Aviso para Kathy: cuentas nuevas sin clasificar.
     const n=ADMIN?sinAsignar().length:0;
-    $('aviso').innerHTML=n?'<div class="aviso"><span>Hay <b>'+n+(n===1?' cuenta nueva sin asignar':' cuentas nuevas sin asignar')+'</b>. Mientras tanto entran en el total y salen como "Sin asignar" en los gráficos.</span><a id="avIr">Clasificarlas ›</a></div>':'';
+    $('aviso').innerHTML=n?'<div class="aviso"><span>Hay <b>'+n+(n===1?' cuenta con algo sin asignar':' cuentas con algo sin asignar')+'</b> en el plan de cuentas. Eso no cambia el total de gastos.</span><a id="avIr">Clasificarlas ›</a></div>':'';
     if(n) $('avIr').onclick=()=>{ S.pl.sin=true; ir('plan'); };
   }
   $('fSuc').onchange=e=>{ S.suc=e.target.value; pintar(); };
@@ -542,15 +543,15 @@
       return '<select data-c="'+esc(p.codigo)+'" data-f="'+campo+'" class="'+(v==null?'sa':'')+'"><option value="">Sin asignar</option>'
         +lista(t).filter(x=>x.activo||x.id===v).map(x=>'<option value="'+x.id+'"'+(x.id===v?' selected':'')+'>'+esc(x.valor)+(x.activo?'':' (inactivo)')+'</option>').join('')+'</select>'; };
     const todas=[...PLAN.values()].sort((a,b)=>a.codigo<b.codigo?-1:1);
-    const filas=todas.filter(p=>(!f.sin||p.departamento_id==null||p.tipo_id==null||p.sucursal_id==null)&&(!q||p.codigo.includes(q)||nrm(p.nombre).includes(q)));
+    const filas=todas.filter(p=>(!f.sin||faltaAsignar(p))&&(!q||p.codigo.includes(q)||nrm(p.nombre).includes(q)));
     let h='<div class="pl-f"><input type="search" id="pQ" placeholder="Buscar por código o nombre" value="'+esc(f.q)+'">'
       +'<label><input type="checkbox" id="pSin"'+(f.sin?' checked':'')+'> Solo sin asignar ('+sinAsignar().length+')</label><span style="color:var(--muted)">'+todas.length+' cuentas en el plan · los cambios se guardan solos y valen para todo el historial</span></div>';
-    h+='<div class="card" style="padding:6px 8px"><div class="tw"><table class="t"><thead><tr><th>Código</th><th>Cuenta</th><th>Departamento</th><th>Tipo de gasto</th><th>Sucursal</th></tr></thead><tbody>'
-      +(filas.length?filas.map(p=>'<tr><td class="cod">'+esc(p.codigo)+'</td><td class="cta">'+esc(p.nombre)+'</td><td>'+sel(p,'departamento_id','departamento')+'</td><td>'+sel(p,'tipo_id','tipo')+'</td><td>'+sel(p,'sucursal_id','sucursal')+'</td></tr>').join('')
-        :'<tr><td colspan="5"><div class="vacio">'+(todas.length?(f.sin?'No quedan cuentas sin asignar.':'No hay cuentas con ese texto.'):'El plan se arma solo con la primera carga.')+'</div></td></tr>')
+    h+='<div class="card" style="padding:6px 8px"><div class="tw"><table class="t"><thead><tr><th>Código</th><th>Cuenta</th><th>Departamento</th><th>Tipo de gasto</th><th>Sucursal</th><th>INDICADORES</th></tr></thead><tbody>'
+      +(filas.length?filas.map(p=>'<tr><td class="cod">'+esc(p.codigo)+'</td><td class="cta">'+esc(p.nombre)+'</td><td>'+sel(p,'departamento_id','departamento')+'</td><td>'+sel(p,'tipo_id','tipo')+'</td><td>'+sel(p,'sucursal_id','sucursal')+'</td><td>'+sel(p,'indicador_id','indicador')+'</td></tr>').join('')
+        :'<tr><td colspan="6"><div class="vacio">'+(todas.length?(f.sin?'No quedan cuentas sin asignar.':'No hay cuentas con ese texto.'):'El plan se arma solo con la primera carga.')+'</div></td></tr>')
       +'</tbody></table></div></div>';
     // Listas de los desplegables.
-    const TL={departamento:'Departamento',tipo:'Tipo de gasto',sucursal:'Sucursal'};
+    const TL={departamento:'Departamento',tipo:'Tipo de gasto',sucursal:'Sucursal',indicador:'INDICADORES'};
     h+='<div class="sec">Listas de los desplegables</div><div class="listas">'+Object.keys(TL).map(t=>'<div class="card"><div class="c-h"><div class="t">'+TL[t]+'</div></div>'
       +lista(t).map(x=>'<div class="li'+(x.activo?'':' off')+'"><input type="text" value="'+esc(x.valor)+'" data-ren="'+x.id+'" maxlength="60" aria-label="Valor"><label><input type="checkbox" data-act="'+x.id+'"'+(x.activo?' checked':'')+'> activo</label></div>').join('')
       +'<div class="nuevo"><input type="text" placeholder="Agregar valor" data-nuevo="'+t+'" maxlength="60"><button type="button" class="btn2" data-agregar="'+t+'">Agregar</button></div></div>').join('')+'</div>'

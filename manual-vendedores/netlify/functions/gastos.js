@@ -55,7 +55,7 @@ exports.handler = async (event) => {
       let [meses, montos, plan, listas, obs, ipc, cargas] = await Promise.all([
         traerTodo(fetcher, 'gastos_meses?select=anio,mes,origen,venta_neta,ventas,total,cuentas,cargado_at,cargado_por&order=anio,mes'),
         traerTodo(fetcher, 'gastos_montos?select=anio,mes,codigo,monto&order=anio,mes,codigo', 200000),
-        traerTodo(fetcher, 'gastos_plan?select=codigo,nombre,departamento_id,tipo_id,sucursal_id&order=codigo'),
+        traerTodo(fetcher, 'gastos_plan?select=codigo,nombre,departamento_id,tipo_id,sucursal_id,indicador_id&order=codigo'),
         traerTodo(fetcher, 'gastos_listas?select=id,tipo,valor,activo,orden&order=tipo,orden,valor'),
         traerTodo(fetcher, 'gastos_observaciones?select=codigo,anio,mes,texto,actualizado_por,actualizado_at'),
         traerTodo(fetcher, 'gastos_ipc?select=anio,mes,valor,fuente,actualizado_por&order=anio,mes'),
@@ -122,14 +122,14 @@ exports.handler = async (event) => {
         const c = String(b.codigo || '');
         if (!CODIGO.test(c)) return json(400, { error: 'Código inválido.' });
         const cambio = { actualizado_at: ahora, actualizado_por: quien };
-        for (const k of ['departamento_id', 'tipo_id', 'sucursal_id']) {
+        for (const k of ['departamento_id', 'tipo_id', 'sucursal_id', 'indicador_id']) {
           if (k in b) cambio[k] = b[k] == null || b[k] === '' ? null : Number(b[k]);
         }
         await escribir('gastos_plan?codigo=eq.' + encodeURIComponent(c), 'PATCH', cambio);
         return json(200, { ok: true });
       }
       case 'lista_agregar': {
-        if (!['departamento', 'tipo', 'sucursal'].includes(b.tipo)) return json(400, { error: 'Lista inválida.' });
+        if (!['departamento', 'tipo', 'sucursal', 'indicador'].includes(b.tipo)) return json(400, { error: 'Lista inválida.' });
         const valor = String(b.valor || '').trim().slice(0, 60);
         if (!valor) return json(400, { error: 'Escribí el valor.' });
         await escribir('gastos_listas', 'POST', { tipo: b.tipo, valor, orden: 999 });
