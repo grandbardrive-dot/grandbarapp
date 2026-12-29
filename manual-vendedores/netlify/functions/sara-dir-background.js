@@ -61,6 +61,9 @@ Reglas:
 // ── Lo que puede consultar ──────────────────────────────────
 const obj = (properties, required) => ({ type: 'object', properties, required: required || Object.keys(properties), additionalProperties: false });
 const opt = (type, desc) => ({ type: [type, 'null'], description: desc });
+// OJO: la API acepta como maximo 16 parametros opcionales (los de opt / ['string','null'])
+// sumando todas las herramientas con strict. Con 17 rechaza TODO y Sara queda muda
+// (29/12/2026). Por eso 'comparativo', que tiene 5, va sin strict: su codigo ya valida.
 const TOOLS = [
   { name: 'ventas', strict: true,
     description: 'Cuanto se facturo en un periodo: venta neta (sin IVA), costo, margen (rentabilidad neta), unidades y total con IVA, con desglose por rubro, proveedor, vendedor y equipo (ON/OFF/SL/Mayoristas). Compara con el periodo anterior y con el ano pasado. Es lo primero para "cuanto facturamos hoy/esta semana/este mes".',
@@ -75,7 +78,7 @@ const TOOLS = [
       buscar: { type: 'string', description: 'Parte del nombre o el codigo del producto. Ej: "Aperol 750", "Campari".' },
       periodo: opt('string', 'Periodo: "mes" (default), "mes_anterior", "anio", "semana" o "hoy".'),
     }) },
-  { name: 'comparativo', strict: true,
+  { name: 'comparativo',
     description: 'Compara uno o varios meses contra el ano pasado (o contra otros meses libres) por el eje que elijas. Trae botellas (unidades), monto (con IVA), CCC (clientes con compra) e inflacion mayorista (IPIM): acumulada del ano, 12 meses y entre periodos. Ideal para "como venimos vs el ano pasado" y comparaciones finas.',
     input_schema: obj({
       modo: { type: 'string', enum: ['equipo', 'vendedor', 'proveedor', 'clientes', 'familia3', 'articulo'], description: 'El eje del detalle. "equipo" para una vista general por equipo.' },
@@ -207,7 +210,7 @@ function consultas(yo) {
     },
 
     async comparativo(i) {
-      const qs = new URLSearchParams({ modo: i.modo || 'equipo', meses: mesOk((i.meses || '').split(',')[0]) ? i.meses : mesActual() });
+      const qs = new URLSearchParams({ modo: i.modo || 'equipo', meses: mesOk(String(i.meses || '').split(',')[0]) ? i.meses : mesActual() });
       if (i.contra) qs.set('contra', i.contra);
       if (i.vend) qs.set('vend', i.vend);
       if (i.equipo) qs.set('equipo', i.equipo);
