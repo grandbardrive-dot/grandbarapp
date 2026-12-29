@@ -11,7 +11,7 @@
 
   var HUB = { url: 'https://xqhyemccbwmzxqzkrtwa.supabase.co', key: 'sb_publishable_OOHT_QlNmec_NabERLw5YQ_DexGMwvc' };
   var FN = '/.netlify/functions/entrevistador';
-  var hub = null, poll = null, abierto = false, saludarHoy = false, enviando = false;
+  var hub = null, poll = null, abierto = false, saludarHoy = false, enviando = false, reintentado = false;
 
   function load(src) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
@@ -232,7 +232,13 @@
     abierto = true; marcarNuevo(false);
     var ov = overlay(); ov.style.display = 'flex';
     document.getElementById('gbent-in').focus();
-    if (saludarHoy) { saludarHoy = false; api('', { accion: 'saludo' }); }   // dispara el saludo del dia
+    reintentado = false;
+    if (saludarHoy) {                              // dispara el saludo del dia
+      saludarHoy = false; reintentado = true;
+      await refrescar(true);
+      esperando();
+      await api('', { accion: 'saludo' });         // esperar a que quede anotado: si no, la pantalla no se enteraba
+    }
     await refrescar(true);
   }
 
@@ -251,10 +257,24 @@
     ULT = firma; body.innerHTML = html; body.scrollTop = body.scrollHeight;
   }
 
+  function esperando() {
+    var body = document.getElementById('gbent-body'); if (!body) return;
+    var e = document.createElement('div'); e.style.cssText = 'align-self:flex-start;color:#8a9aa3;font-size:13px;padding:4px 2px'; e.textContent = 'Pensando\u2026';
+    body.appendChild(e); body.scrollTop = body.scrollHeight; ULT = '';
+  }
+
   async function refrescar(scroll) {
     var d = await api('?que=charla');
     if (!d || !d.charla) return;
     var c = d.charla;
+    // Quedo una pregunta sin contestar (se corto o dio error): al abrir, se vuelve a intentar sola una vez.
+    var ultimo = (c.vista || [])[(c.vista || []).length - 1];
+    if (abierto && !reintentado && ultimo && ultimo.de === 'yo' && (c.estado === 'error' || c.trabada)) {
+      reintentado = true;
+      pintar(c.vista, true);
+      await api('', { accion: 'reintentar' });
+      return refrescar(false);
+    }
     var pensando = ['pensando', 'trabajando'].includes(c.estado) && !c.trabada;
     pintar(c.vista || [], pensando);
     if (c.estado === 'error' && c.error) {
@@ -270,7 +290,7 @@
     if (enviando) return;
     var ta = document.getElementById('gbent-in'); var texto = (ta.value || '').trim();
     if (!texto) return;
-    enviando = true; ta.value = ''; ta.style.height = 'auto';
+    enviando = true; reintentado = true; ta.value = ''; ta.style.height = 'auto';
     // optimista
     var body = document.getElementById('gbent-body');
     if (body) { var g = document.createElement('div'); g.style.cssText = 'align-self:flex-end;max-width:85%;background:#2f8f6e;color:#fff;border-radius:14px 14px 4px 14px;padding:9px 12px;font-size:14px'; g.textContent = texto; body.appendChild(g); body.scrollTop = body.scrollHeight; ULT = ''; }

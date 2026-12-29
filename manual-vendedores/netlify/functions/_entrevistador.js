@@ -57,7 +57,8 @@ async function quienEs(event) {
 // ── Lo que viene aprendiendo del trabajo de la persona ──────
 async function conocimientoDe(usuarioId) {
   return leer('entrevistador_conocimiento?usuario_id=eq.' + encodeURIComponent(usuarioId)
-    + '&activa=eq.true&select=id,texto,tema,created_at&order=created_at.asc&limit=400');
+    + '&activa=eq.true&select=id,texto,tema,created_at&order=created_at.asc&limit=400')
+    .then(l => l.filter(x => String(x.texto || '').trim().length >= 8));   // hay algunos guardados vacios ("x")
 }
 async function perfilDe(usuarioId) {
   return (await leer('entrevistador_perfil?usuario_id=eq.' + encodeURIComponent(usuarioId) + '&select=*'))[0] || null;
@@ -74,9 +75,10 @@ function hoyLargoAR() {
 // La nota que recibe el asistente al arrancar la charla, al cambiar el dia, o
 // cuando hay que saludar. Va como mensaje de sistema en medio de la charla
 // (no toca el system de arriba ni nada de lo ya dicho).
-function notaDeSistema(nombre, { perfil, conocimiento }, { avisarFecha, saludar }) {
+function notaDeSistema(nombre, { perfil, conocimiento, puesto }, { avisarFecha, saludar }) {
   const partes = ['Quien te habla es ' + nombre + ' (asi figura en el Portal; si no sabes como prefiere que le digas, preguntale).'];
-  if (avisarFecha) partes.push('Hoy es ' + hoyLargoAR() + '.');
+  if (avisarFecha) partes.push('Hoy es ' + hoyLargoAR() + ' (' + hoyAR() + ').');
+  if (puesto) partes.push(puesto);
 
   // Lo que ya sabes de su trabajo (asi no volves a preguntar lo mismo).
   const saben = [];
@@ -94,7 +96,7 @@ function notaDeSistema(nombre, { perfil, conocimiento }, { avisarFecha, saludar 
   }
 
   if (saludar) {
-    partes.push('AHORA: saludala vos, calida y breve, y arranca la charla. Si todavia no sabes casi nada de su trabajo, presentate en una o dos frases como Sara y pregunta de que se ocupa. Si ya sabes bastante, segui por donde quedaron o pregunta algo nuevo para completar lo que falta: como es su dia tipico, cada cuanto hace cada cosa, con que sistema, que es lo que mas tiempo le lleva, que la traba, que revisa todos los dias, o que le gustaria que alguien le recuerde o le controle. Hace UNA pregunta por vez, de forma natural, y dejala contar todo lo que quiera: no hay apuro ni limite de preguntas, es una charla.');
+    partes.push('AHORA: saludala vos, calida y breve, y arranca la charla. Si mas arriba quedaron preguntas de la persona sin contestar, o contestaste algo de clientes, productos o ventas sin consultarlo, o le dijiste que no podias ver algo que ahora si podes consultar, resolvelo ANTES que nada en este mismo mensaje: consulta y dale el dato real. Si no quedo nada pendiente: Si todavia no sabes casi nada de su trabajo, presentate en una o dos frases como Sara y pregunta de que se ocupa. Si ya sabes bastante, segui por donde quedaron o pregunta algo nuevo para completar lo que falta: como es su dia tipico, cada cuanto hace cada cosa, con que sistema, que es lo que mas tiempo le lleva, que la traba, que revisa todos los dias, o que le gustaria que alguien le recuerde o le controle. Hace UNA pregunta por vez, de forma natural, y dejala contar todo lo que quiera: no hay apuro ni limite de preguntas, es una charla.');
   }
   return partes.join('\n\n');
 }

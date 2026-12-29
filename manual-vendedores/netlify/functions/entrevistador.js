@@ -21,6 +21,7 @@
 // ============================================================
 
 const E = require('./_entrevistador');
+const DATOS = require('./_sara-datos');
 const { json, sb, leer } = E;
 
 const MAX_TEXTO  = 4000;
@@ -29,7 +30,9 @@ const TRABADA_MS = 4 * 60 * 1000;
 const SENTINELA  = '[[saludo-del-dia]]';
 
 const limpio = (s, max) => String(s == null ? '' : s).replace(/\r\n/g, '\n').trim().slice(0, max);
-const trabada = c => ['pensando', 'trabajando'].includes(c.estado) && (!c.pensando_desde || Date.now() - new Date(c.pensando_desde).getTime() > TRABADA_MS);
+// Se cuenta desde la ultima señal de vida: mientras consulta datos, updated_at se va moviendo.
+const trabada = c => ['pensando', 'trabajando'].includes(c.estado) && (!c.pensando_desde
+  || Date.now() - Math.max(new Date(c.pensando_desde).getTime(), new Date(c.updated_at || 0).getTime()) > TRABADA_MS);
 
 // Del historial crudo se arma solo lo que ve la persona: su texto y el del
 // asistente. Las notas internas (sentinela, sistema) y lo que toma por dentro
@@ -77,6 +80,9 @@ exports.handler = async (event) => {
     }
     const patchCharla = (campos) => sb('entrevistador_charlas?usuario_id=eq.' + uid,
       { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ ...campos, updated_at: new Date().toISOString() }) });
+
+    // Que puede consultar esta persona, en una linea. Si no se puede armar, se sigue sin eso.
+    const puestoDe = () => Promise.race([DATOS.describir(yo).catch(() => ''), new Promise(z => setTimeout(z, 4000, ''))]);
 
     async function despertar() {
       const base = process.env.URL || 'https://portalgrandbar.com';
@@ -178,9 +184,9 @@ exports.handler = async (event) => {
       if (JSON.stringify(mensajes).length > MAX_CHARLA) mensajes = [];
       while (mensajes.length && mensajes[mensajes.length - 1].role === 'system') mensajes.pop();
 
-      const [perfil, conocimiento] = await Promise.all([E.perfilDe(yo.id), E.conocimientoDe(yo.id)]);
+      const [perfil, conocimiento, puesto] = await Promise.all([E.perfilDe(yo.id), E.conocimientoDe(yo.id), puestoDe()]);
       mensajes.push({ role: 'user', content: SENTINELA });
-      mensajes.push({ role: 'system', content: E.notaDeSistema(yo.nombre, { perfil, conocimiento }, { avisarFecha: true, saludar: true }) });
+      mensajes.push({ role: 'system', content: E.notaDeSistema(yo.nombre, { perfil, conocimiento, puesto }, { avisarFecha: true, saludar: true }) });
 
       await patchCharla({ mensajes, estado: 'pensando', pensando_desde: new Date().toISOString(), error: null, saludo_fecha: hoy, ultima_fecha: hoy });
       await despertar();
@@ -214,8 +220,8 @@ exports.handler = async (event) => {
       const hoy = E.hoyAR();
       const avisarFecha = forzar || c.ultima_fecha !== hoy || !mensajes.some(m => m.role === 'assistant');
       if (avisarFecha) {
-        const [perfil, conocimiento] = await Promise.all([E.perfilDe(yo.id), E.conocimientoDe(yo.id)]);
-        mensajes.push({ role: 'system', content: E.notaDeSistema(yo.nombre, { perfil, conocimiento }, { avisarFecha: true, saludar: false }) });
+        const [perfil, conocimiento, puesto] = await Promise.all([E.perfilDe(yo.id), E.conocimientoDe(yo.id), puestoDe()]);
+        mensajes.push({ role: 'system', content: E.notaDeSistema(yo.nombre, { perfil, conocimiento, puesto }, { avisarFecha: true, saludar: false }) });
       }
 
       await patchCharla({ mensajes, estado: 'pensando', pensando_desde: new Date().toISOString(), error: null, ultima_fecha: hoy });
