@@ -305,12 +305,16 @@ async function llamarClaude(mensajes) {
     headers: {
       'x-api-key': process.env.ANTHROPIC_API_KEY,
       'anthropic-version': '2023-06-01',
-      'anthropic-beta': 'server-side-fallback-2026-07-01',
+      'anthropic-beta': 'server-side-fallback-2026-07-01,thinking-binding-controls-2026-08-01',
       'content-type': 'application/json',
     },
     body: JSON.stringify({
       model: MODELO,
       max_tokens: 16000,
+      // Cada vez que cambian SYSTEM o TOOLS, el razonamiento guardado en las charlas ya
+      // empezadas deja de valer y la API rechazaba todo con un 400 (28/12/2026: Sara muda).
+      // Con esto lo descarta y la charla sigue.
+      thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
       output_config: { effort: 'medium' },
       fallbacks: 'default',
       cache_control: { type: 'ephemeral' },
@@ -393,6 +397,12 @@ exports.handler = async (event) => {
 
     await patch(charlaId, yo.id, { mensajes, estado: 'error', error: 'La pregunta necesito demasiadas consultas. Proba pedirlo mas acotado, o toca Reintentar.' });
   } catch (e) {
+    // La persona ve un mensaje amable; el motivo real queda en sistema_errores.
+    try {
+      await sb('sistema_errores', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({
+        origen: 'funcion', lugar: 'sara-dir-background', status: e.status || 500, detalle: String((e && e.message) || e).slice(0, 500),
+      }) });
+    } catch (e3) {}
     if (charlaId && yo) { try { await patch(charlaId, yo.id, { estado: 'error', error: mensajeDeError(e) }); } catch (e2) {} }
   }
 };
