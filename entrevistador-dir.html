@@ -43,6 +43,7 @@
   .chat { max-height:320px; overflow:auto; border:1px solid var(--line); border-radius:11px; padding:12px; background:#fcfbf8; display:none; flex-direction:column; gap:8px; }
   .chat.abierto { display:flex; }
   .msg { max-width:88%; font-size:13px; line-height:1.4; padding:7px 11px; border-radius:12px; }
+  .msg ul { margin:4px 0; padding-left:18px; } .msg div + div { margin-top:5px; }
   .msg.yo { align-self:flex-end; background:var(--teal); color:#fff; } .msg.as { align-self:flex-start; background:#fff; border:1px solid var(--line); }
   .verchat { background:none; border:0; color:var(--teal); font:inherit; font-weight:700; font-size:12.5px; cursor:pointer; padding:0; }
   .nada { color:#9a9187; font-size:13px; }
@@ -69,6 +70,16 @@ const ROLES_DIR = ['direccion','duenio','desarrollo','admin'];
 let hub, TOKEN = null, GENTE = [], sel = null;
 
 const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// **negrita**, guiones como lista y saltos de linea, igual que los ve la persona en su charla.
+const md = t => {
+  const out = []; let lista = null;
+  const cerrar = () => { if(lista){ out.push('<ul>'+lista.join('')+'</ul>'); lista = null; } };
+  esc(String(t==null?'':t).replace(/\[\[doc~~([\s\S]*?)~~[\s\S]*?\]\]/g, '$1')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').forEach(l => {
+    const m = /^\s*[-*]\s+(.*)$/.exec(l);
+    if(m){ (lista = lista || []).push('<li>'+m[1]+'</li>'); } else { cerrar(); if(l.trim()) out.push('<div>'+l+'</div>'); }
+  });
+  cerrar(); return out.join('');
+};
 const fechaCorta = s => { if(!s) return ''; try { return new Date(s).toLocaleDateString('es-AR',{day:'2-digit',month:'short',year:'2-digit'}); } catch(e){ return ''; } };
 
 async function tok(){ try { const s = await hub.auth.getSession(); return s.data.session ? s.data.session.access_token : null; } catch(e){ return null; } }
@@ -151,7 +162,7 @@ async function abrir(usuario, el){
 
   if(chat.length){
     h += '<div class="bloque"><h3>Conversaci&oacute;n <button class="verchat" id="vc">ver / ocultar</button></h3>'
-      + '<div class="chat" id="chat">'+chat.map(m=>'<div class="msg '+(m.de==='yo'?'yo':'as')+'">'+esc(m.texto)+'</div>').join('')+'</div></div>';
+      + '<div class="chat" id="chat">'+chat.map(m=>'<div class="msg '+(m.de==='yo'?'yo':'as')+'">'+md(m.texto)+'</div>').join('')+'</div></div>';
   }
 
   det.innerHTML = h;
