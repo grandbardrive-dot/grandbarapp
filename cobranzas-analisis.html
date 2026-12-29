@@ -186,6 +186,10 @@
   const $ = n => '$ ' + nf(Math.round(Number(n) || 0));
   const $c = n => { const v = Math.abs(Number(n) || 0), s = n < 0 ? '−' : ''; if (v >= 1e9) return s + '$ ' + nf(v / 1e9, 1) + ' mil M'; if (v >= 1e6) return s + '$ ' + nf(v / 1e6, 1) + ' M'; if (v >= 1e3) return s + '$ ' + nf(v / 1e3, 0) + ' mil'; return s + '$ ' + nf(v); };
   const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
+  // % de deuda vencida sobre el saldo total (29/12/2026): con un decimal y en rojo si supera el 35%.
+  const pctV = (venc, saldo) => saldo > 0 ? Math.round(venc / saldo * 1000) / 10 : null;
+  const pctVTxt = p => p == null ? '<span class="mut">—</span>' : `<span class="${p > 35 ? 'rojo' : ''}">${p.toLocaleString('es-AR')}%</span>`;
+  const pctVCsv = p => p == null ? '' : String(p).replace('.', ',');
   const dur = s => { if (s == null || !isFinite(s)) return '—'; s = Math.max(0, s); if (s < 3600) return nf(Math.max(1, Math.round(s / 60))) + ' min'; if (s < 48 * 3600) return nf(s / 3600, 1) + ' h'; return nf(s / 86400, 1) + ' días'; };
   const TZ = 'America/Argentina/Mendoza';
   const diaKey = t => new Date(t * 1000).toLocaleDateString('en-CA', { timeZone: TZ });
@@ -475,7 +479,7 @@
     return `<section class="sec" id="s-resumen"><h2>Resumen</h2><p class="d">La cartera y el uso del portal son la foto de hoy; lo demás cuenta lo que pasó en el período elegido.</p>
       <div class="grid g4">
         ${tile('Cartera', 'Cuentas en la selección', nf(cl.length), `<b>${nf(conVenc)}</b> con deuda vencida`)}
-        ${tile('Cartera', 'Saldo total', $c(saldo), `Vencido <b>${$c(venc)}</b> · ${pct(venc, saldo)}% del saldo`)}
+        ${tile('Cartera', 'Saldo total', $c(saldo), `Vencido <b>${$c(venc)}</b> · ${pctVTxt(pctV(venc, saldo))} del saldo`)}
         ${tile('Portal de clientes', 'Ya entraron al portal', nf(entro) + ' <span style="font-size:15px;color:var(--muted)">/ ' + nf(cl.length) + '</span>', `${pct(entro, cl.length)}% de la cartera · <b>${nf(usr)}</b> tienen usuario`)}
         ${tile('Portal de clientes', 'Activos últimos 30 días', nf(a30), `${pct(a30, entro)}% de los que alguna vez entraron`)}
         ${tile('Comprobantes', 'Subidos en el período', nf(X.coP.length), `${$c(coMonto)} · <b>${nf(coPend)}</b> pendientes hoy`)}
@@ -597,7 +601,7 @@
     X.ef.forEach(x => { if (x.estado !== 'pendiente') return; const v = vDe(x.cod, x.vend); if (v) get(v).efPend++; });
     X.reP.forEach(x => { const v = vDe(x.cod); if (v) get(v).re++; });
     X.waP.forEach(x => { const v = vDe(x.cod); if (!v) return; const o = get(v); o.wa++; if (x.rd) o.waLe++; });
-    return Object.values(M).filter(o => alcanceOk(o.cod)).map(o => ({ ...o, pv: pct(o.venc, o.saldo), pe: pct(o.entro, o.n), pp: pct(o.proc, o.filas), med: median(o.coT), nd: o.dias.size, pwa: pct(o.waLe, o.wa) }));
+    return Object.values(M).filter(o => alcanceOk(o.cod)).map(o => ({ ...o, pv: pctV(o.venc, o.saldo), pe: pct(o.entro, o.n), pp: pct(o.proc, o.filas), med: median(o.coT), nd: o.dias.size, pwa: pct(o.waLe, o.wa) }));
   }
   const COLS_V = [
     ['nom', 'Vendedor', 0], ['zona', 'Zona', 0], ['canal', 'Canal', 0], ['n', 'Cuentas', 1], ['saldo', 'Saldo', 1], ['venc', 'Vencido', 1], ['pv', '% venc.', 1],
@@ -609,7 +613,8 @@
       case 'canal': return o.canal ? tagCanal(o.canal) : '';
       case 'saldo': case 'rend': return $(o[k]);
       case 'venc': return o.venc > 0 ? `<span class="rojo">${$(o.venc)}</span>` : '<span class="mut">—</span>';
-      case 'pv': case 'pp': case 'pwa': return (k === 'pp' && !o.filas) || (k === 'pwa' && !o.wa) ? '<span class="mut">—</span>' : o[k] + '%';
+      case 'pv': return pctVTxt(o.pv);
+      case 'pp': case 'pwa': return (k === 'pp' && !o.filas) || (k === 'pwa' && !o.wa) ? '<span class="mut">—</span>' : o[k] + '%';
       case 'pe': return o.n ? `${pct(o.entro, o.n)}% <span class="mut">(${nf(o.entro)}/${nf(o.n)})</span>` : '<span class="mut">—</span>';
       case 'med': return o.med == null ? '<span class="mut">—</span>' : dur(o.med);
       case 'edit': return (o.edit + o.borr) ? `${nf(o.edit)} ed. · ${nf(o.borr)} borr.` : '<span class="mut">0</span>';
@@ -644,9 +649,9 @@
     X.wiP.forEach(x => { if (x.cod) marca(x.cod, x.t).wi++; });
     X.efP.forEach(x => { if (x.cod) marca(x.cod, x.t0).ef++; });
     X.ncP.forEach(x => { if (x.cod) marca(x.cod, x.t0).nc++; });
-    return X.clientes.map(c => { const a = A[c.cod] || {}; const ult = Math.max(a.ult || 0, c.ult || 0); return { c, cod: c.cod, nom: c.nom, vend: c.vend, canal: c.canal, zona: c.zona, saldo: c.saldo, venc: Math.max(0, c.venc), ultIng: c.ult || 0, co: a.co || 0, pl: a.pl || 0, plM: a.plM || 0, re: a.re || 0, wa: a.wa || 0, waLe: a.waLe || 0, wi: a.wi || 0, ef: a.ef || 0, nc: a.nc || 0, act: (a.co || 0) + (a.pl || 0) + (a.re || 0) + (a.wi || 0) + (a.ef || 0) + (a.nc || 0), ult }; });
+    return X.clientes.map(c => { const a = A[c.cod] || {}; const ult = Math.max(a.ult || 0, c.ult || 0); return { c, cod: c.cod, nom: c.nom, vend: c.vend, canal: c.canal, zona: c.zona, saldo: c.saldo, venc: Math.max(0, c.venc), pv: pctV(Math.max(0, c.venc), c.saldo), ultIng: c.ult || 0, co: a.co || 0, pl: a.pl || 0, plM: a.plM || 0, re: a.re || 0, wa: a.wa || 0, waLe: a.waLe || 0, wi: a.wi || 0, ef: a.ef || 0, nc: a.nc || 0, act: (a.co || 0) + (a.pl || 0) + (a.re || 0) + (a.wi || 0) + (a.ef || 0) + (a.nc || 0), ult }; });
   }
-  const COLS_C = [['nom', 'Cliente', 0], ['vend', 'Vendedor', 0], ['canal', 'Canal', 0], ['zona', 'Zona', 0], ['saldo', 'Saldo', 1], ['venc', 'Vencido', 1], ['ultIng', 'Último ingreso al portal', 1],
+  const COLS_C = [['nom', 'Cliente', 0], ['vend', 'Vendedor', 0], ['canal', 'Canal', 0], ['zona', 'Zona', 0], ['saldo', 'Saldo', 1], ['venc', 'Vencido', 1], ['pv', '% venc.', 1], ['ultIng', 'Último ingreso al portal', 1],
     ['co', 'Comprob.', 1], ['plM', 'Rendido en planillas', 1], ['ef', 'Avisos efectivo', 1], ['re', 'Reclamos', 1], ['waLe', 'WA leídos', 1], ['wi', 'Le escribió', 1], ['ult', 'Última actividad', 1]];
   function celC(r, k) {
     switch (k) {
@@ -656,6 +661,7 @@
       case 'zona': return esc(r.zona);
       case 'saldo': return r.saldo < 0 ? `<span class="ok">${$(r.saldo)}</span>` : $(r.saldo);
       case 'venc': return r.venc > 0 ? `<span class="rojo">${$(r.venc)}</span>` : '<span class="mut">—</span>';
+      case 'pv': return pctVTxt(r.pv);
       case 'ultIng': return r.ultIng ? fDia(r.ultIng) : (r.c.tieneUsr ? '<span class="mut">nunca entró</span>' : '<span class="mut">sin usuario</span>');
       case 'plM': return r.pl ? `${$(r.plM)} <span class="mut">(${r.pl})</span>` : '<span class="mut">—</span>';
       case 'waLe': return r.wa ? `${nf(r.waLe)}/${nf(r.wa)}` : '<span class="mut">—</span>';
@@ -800,7 +806,7 @@
       <div class="mut" style="font-size:12px;font-weight:700">${esc(c.cod)} · ${esc(v ? v.nom : c.vend || 'sin vendedor')}</div>
       <h2 style="margin:4px 0 6px;font-size:20px;color:var(--navy)">${esc(c.nom)}</h2>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${tagCanal(c.canal)} <span class="tag">${esc(c.zona)}</span> ${c.rub ? `<span class="tag">${esc(c.rub)}</span>` : ''}</div>
-      <div class="grid g3" style="margin-bottom:14px">${tile('', 'Saldo', $(c.saldo))}${tile('', 'Vencido', c.venc > 0 ? `<span class="rojo">${$(c.venc)}</span>` : '—')}${tile('', 'Portal', c.ult ? fDia(c.ult) : c.tieneUsr ? 'Nunca entró' : 'Sin usuario')}</div>
+      <div class="grid g3" style="margin-bottom:14px">${tile('', 'Saldo', $(c.saldo))}${tile('', 'Vencido', c.venc > 0 ? `<span class="rojo">${$(c.venc)}</span>` : '—', c.saldo > 0 ? pctVTxt(pctV(Math.max(0, c.venc), c.saldo)) + ' del saldo' : '')}${tile('', 'Portal', c.ult ? fDia(c.ult) : c.tieneUsr ? 'Nunca entró' : 'Sin usuario')}</div>
       <div class="card"><h3>Historia</h3><div class="cd">${nf(it.length)} movimientos registrados</div>
       ${it.length ? '<ul class="tl">' + it.slice(0, 150).map(([t, i, txt]) => `<li><span class="w">${fDiaH(t)}</span><span class="ico">${i}</span><span>${txt}</span></li>`).join('') + '</ul>' : '<div class="vacio">Todavía no hay movimientos de este cliente.</div>'}</div>`;
     document.getElementById('drawer').classList.add('on');
@@ -817,9 +823,9 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
   document.getElementById('b-csv-v').onclick = () => { if (!S.vendRows) return; csv('vendedores-cobranzas.csv', ['Código', 'Vendedor', 'Zona', 'Canal', 'Cuentas', 'Saldo', 'Vencido', '% vencido', 'Entraron al portal', 'Activos 30d', 'Comprobantes', 'Procesa comprob. (horas)', 'Días con planilla', 'Filas', '$ rendido', '% procesado', 'Filas editadas', 'Filas borradas', 'Efectivo sin retirar', 'Reclamos', '% WA leídos'],
-    S.vendRows.map(o => [o.cod, o.nom, o.zona, o.canal, o.n, Math.round(o.saldo), Math.round(o.venc), o.pv, o.entro, o.a30, o.co, o.med == null ? '' : (o.med / 3600).toFixed(1).replace('.', ','), o.nd, o.filas, Math.round(o.rend), o.pp, o.edit, o.borr, o.efPend, o.re, o.pwa])); };
-  document.getElementById('b-csv-c').onclick = () => { if (!S.cliRows) return; csv('clientes-cobranzas.csv', ['Código', 'Cliente', 'Vendedor', 'Canal', 'Zona', 'Saldo', 'Vencido', 'Usuario portal', 'Último ingreso', 'Comprobantes', 'Filas planilla', '$ rendido', 'Avisos efectivo', 'Reclamos', 'WA enviados', 'WA leídos', 'Le escribió', 'NC usadas'],
-    S.cliRows.map(r => [r.cod, r.nom, S.d.V[r.vend] ? S.d.V[r.vend].nom : r.vend, r.canal, r.zona, Math.round(r.saldo), Math.round(r.venc), r.c.tieneUsr ? 'sí' : 'no', r.ultIng ? fDia(r.ultIng) : '', r.co, r.pl, Math.round(r.plM), r.ef, r.re, r.wa, r.waLe, r.wi, r.nc])); };
+    S.vendRows.map(o => [o.cod, o.nom, o.zona, o.canal, o.n, Math.round(o.saldo), Math.round(o.venc), pctVCsv(o.pv), o.entro, o.a30, o.co, o.med == null ? '' : (o.med / 3600).toFixed(1).replace('.', ','), o.nd, o.filas, Math.round(o.rend), o.pp, o.edit, o.borr, o.efPend, o.re, o.pwa])); };
+  document.getElementById('b-csv-c').onclick = () => { if (!S.cliRows) return; csv('clientes-cobranzas.csv', ['Código', 'Cliente', 'Vendedor', 'Canal', 'Zona', 'Saldo', 'Vencido', '% vencido', 'Usuario portal', 'Último ingreso', 'Comprobantes', 'Filas planilla', '$ rendido', 'Avisos efectivo', 'Reclamos', 'WA enviados', 'WA leídos', 'Le escribió', 'NC usadas'],
+    S.cliRows.map(r => [r.cod, r.nom, S.d.V[r.vend] ? S.d.V[r.vend].nom : r.vend, r.canal, r.zona, Math.round(r.saldo), Math.round(r.venc), pctVCsv(r.pv), r.c.tieneUsr ? 'sí' : 'no', r.ultIng ? fDia(r.ultIng) : '', r.co, r.pl, Math.round(r.plM), r.ef, r.re, r.wa, r.waLe, r.wi, r.nc])); };
 
   // ── Eventos de la interfaz ──
   function llenarVendedores() {
@@ -859,9 +865,9 @@
     const d = t => t ? new Date(t * 1000).toLocaleDateString('es-AR') : '';
     const n = v => String(Math.round((Number(v) || 0) * 100) / 100).replace('.', ',');
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    const enc = ['Código', 'Cliente', 'Vendedor', 'Canal', 'Zona', 'Portal', 'Último ingreso', 'Saldo', 'Vencido'];
+    const enc = ['Código', 'Cliente', 'Vendedor', 'Canal', 'Zona', 'Portal', 'Último ingreso', 'Saldo', 'Vencido', '% vencido'];
     const lineas = rows.map(r => [r.cod, r.nom, r.vend ? (S.d.V[r.vend] ? S.d.V[r.vend].nom : r.vend) : '', r.canal, r.zona,
-      r.c.ult ? 'Entró' : (r.c.tieneUsr ? 'Tiene usuario, nunca entró' : 'Sin usuario'), d(r.ultIng), n(r.saldo), n(r.venc)].map(q).join(';'));
+      r.c.ult ? 'Entró' : (r.c.tieneUsr ? 'Tiene usuario, nunca entró' : 'Sin usuario'), d(r.ultIng), n(r.saldo), n(r.venc), pctVCsv(r.pv)].map(q).join(';'));
     const csv = '﻿' + enc.map(q).join(';') + '\r\n' + lineas.join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));

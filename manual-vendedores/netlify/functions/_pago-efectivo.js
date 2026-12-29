@@ -88,7 +88,8 @@ function cerrar(a) {
 }
 
 // base = cc_pago_efectivo_base(desde) · cheques = leerCheques(...) o null · vendedorDe = { cliente: vendedor }
-function armarPagoEfectivo(base, cheques, vendedorDe) {
+// saldos = { cliente: saldo } de las cuentas vigentes: para mostrar lo vencido ÷ el saldo total.
+function armarPagoEfectivo(base, cheques, vendedorDe, saldos) {
   const porRecibo = (cheques && cheques.porRecibo) || {};
   const POR = {};                                   // cliente → mes → métricas (como inicio.py)
   for (const r of base.recibos || []) {
@@ -133,10 +134,14 @@ function armarPagoEfectivo(base, cheques, vendedorDe) {
       const it = item(lvl, k); it.venc += venc; it.costoDia += Number(cd) || 0; it.nVenc++;
     }
   }
+  // El saldo va solo a los renglones que ya existen: no agrega vendedores sin cobros ni deuda.
+  for (const cod in saldos || {}) for (const [lvl, k] of claves(vendedorDe[cod] || '')) {
+    const it = niveles[lvl][k]; if (it) it.saldo = (it.saldo || 0) + (Number(saldos[cod]) || 0);
+  }
   const salida = (lvl, k) => {
     const it = niveles[lvl][k] || { meses: {}, venc: 0, costoDia: 0, nVenc: 0 };
     const meses = {}; for (const m in it.meses) meses[m] = cerrar(it.meses[m]);
-    return { meses, venc: Math.round(it.venc), costoDia: Math.round(it.costoDia), nVenc: it.nVenc, diasVenc: it.venc ? Math.round(it.costoDia / it.venc) : 0 };
+    return { meses, venc: Math.round(it.venc), saldo: saldos ? Math.round(it.saldo || 0) : null, costoDia: Math.round(it.costoDia), nVenc: it.nVenc, diasVenc: it.venc ? Math.round(it.costoDia / it.venc) : 0 };
   };
   const equipos = ORD.filter(e => niveles.equipo[e]).map(e => ({ nombre: e, ...salida('equipo', e) }));
   const vendedores = Object.keys(niveles.vendedor).map(ven => ({

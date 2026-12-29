@@ -302,7 +302,7 @@ async function cobMoraEquipos() {
           <div class="me-n">${cesc(e.nombre)}</div>
           <div class="me-s">${e.supervisa ? 'Supervisa ' + cesc(e.supervisa) + ' · ' : ''}${n(e.t.clientes)} clientes</div>
           <div class="me-v">${cnum(e.t.vencido)}</div>
-          <div class="me-s">vencido · ${mePct(e.t)} del saldo de ${cnum(e.t.saldo)}</div>
+          <div class="me-s">vencido · <b class="${pctRojo(e.t)}">${mePct(e.t)}</b> del saldo de ${cnum(e.t.saldo)}</div>
           <div class="me-s">+60 días ${cnum(e.t.v60)} · ${n(e.t.cheque)} con cheque rechazado · ${n(e.t.rojo)} en rojo · ${n(e.t.amarillo)} en amarillo</div>
           <div class="me-x"><b class="${meDiasCls(e.t.dias)}">${meDias(e.t.dias)} días</b> de exposición · facturó ${cnum(e.t.f30)} en los últimos 30 días</div>
         </div>`).join('')}
@@ -315,7 +315,7 @@ async function cobMoraEquipos() {
           <td class="num">${n(v.t.clientes)}</td>
           <td class="num">${cnum(v.t.saldo)}</td>
           <td class="num"><b>${cnum(v.t.vencido)}</b></td>
-          <td class="num">${mePct(v.t)}</td>
+          <td class="num"><b class="${pctRojo(v.t)}">${mePct(v.t)}</b></td>
           <td class="num">${cnum(v.t.v60)}</td>
           <td class="num me-chq">${n(v.t.cheque)}</td>
           <td class="num me-mal">${n(v.t.rojo)}</td>
@@ -371,7 +371,7 @@ async function cobPagoEfectivo() {
       ${caja('pe-c2', '2 · Pago efectivo', 'Días vencimiento vs. dinero acreditado', sinCheq ? '—' : `${e1.diasEff || 0} días`,
         sinCheq ? 'No se pudo leer el listado de cheques recibidos.' : cmp(e0 && e0.diasEff, e1.diasEff) + `cheques ${cnum(e1.chq)} que se acreditan a ${e1.diasChq || 0} d` + (falta(m1) ? ` · <b>incompleto: el listado de cheques llega al ${peFecha(alCh)}</b>` : ''),
         sinCheq ? '' : filaEq(x => diasDe(x, 'diasEff')))}
-      ${caja('pe-c3', '3 · Costo de la deuda vencida', `Lo que pierde la empresa por tener ${cnum(E.venc)} vencidos hace ${E.diasVenc || 0} días en promedio`, cnum(costo(E)),
+      ${caja('pe-c3', '3 · Costo de la deuda vencida', `Lo que pierde la empresa por tener ${cnum(E.venc)} vencidos${E.saldo > 0 ? ` (<b class="${pctRojo({ saldo: E.saldo, vencido: E.venc })}">${mePct({ saldo: E.saldo, vencido: E.venc })}</b> del saldo total)` : ''} hace ${E.diasVenc || 0} días en promedio`, cnum(costo(E)),
         `pérdida por inflación al ${Math.round(infl * 100)}% anual sobre los días que cada factura lleva vencida · cada mes que sigue vencido cuesta <b>${cnum(E.venc * infl / 12)}</b>`,
         filaEq(x => x && x.venc ? cnum(costo(x)) : '—'))}
     </div>`;
@@ -390,7 +390,7 @@ async function cobPagoEfectivo() {
       return `<td class="num">${c1 ? cnum(c1) : '—'}</td>` +
         meses.map(m => dia(m, 'diasRec', 'pe-azul')).join('') +
         meses.map(m => sinCheq ? '<td class="num">—</td>' : dia(m, 'diasEff', 'pe-oro').replace(/(\d)(<\/b>)?<\/td>/, falta(m) ? '$1*$2</td>' : '$1$2</td>')).join('') +
-        `<td class="num">${it.venc ? cnum(it.venc) : '—'}</td><td class="num">${it.venc ? it.diasVenc : '—'}</td>` +
+        `<td class="num">${it.venc ? cnum(it.venc) + (it.saldo > 0 ? `<span class="ps-sub ${pctRojo({ saldo: it.saldo, vencido: it.venc })}">${mePct({ saldo: it.saldo, vencido: it.venc })} del saldo</span>` : '') : '—'}</td><td class="num">${it.venc ? it.diasVenc : '—'}</td>` +
         `<td class="num">${it.venc ? `<b class="pe-rojo">${cnum(costo(it))}</b>` : '—'}</td>`;
     };
     const tEq = `<div class="me-scroll"><table class="cb-tabla me-tabla pe-tabla">${cab('Equipo')}<tbody>
@@ -531,7 +531,8 @@ async function cobFicha(codigo) {
           <div style="font-size:26px;font-weight:800;margin-top:6px">${cnum(c.saldo)}</div></div>
         <div class="cb-card" style="cursor:default;border-top-color:${Number(c.vencida)>0?'var(--red)':'var(--green)'}">
           <h3>Deuda vencida</h3>
-          <div style="font-size:26px;font-weight:800;margin-top:6px" class="${Number(c.vencida)>0?'rojo':''}">${cnum(c.vencida)}</div></div>
+          <div style="font-size:26px;font-weight:800;margin-top:6px" class="${Number(c.vencida)>0?'rojo':''}">${cnum(c.vencida)}</div>
+          ${Number(c.saldo) > 0 ? `<p><b class="${pctRojo({ saldo: Number(c.saldo || 0), vencido: Number(c.vencida || 0) })}">${mePct({ saldo: Number(c.saldo || 0), vencido: Number(c.vencida || 0) })}</b> del saldo total</p>` : ''}</div>
         <div class="cb-card" style="cursor:default"><h3>Facturas impagas</h3>
           <div style="font-size:26px;font-weight:800;margin-top:6px">${impagas.length}</div>
           <p>de ${(d.facturas || []).length} en total</p></div>
@@ -1184,7 +1185,7 @@ async function cobEstadisticas() {
           <td class="num">${f.cuentas.toLocaleString('es-AR')}</td>
           <td class="num">${cnum(f.cartera)}</td>
           <td class="num ${f.vencida>0?'rojo':''}">${cnum(f.vencida)}</td>
-          <td class="num">${f.cartera ? Math.round(f.vencida / f.cartera * 100) + '%' : '—'}</td>
+          <td class="num"><b class="${pctRojo({ saldo: Number(f.cartera || 0), vencido: Number(f.vencida || 0) })}">${mePct({ saldo: Number(f.cartera || 0), vencido: Number(f.vencida || 0) })}</b></td>
         </tr>`).join('')}</tbody>
       </table>`;
     cq('e-cont').innerHTML = `
@@ -1193,7 +1194,7 @@ async function cobEstadisticas() {
         <div class="cb-card" style="cursor:default"><h3>Cartera</h3><div style="font-size:26px;font-weight:800;margin-top:6px">${cnum(d.cartera)}</div></div>
         <div class="cb-card" style="cursor:default;border-top-color:var(--red)"><h3>Deuda vencida</h3>
           <div style="font-size:26px;font-weight:800;margin-top:6px" class="rojo">${cnum(d.vencida)}</div>
-          <p>${d.cartera ? Math.round(d.vencida / d.cartera * 100) + '% de la cartera' : ''}</p></div>
+          <p>${d.cartera > 0 ? `<b class="${pctRojo({ saldo: Number(d.cartera || 0), vencido: Number(d.vencida || 0) })}">${mePct({ saldo: Number(d.cartera || 0), vencido: Number(d.vencida || 0) })}</b> del saldo total` : ''}</p></div>
         <div class="cb-card" style="cursor:default"><h3>Con deuda vencida</h3><div style="font-size:26px;font-weight:800;margin-top:6px">${d.conVencida.toLocaleString('es-AR')}</div>
           <p>de ${d.total.toLocaleString('es-AR')} cuentas</p></div>
       </div>

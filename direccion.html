@@ -132,6 +132,7 @@
   .t5 .rk{width:22px;height:22px;border-radius:50%;background:var(--gold-soft);color:var(--gold-d);font-weight:800;font-size:12px;display:grid;place-items:center;flex:none}
   .t5 .nm{font-weight:600;font-size:13px;flex:1;min-width:0}
   .t5 .track{height:6px;background:#eee7d8;border-radius:4px;width:70px;overflow:hidden}.t5 .track>i{display:block;height:100%;background:var(--gold)}
+  .t5 .amt{text-align:right}.t5 .amt small{display:block;font-weight:600;font-size:11px;color:var(--muted)}.t5 .amt small.down{color:var(--danger)}
   .t5 .amt{font-weight:800;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
   .risk .r{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line-2)}
   .risk .r:last-child{border-bottom:0}
@@ -387,8 +388,10 @@
         }
         if(tl){
           if(Array.isArray(d.ranking) && d.ranking.length){
+            // Debajo del saldo, qué parte ya venció; en rojo si supera el 35%.
+            const pctVenc=v=>{ if(!(v.saldo>0)) return ''; const p=Math.round(v.vencida/v.saldo*1000)/10; return `<small class="${p>35?'down':''}">${p.toLocaleString('es-AR')}% vencido</small>`; };
             const max=Math.max(...d.ranking.map(v=>v.saldo||0),1);
-            tl.innerHTML=d.ranking.map((v,i)=>`<div class="t5"><span class="rk">${i+1}</span><span class="nm">${esc(v.nombre||v.codigo)}</span><span class="track"><i style="width:${Math.round((v.saldo/max)*100)}%"></i></span><span class="amt">${fmtM(v.saldo)}</span></div>`).join('');
+            tl.innerHTML=d.ranking.map((v,i)=>`<div class="t5"><span class="rk">${i+1}</span><span class="nm">${esc(v.nombre||v.codigo)}</span><span class="track"><i style="width:${Math.round((v.saldo/max)*100)}%"></i></span><span class="amt">${fmtM(v.saldo)}${pctVenc(v)}</span></div>`).join('');
           } else tl.innerHTML='<div class="t5"><span class="nm" style="color:var(--muted)">Sin datos en esta sucursal</span></div>';
         }
       }catch(e){}

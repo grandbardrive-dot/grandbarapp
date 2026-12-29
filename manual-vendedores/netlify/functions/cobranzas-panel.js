@@ -556,7 +556,7 @@ exports.handler = async (event) => {
       const [rBase, cuentas, vigentes, cheques] = await Promise.all([
         cob('rpc/cc_pago_efectivo_base', { method: 'POST', body: JSON.stringify({ p_desde: desde }) }),
         leerTodo('cuentas_cubo?select=codigo,vendedor&order=codigo'),
-        leerTodo('cuentas_cubo?select=codigo&order=codigo' + (VIG ? '&' + VIG : '')),
+        leerTodo('cuentas_cubo?select=codigo,saldo&order=codigo' + (VIG ? '&' + VIG : '')),
         chequesRecibidos().catch(() => null),
       ]);
       const base = rBase.ok ? await rBase.json() : null;
@@ -566,7 +566,9 @@ exports.handler = async (event) => {
       // Lo cobrado es de todos; la deuda vencida, solo de las cuentas vigentes en CUBO, como el Inicio.
       const vig = new Set(vigentes.map(c => String(c.codigo || '').trim()));
       if (Array.isArray(base.deuda)) base.deuda = base.deuda.filter(x => vig.has(String(x[0]).trim()));
-      return json(200, { hoy: base.hoy, ...armarPagoEfectivo(base, cheques, vendedorDe) });
+      const saldos = {};
+      vigentes.forEach(c => { saldos[String(c.codigo || '').trim()] = Number(c.saldo || 0); });
+      return json(200, { hoy: base.hoy, ...armarPagoEfectivo(base, cheques, vendedorDe, saldos) });
     }
 
     if (que === 'clientes') {
