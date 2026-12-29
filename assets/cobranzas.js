@@ -223,12 +223,13 @@ async function cobPorSupervisor() {
     cq('ps-cont').innerHTML = `
       <h2 class="ps-h2">Total por equipo</h2>
       <table class="cb-tabla ps-resumen">
-        <thead><tr><th>Equipo</th><th class="num ps-c">Clientes con deuda</th><th class="num">Saldo total</th><th class="num">Vencida</th></tr></thead>
+        <thead><tr><th>Equipo</th><th class="num ps-c">Clientes con deuda</th><th class="num">Saldo total</th><th class="num">Vencida</th><th class="num ps-c">% vencido</th></tr></thead>
         <tbody>${bloques.map(b => `<tr onclick="cobPsIr('${cesc(b.id)}')">
           <td><b>${cesc(b.titulo)}</b>${b.equipo ? `<span class="ps-sub">${cesc(sub(b))}</span>` : ''}</td>
           <td class="num ps-c">${b.total.clientes.toLocaleString('es-AR')}</td>
           <td class="num">${cnum(b.total.saldo)}</td>
-          <td class="num ${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}</td>
+          <td class="num ${b.total.vencida > 0 ? 'rojo' : ''}">${cnum(b.total.vencida)}<span class="ps-sub ps-vm">${mePct({ saldo: b.total.saldo, vencido: b.total.vencida })} del saldo</span></td>
+          <td class="num ps-c"><b>${mePct({ saldo: b.total.saldo, vencido: b.total.vencida })}</b></td>
         </tr>`).join('')}</tbody>
       </table>
       ${bloques.map(b => `
