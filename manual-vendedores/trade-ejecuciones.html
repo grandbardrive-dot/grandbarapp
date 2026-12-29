@@ -109,7 +109,7 @@
 
 <div class="ov" id="ov" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="ovTit">
   <h3 id="ovTit">Motivo</h3><p id="ovSub"></p>
-  <textarea id="ovTxt" placeholder="Qué tiene que corregir el vendedor…"></textarea>
+  <textarea id="ovTxt" placeholder="Qué hay que corregir…"></textarea>
   <div class="msg" id="ovMsg"></div>
   <div class="acts"><button class="btn claro" type="button" id="ovNo">Cancelar</button><button class="btn no" type="button" id="ovOk">Confirmar</button></div>
 </div></div>
@@ -225,7 +225,7 @@ function card(c,puede){
   let pie;
   if(c.estado==='pendiente'&&puede){
     pie='<span class="estado e-pendiente">Pendiente</span><div class="acts">'+
-      '<button class="btn ok" type="button" data-ap="'+esc(c.id)+'">Aprobar (+'+(c.puntos||0)+' pts)</button>'+
+      '<button class="btn ok" type="button" data-ap="'+esc(c.id)+'">Aprobar'+(c.fuente==='kaf'?'':' (+'+(c.puntos||0)+' pts)')+'</button>'+
       '<button class="btn claro" type="button" data-re="'+esc(c.id)+'">Pedir rehacer</button>'+
       '<button class="btn claro no" type="button" data-no="'+esc(c.id)+'">No aprobar</button></div>';
   } else {
@@ -256,7 +256,7 @@ let MOT=null;
 function pedirMotivo(id,estado){
   MOT={id,estado};
   $('ovTit').textContent=estado==='rehacer'?'Pedir rehacer':'No aprobar';
-  $('ovSub').textContent=estado==='rehacer'?'Contale al vendedor qué corregir para rehacerla.':'Motivo por el que no se aprueba.';
+  $('ovSub').textContent=estado==='rehacer'?'Contale a quien la cargó qué corregir para rehacerla.':'Motivo por el que no se aprueba.';
   $('ovOk').textContent=estado==='rehacer'?'Pedir rehacer':'No aprobar';
   $('ovOk').className='btn '+(estado==='rehacer'?'dev':'no');
   $('ovTxt').value=''; $('ovMsg').textContent='';
@@ -266,7 +266,7 @@ function cerrar(){ $('ov').hidden=true; MOT=null; }
 $('ovNo').onclick=cerrar;
 $('ov').addEventListener('click',e=>{ if(e.target===$('ov')) cerrar(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('ov').hidden) cerrar(); });
-$('ovOk').onclick=()=>{ if(!MOT) return; const txt=$('ovTxt').value.trim(); if(!txt){ $('ovMsg').textContent='Escribí el motivo para que el vendedor sepa qué corregir.'; $('ovTxt').focus(); return; } validar(MOT.id,MOT.estado,txt,$('ovOk')); };
+$('ovOk').onclick=()=>{ if(!MOT) return; const txt=$('ovTxt').value.trim(); if(!txt){ $('ovMsg').textContent='Escribí el motivo para que quien la cargó sepa qué corregir.'; $('ovTxt').focus(); return; } validar(MOT.id,MOT.estado,txt,$('ovOk')); };
 async function validar(id,estado,comentario,btn){
   const tok=await token(); if(!tok){ toast('Tu sesión venció. Entrá de nuevo.',true); return; }
   if(btn) btn.disabled=true;

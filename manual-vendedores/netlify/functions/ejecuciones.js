@@ -357,16 +357,17 @@ exports.handler = async (event) => {
         puntos: esKaf ? 0 : intOf(tipo.puntos, 0), fuente: esKaf ? 'kaf' : 'vendedor',
         usuario_id: user.id, vendedor_codigo: texto(perfil.codigo_vendedor, 20), vendedor_nombre: texto(perfil.nombre, 120),
         cliente_id: cli ? cli.id : null, cliente_codigo: cli ? texto(cli.codigo_cliente, 30) : null, cliente_nombre: cliNombre,
-        fotos: medios, comentario: texto(b.comentario, 500), resultado, estado: esKaf ? 'aprobada' : 'pendiente',
+        fotos: medios, comentario: texto(b.comentario, 500), resultado, estado: 'pendiente',
       };
       const ins = await sb('ejecuciones', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(nueva) });
       if (!ins.ok) { await borrar(); return json(502, { error: 'No se pudo guardar la ejecución.' }); }
       const guardada = (await ins.json())[0] || nueva;
 
-      // El KAF no pasa por validación (no suma puntos). El vendedor sí: avisar a Trade.
-      if (!esKaf) {
+      // Vendedor y KAF pasan por la validación de Trade (29/12/2026; antes lo del KAF entraba aprobado).
+      // La marca la ve recién cuando está aprobada.
+      {
         const tit = 'Ejecución para validar';
-        const det = tipo.nombre + (cliNombre ? ' · ' + cliNombre : '') + (nueva.vendedor_nombre ? ' · ' + nueva.vendedor_nombre : '');
+        const det = tipo.nombre + (cliNombre ? ' · ' + cliNombre : '') + (nueva.vendedor_nombre ? ' · ' + nueva.vendedor_nombre + (esKaf ? ' (KAF)' : '') : '');
         const valid = await hub('usuarios?rol=eq.torneo&select=id,activo');
         for (const u of (Array.isArray(valid) ? valid : []).filter(u => u.activo !== false)) await notificar(u.id, { icono: '🏆', titulo: tit, detalle: det, link: '/trade-ejecuciones.html' });
       }
@@ -418,15 +419,16 @@ exports.handler = async (event) => {
       const nuevo = String(b.estado || '');
       if (!['aprobada', 'rechazada', 'rehacer'].includes(nuevo)) return json(400, { error: 'Estado inválido.' });
       const coment = texto(b.comentario, 500);
-      if ((nuevo === 'rehacer' || nuevo === 'rechazada') && !coment) return json(400, { error: 'Escribí el motivo para que el vendedor sepa qué corregir.' });
+      if ((nuevo === 'rehacer' || nuevo === 'rechazada') && !coment) return json(400, { error: 'Escribí el motivo para que quien la cargó sepa qué corregir.' });
       const f = (await hub('ejecuciones?id=eq.' + b.id + '&select=*'))[0];
       if (!f) return json(404, { error: 'No encontré la ejecución.' });
       const patch = { estado: nuevo, validado_por: perfil.nombre || user.email, validado_at: new Date().toISOString(), validacion_comentario: coment };
       const r = await sb('ejecuciones?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patch) });
       if (!r.ok) return json(502, { error: 'No se pudo guardar.' });
-      // Avisar al vendedor.
+      // Avisar a quien la cargó. El KAF no suma puntos: se le dice cuál es y de qué cliente.
       if (f.usuario_id) {
-        const txt = nuevo === 'aprobada' ? ('¡Sumaste ' + (f.puntos || 0) + ' pts! ' + (f.tipo_nombre || '')) : nuevo === 'rehacer' ? ('Rehacé: ' + (f.tipo_nombre || '') + (coment ? ' · ' + coment : '')) : ('No aprobada: ' + (f.tipo_nombre || '') + (coment ? ' · ' + coment : ''));
+        const deKaf = f.fuente === 'kaf', cual = (f.tipo_nombre || '') + (f.cliente_nombre ? ' · ' + f.cliente_nombre : '');
+        const txt = deKaf ? ((nuevo === 'rehacer' ? 'Rehacé: ' : nuevo === 'rechazada' ? 'No aprobada: ' : '') + cual + (coment ? ' · ' + coment : '')) : nuevo === 'aprobada' ? ('¡Sumaste ' + (f.puntos || 0) + ' pts! ' + (f.tipo_nombre || '')) : nuevo === 'rehacer' ? ('Rehacé: ' + (f.tipo_nombre || '') + (coment ? ' · ' + coment : '')) : ('No aprobada: ' + (f.tipo_nombre || '') + (coment ? ' · ' + coment : ''));
         await notificar(f.usuario_id, { icono: nuevo === 'aprobada' ? '🏆' : '📷', titulo: nuevo === 'aprobada' ? 'Ejecución aprobada' : (nuevo === 'rehacer' ? 'Rehacé la ejecución' : 'Ejecución no aprobada'), detalle: txt, link: '/manual-vendedores/ejecuciones.html' });
       }
       return json(200, { ok: true });
