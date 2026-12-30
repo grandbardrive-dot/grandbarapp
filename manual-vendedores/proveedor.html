@@ -516,14 +516,19 @@ window.subirAM=subirAM;
 // ── Acciones vigentes (del catálogo de GrandBar) ─────────────────────────────
 const CANAL_LBL={on:'ON',off:'OFF',ambos:'ON + OFF'};
 const money=n=>(n==null||n==='')?'':'$'+Number(n).toLocaleString('es-AR');
-let _provCatId=null;
-async function _catProvId(){
-  if(_provCatId!==null) return _provCatId;
-  try{
-    const {data}=await cat.from('catalogo_proveedores').select('id,nombre').ilike('nombre',PROV.empresa).limit(1);
-    _provCatId=(data&&data[0])?data[0].id:'';
-  }catch(e){ _provCatId=''; }
-  return _provCatId;
+// Diageo es la parte de spirits de Grupo Peñaflor (30/12/2026): en el catálogo es un
+// proveedor aparte, pero sus acciones también son de Peñaflor (igual que en visita.html).
+const _nomCat=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+// La cuenta de Campari se llama "Campari Group" y en el catálogo figura como "Campari".
+const CAT_INCLUYE={'grupo penaflor':['diageo'],'penaflor':['grupo penaflor','diageo'],'campari group':['campari']};
+let _provCatIds=null;
+async function _catProvIds(){
+  if(_provCatIds) return _provCatIds;
+  const {data,error}=await cat.from('catalogo_proveedores').select('id,nombre');
+  if(error) throw error;
+  const yo=_nomCat(PROV.empresa), nombres=[yo].concat(CAT_INCLUYE[yo]||[]);
+  _provCatIds=nombres.flatMap(n=>(data||[]).filter(p=>_nomCat(p.nombre)===n).map(p=>p.id));
+  return _provCatIds;
 }
 function abrirAV(){ $('avModal').style.display='flex'; cargarAV(); }
 function cerrarAV(){ $('avModal').style.display='none'; }
@@ -531,10 +536,11 @@ window.abrirAV=abrirAV; window.cerrarAV=cerrarAV;
 async function cargarAV(){
   const cont=$('avCont');
   try{
-    const pid=await _catProvId();
-    if(!pid){ cont.innerHTML='<div class="empty">Todavía no encontramos acciones tuyas en el catálogo de GrandBar.</div>'; return; }
-    const {data,error}=await cat.from('catalogo_acciones').select('*').eq('proveedor_id',pid).eq('activo',true).order('orden');
+    const pids=await _catProvIds();
+    if(!pids.length){ cont.innerHTML='<div class="empty">Todavía no encontramos acciones tuyas en el catálogo de GrandBar.</div>'; return; }
+    const {data,error}=await cat.from('catalogo_acciones').select('*').in('proveedor_id',pids).eq('activo',true).order('orden');
     if(error) throw error;
+    (data||[]).sort((a,b)=>pids.indexOf(a.proveedor_id)-pids.indexOf(b.proveedor_id));   // primero la marca propia
     const hoy=new Date().toISOString().slice(0,10);
     const rows=(data||[]).filter(a=>!a.vigente_hasta || a.vigente_hasta>=hoy);
     if(!rows.length){ cont.innerHTML='<div class="empty">No tenés acciones vigentes en el catálogo en este momento.</div>'; return; }
