@@ -92,7 +92,9 @@ exports.handler = async (event) => {
         }
         return lista.map(x => nc(x.codigo));
       })(),
-      traerTodo(man, 'ventas_cliente?select=cliente_codigo,sku,unidades,importe&vendedor=eq.' + encodeURIComponent(codigo) + '&fecha=gte.' + desde + '&order=fecha.asc'),
+      // El orden tiene que ser completo (30/12/2026): con más de 1000 renglones se lee en tandas y, solo por fecha,
+      // los del día donde cae el corte se repetían o se perdían (Pirani, facturado el 28/12, no le figuraba a Franso).
+      traerTodo(man, 'ventas_cliente?select=cliente_codigo,sku,unidades,importe&vendedor=eq.' + encodeURIComponent(codigo) + '&fecha=gte.' + desde + '&order=fecha.asc,cliente_codigo.asc,sku.asc', 20000, true),
       objetivos(codigo, nombre).catch(e => ({ error: (e && e.message) || String(e) })),
       objetivoClientes(codigo).catch(() => null),
     ]);

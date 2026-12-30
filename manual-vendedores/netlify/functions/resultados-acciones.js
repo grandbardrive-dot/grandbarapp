@@ -64,7 +64,7 @@ exports.handler = async (event) => {
     const [acciones, proveedores, ventas] = await Promise.all([
       getAll(CAT_URL, CAT_KEY, 'catalogo_acciones?select=*'),
       getAll(CAT_URL, CAT_KEY, 'catalogo_proveedores?select=id,nombre,categoria'),
-      getAll(MAN_URL, MAN_KEY, `ventas_articulos?select=sku,fecha,descripcion,marca,familia_nombre,unidades,importe,importe_iva,costo,costo_pleno,imp_interno&fecha=gte.${desde}&fecha=lte.${hasta}`),
+      getAll(MAN_URL, MAN_KEY, `ventas_articulos?select=sku,fecha,descripcion,marca,familia_nombre,unidades,importe,importe_iva,costo,costo_pleno,imp_interno&fecha=gte.${desde}&fecha=lte.${hasta}&order=fecha,sku`),   // orden completo: sin él las tandas de 1000 repiten y pierden renglones (30/12/2026)
     ]);
     const provMap = new Map(proveedores.map((p) => [p.id, p]));
     ventas.forEach((v) => { v._txt = norm(`${v.descripcion || ''} ${v.marca || ''} ${v.familia_nombre || ''}`); });

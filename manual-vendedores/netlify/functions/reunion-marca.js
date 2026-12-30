@@ -156,9 +156,9 @@ exports.handler = async (event) => {
     const EX = await excluidos();
     const sinExcluidos = (l) => l.filter((v) => !esExcluido(EX, v.vendedor));
     const [act, ant, precios, logs] = await Promise.all([
-      todo(MAN, `ventas_cliente?select=cliente_codigo,sku,fecha,unidades,vendedor&${inSku}&fecha=gte.${desde}&fecha=lte.${hasta}`).then(sinExcluidos),
-      todo(MAN, `ventas_cliente?select=cliente_codigo,sku,fecha,unidades,vendedor&${inSku}&fecha=gte.${pDesde}&fecha=lte.${pHasta}`).then(sinExcluidos),
-      todo(MAN, `ventas_articulos?select=sku,fecha,unidades,importe&${inSku}&fecha=gte.${pDesde}&fecha=lte.${hasta}`),
+      todo(MAN, `ventas_cliente?select=cliente_codigo,sku,fecha,unidades,vendedor&${inSku}&fecha=gte.${desde}&fecha=lte.${hasta}&order=fecha,cliente_codigo,sku,vendedor`).then(sinExcluidos),
+      todo(MAN, `ventas_cliente?select=cliente_codigo,sku,fecha,unidades,vendedor&${inSku}&fecha=gte.${pDesde}&fecha=lte.${pHasta}&order=fecha,cliente_codigo,sku,vendedor`).then(sinExcluidos),
+      todo(MAN, `ventas_articulos?select=sku,fecha,unidades,importe&${inSku}&fecha=gte.${pDesde}&fecha=lte.${hasta}&order=fecha,sku`),
       todo(MAN, `ventas_sync_log?select=desde&ok=eq.true&detalle=like.v2*&or=(and(desde.gte.${desde},desde.lte.${hasta}),and(desde.gte.${pDesde},desde.lte.${pHasta}))`),
     ]);
     const pm = new Map(), pmSku = new Map();
