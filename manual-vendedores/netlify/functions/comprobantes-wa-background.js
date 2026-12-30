@@ -3,8 +3,9 @@
 //  Comprobantes de los VENDEDORES sin grupo de WhatsApp. El vendedor reenvía los
 //  comprobantes al WhatsApp de GrandBar (o los sube todos juntos en la planilla) y:
 //   1) la IA lee cada uno: importe, fecha, quién pagó (nombre y CUIT), banco, N° de op.
-//   2) se engancha solo a la fila de SU planilla: por CUIT o nombre del pagador contra
-//      el cliente, por el importe contra lo declarado y por lo que escribió en el epígrafe.
+//   2) se engancha solo a la fila de SU planilla: por el cliente que escribió al lado del
+//      archivo, por CUIT o nombre del pagador y por el importe contra lo declarado
+//      (las reglas están en _comp-enganche.js).
 //      Si todavía no cargó ese cobro, queda esperando y se reintenta en cada corrida.
 //   3) le contesta por WhatsApp qué hizo con cada uno (solo la primera vez).
 //  La cola es la tabla comprobantes_vendedor (base cobranzas), que llena un trigger de
@@ -102,19 +103,7 @@ async function leerConIA(url) {
 }
 
 // ---------- 2) Engancharlo a la fila de la planilla ----------
-const VACIAS = new Set(['srl', 'sas', 'sa', 'sociedad', 'anonima', 'responsabilidad', 'limitada', 'de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'cia', 'hnos', 'hermanos', 'grupo']);
-const palabras = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ')
-  .split(/\s+/).filter(w => w.length >= 4 && !VACIAS.has(w));
-const comparten = (a, b) => { const sb = new Set(palabras(b)); return palabras(a).some(w => sb.has(w)); };
-const redondo = n => Math.abs(n % 1000) < 0.01;
-
-function montosDe(f) {
-  const out = [num(f.importe)];
-  MEDIOS.forEach(m => out.push(num(f[m])));
-  ['transferencia_detalle', 'echeq_detalle', 'cheques_detalle'].forEach(k => (Array.isArray(f[k]) ? f[k] : []).forEach(x => out.push(num(x))));
-  return out.filter(x => x > 0);
-}
-
+const { pistaCliente, sinCompletas, exactosPrimero, elegirFila } = require('./_comp-enganche');
 const { asignar: asignarComp, completarEcheqs } = require('./_comp-vendedor');
 // Fechas (YYYY-MM-DD) que el vendedor ya ENVIÓ entre `desde` y `hasta`.
 async function fechasEnviadas(vend, desde, hasta) {
@@ -139,30 +128,40 @@ function sinDuplicados(filas, enviadas) {
   return out;
 }
 
-// Devuelve la fila elegida (o null) para un comprobante ya leído.
-function elegirFila(c, filas, clientes) {
-  if (!filas.length) return null;
-  const monto = num(c.monto), cuit = soloDig(c.pagador_cuit), pista = String(c.nombre || '');
-  const puntaje = filas.map(f => {
-    const cli = clientes[padCod(f.codigo)] || {};
-    let p = 0;
-    if (cuit && cuit.length >= 10 && soloDig(cli.cuit) === cuit) p += 5;
-    if (c.pagador && (comparten(c.pagador, f.razon_social) || comparten(c.pagador, cli.nombre) || comparten(c.pagador, cli.razon_social))) p += 3;
-    if (pista && (comparten(pista, f.razon_social) || comparten(pista, cli.nombre) || (padCod(f.codigo) && pista.includes(String(Number(soloDig(f.codigo))))))) p += 3;
-    const montos = montosDe(f);
-    if (monto && montos.some(x => Math.abs(x - monto) <= 1)) p += 3;
-    else if (monto && montos.some(x => Math.abs(x - monto) <= x * 0.01)) p += 1;
-    return { f, p };
-  }).sort((a, b) => b.p - a.p);
-  // Importe exacto que solo tiene una fila: también alcanza si no es redondo, o si el
-  //   comprobante no dice quién pagó (nada lo contradice). 07/12: $1.800.000 de Drink Up quedaba suelto.
-  if (monto && (!redondo(monto) || !c.pagador) && puntaje[0].p === 3) {
-    const conEse = filas.filter(f => montosDe(f).some(x => Math.abs(x - monto) <= 1));
-    if (conEse.length === 1 && conEse[0] === puntaje[0].f) puntaje[0].p = 5;
+// Lo que hace falta para reconocer el cliente que escribió quien vende: sus clientes, los
+// mensajes de su teléfono alrededor de estos comprobantes y a qué hora llegó cada archivo.
+async function contexto(vend, comps, filas, clientes) {
+  const universo = [], ya = new Set();
+  const sumar = (clave, nombre, razon_social) => { if (clave && !ya.has(clave)) { ya.add(clave); universo.push({ clave, nombre, razon_social }); } };
+  const codVend = [...new Set([String(vend), String(Number(vend))])].filter(x => /^\w+$/.test(x)).map(x => '"' + x + '"').join(',');
+  for (let d = 0; d < 10000; d += 1000) {
+    const t = await leer('cuentas_cubo?select=codigo,nombre,razon_social&vendedor=in.(' + codVend + ')&order=codigo&limit=1000&offset=' + d);
+    t.forEach(x => sumar(padCod(x.codigo), x.nombre, x.razon_social));
+    if (t.length < 1000) break;
   }
-  const [a, b] = puntaje;
-  if (a.p >= 5 && (!b || b.p < a.p)) return a.f;
-  return null;
+  filas.forEach(f => { const k = padCod(f.codigo); sumar(k || '#' + f.id, f.razon_social, (clientes[k] || {}).razon_social); });
+
+  const tels = [...new Set(comps.filter(c => c.origen === 'whatsapp').map(c => soloDig(c.telefono)).filter(Boolean))];
+  let mensajes = [], archivos = [];
+  if (tels.length) {
+    const ts = comps.map(c => new Date(c.recibido_at).getTime());
+    const de = new Date(Math.min(...ts) - 180000).toISOString(), a = new Date(Math.max(...ts) + 180000).toISOString();
+    const enTel = '&telefono=in.(' + tels.join(',') + ')';
+    [mensajes, archivos] = await Promise.all([
+      leer('wa_eventos?select=telefono,created_at,message_id,body:crudo->text->>body,ctx:crudo->context->>id,cap1:crudo->image->>caption,cap2:crudo->document->>caption&tipo=eq.message' + enTel + '&created_at=gte.' + de + '&created_at=lte.' + a + '&order=created_at.desc,id&limit=1000'),
+      leer('comprobantes_vendedor?select=id,telefono,recibido_at' + enTel + '&recibido_at=gte.' + de + '&recibido_at=lte.' + a + '&order=recibido_at.desc,id&limit=1000'),
+    ]);
+    mensajes.forEach(m => { m.cap = m.cap1 || m.cap2 || null; });
+  }
+  // Los comprobantes que ya tienen esas filas: para saber cuánto les falta cubrir.
+  const ids = [...new Set(filas.flatMap(f => (Array.isArray(f.comprobantes) ? f.comprobantes : []).map(x => x && x.comp_id).filter(Boolean)))];
+  const compsPorId = {};
+  for (let i = 0; i < ids.length; i += 100) {
+    (await leer('comprobantes_vendedor?select=id,monto,nro_operacion,cheques:ia->cheques&id=in.(' + ids.slice(i, i + 100).join(',') + ')')).forEach(x => { compsPorId[x.id] = x; });
+  }
+  const nombrados = c => pistaCliente(c, mensajes.filter(m => soloDig(m.telefono) === soloDig(c.telefono)),
+    archivos.filter(o => o.id !== c.id && soloDig(o.telefono) === soloDig(c.telefono)).map(o => new Date(o.recibido_at).getTime()), universo);
+  return { nombrados, compsPorId, nombre: k => ((universo.find(u => u.clave === k) || {}).nombre || '').trim() };
 }
 
 async function adjuntar(c, fila, quien) {
@@ -174,6 +173,7 @@ async function adjuntar(c, fila, quien) {
     const r = await cob('planilla_cobranzas?id=eq.' + fila.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ comprobantes: lista }) });
     if (!r.ok) return false;
   }
+  fila.comprobantes = lista;   // para los que siguen en esta misma corrida
   await cob('comprobantes_vendedor?id=eq.' + c.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' },
     body: JSON.stringify({ estado: 'asignado', fila_id: fila.id, asignado_por: quien, asignado_at: new Date().toISOString() }) });
   await completarEcheqs(cob, fila.id);   // si trae varios e-cheqs, cada uno con su fecha
@@ -243,24 +243,32 @@ exports.handler = async (event) => {
     let asignados = 0, esperando = 0;
     for (const [vend, comps] of Object.entries(porVend)) {
       const dias = comps.map(c => diaAR(c.recibido_at)).sort();
-      const filas = await leer('planilla_cobranzas?select=id,codigo,razon_social,fecha_rendicion,importe,' + MEDIOS.join(',') + ',transferencia_detalle,echeq_detalle,cheques_detalle,comprobantes'
+      const filas = await leer('planilla_cobranzas?select=id,codigo,razon_social,fecha_rendicion,importe,' + MEDIOS.join(',') + ',transferencia_detalle,echeq_detalle,cheques_detalle,comprobantes,procesado'
         + '&vendedor=eq.' + encodeURIComponent(vend) + '&fecha_rendicion=gte.' + sumaDias(dias[0], -3) + '&fecha_rendicion=lte.' + sumaDias(dias[dias.length - 1], 7));
       const cods = [...new Set(filas.map(f => padCod(f.codigo)).filter(Boolean))];
       const clientes = {};
       if (cods.length) (await leer('cuentas_cubo?select=codigo,nombre,razon_social,cuit&codigo=in.(' + cods.map(x => '"' + x + '"').join(',') + ')')).forEach(x => { clientes[x.codigo] = x; });
       const enviadas = await fechasEnviadas(vend, sumaDias(dias[0], -3), sumaDias(dias[dias.length - 1], 7));
-      for (const c of comps) {
+      const ctx = await contexto(vend, comps, filas, clientes);
+      for (const c of exactosPrimero(comps, filas)) {
+        const nombrados = ctx.nombrados(c);
+        // Recién llegado y sin nombre: se le da un minuto, que a veces lo escriben después.
+        if (!nombrados.length && c.origen === 'whatsapp' && c.estado === 'leido' && Date.now() - new Date(c.recibido_at).getTime() < 60000) { esperando++; continue; }
         const dia = diaAR(c.recibido_at);
-        const cand = sinDuplicados(filas.filter(f => f.fecha_rendicion >= sumaDias(dia, -3) && f.fecha_rendicion <= sumaDias(dia, 7)), enviadas);
-        const fila = elegirFila(c, cand, clientes);
+        const cerca = filas.filter(f => f.fecha_rendicion >= sumaDias(dia, -3) && f.fecha_rendicion <= sumaDias(dia, 7));
+        const cand = sinDuplicados(sinCompletas(c, cerca, ctx.compsPorId), enviadas);
+        const fila = elegirFila(c, cand, clientes, nombrados, ctx.compsPorId);
         if (fila && await adjuntar(c, fila, 'automático')) {
           asignados++;
+          ctx.compsPorId[c.id] = c;
           if (!c.respondido) await responder(c, '✓ Comprobante de ' + pesos(c.monto) + (c.pagador ? ' (' + c.pagador + ')' : '') + ' → ' + (fila.razon_social || 'cliente ' + fila.codigo) + ', planilla del ' + ddmm(fila.fecha_rendicion) + '.');
           continue;
         }
         esperando++;
         if (c.estado !== 'sin_asignar') await cob('comprobantes_vendedor?id=eq.' + c.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ estado: 'sin_asignar' }) });
-        if (!c.respondido) await responder(c, '📥 Recibí el comprobante de ' + pesos(c.monto) + (c.pagador ? ' de ' + c.pagador : '') + '. Todavía no lo encuentro en tu planilla: cuando cargues ese cobro se engancha solo (o elegís la fila en "Comprobantes sin asignar" de tu planilla).');
+        const para = nombrados.length === 1 ? ctx.nombre(nombrados[0]) : '';
+        if (!c.respondido && para) await responder(c, '📥 Recibí el comprobante de ' + pesos(c.monto) + ' para ' + para + '. Ese cobro todavía no está en tu planilla: cuando lo cargues se engancha solo.');
+        else if (!c.respondido) await responder(c, '📥 Recibí el comprobante de ' + pesos(c.monto) + (c.pagador ? ' de ' + c.pagador : '') + '. Todavía no lo encuentro en tu planilla: cuando cargues ese cobro se engancha solo (o elegís la fila en "Comprobantes sin asignar" de tu planilla).');
       }
     }
     // Los que pasaron 10 días sin fila quedan sin asignar para siempre (los ve Moni a mano).

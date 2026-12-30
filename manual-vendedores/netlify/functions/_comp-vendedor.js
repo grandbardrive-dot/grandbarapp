@@ -9,6 +9,8 @@
 //  `cob` es el fetch a la base cobranzas con la llave de servicio de cada función.
 // ============================================================
 
+const { chequesSinRepetir } = require('./_comp-enganche');
+
 const BASE = () => process.env.URL || 'https://portalgrandbar.com';
 
 // Comprobantes de un vendedor que todavía no tienen fila, de los días alrededor de `fecha`
@@ -65,16 +67,19 @@ async function asignar(cob, compId, filaId, quien, vendedor, permitidos) {
 // (p. ej. el PDF de endoso de Andina con 35 e-cheqs de fechas distintas), se arma solo el
 // detalle de e-cheqs de la fila: cada importe con su fecha de cobro, ordenados por fecha.
 // Junta los cheques de todos los comprobantes de la fila. Si ninguno trae 2 o más, no toca
-// nada (un e-cheq suelto lo sigue cargando el vendedor como siempre).
+// nada (un e-cheq suelto lo sigue cargando el vendedor como siempre). El mismo comprobante
+// mandado dos veces cuenta una sola (30/12/2026: App Nigth quedó con el triple).
 async function completarEcheqs(cob, filaId) {
   try {
     const f = ((await (await cob('planilla_cobranzas?select=id,comprobantes&id=eq.' + encodeURIComponent(filaId))).json()) || [])[0];
     const ids = (f && Array.isArray(f.comprobantes) ? f.comprobantes : []).map(x => x && x.comp_id).filter(Boolean);
     if (!ids.length) return;
-    const comps = (await (await cob('comprobantes_vendedor?select=id,ia&id=in.(' + ids.join(',') + ')')).json()) || [];
-    const listas = (Array.isArray(comps) ? comps : []).map(c => (c.ia && Array.isArray(c.ia.cheques) ? c.ia.cheques : []).filter(x => x && Number(x.monto) > 0));
+    const comps = (await (await cob('comprobantes_vendedor?select=id,ia,monto,nro_operacion&id=in.(' + ids.join(',') + ')')).json()) || [];
+    if (!Array.isArray(comps)) return;
+    comps.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    const listas = comps.map(c => (c.ia && Array.isArray(c.ia.cheques) ? c.ia.cheques : []).filter(x => x && Number(x.monto) > 0));
     if (!listas.some(l => l.length >= 2)) return;
-    const ch = listas.flat().sort((a, b) => String(a.fecha_pago || '9999').localeCompare(String(b.fecha_pago || '9999')));
+    const ch = chequesSinRepetir(comps).sort((a, b) => String(a.fecha_pago || '9999').localeCompare(String(b.fecha_pago || '9999')));
     const detalle = ch.map(x => Math.round(Number(x.monto) * 100) / 100);
     const fechas = ch.map(x => (/^\d{4}-\d{2}-\d{2}$/.test(x.fecha_pago || '') ? x.fecha_pago : null));
     const total = Math.round(detalle.reduce((s, v) => s + v, 0) * 100) / 100;
