@@ -235,9 +235,11 @@ exports.handler = async (event) => {
       if (/consumidor final/i.test(nom) || str(cli.ven_codigo) === '034' || c === '00718') continue;
       if (/distribuidor|mayorista/i.test(tipo)) continue;
       const canal = ON.has(tipo) ? 'ON' : (VIN.has(tipo) ? 'VIN' : ((tipo === 'Autoservicio' && o.sl) ? 'OSL' : null));
+      // El vendedor es el que vendió (como el cuadro de Juan Pablo Sepúlveda), no el de la cartera de hoy.
+      const venCod = Object.keys(o.ven).length ? Object.keys(o.ven).reduce((a, b) => (o.ven[b] > o.ven[a] ? b : a)) : '';
       if (canal === 'ON' && (m === 'MALIBU' || m === 'BEEFEATER')) {
         const b = Math.max(0, o.fact - o.dev);
-        if (b > 0) onFact.push({ codigo: c, producto: m === 'MALIBU' ? 'malibu' : 'beefeater_fam', botellas: b });
+        if (b > 0) onFact.push({ codigo: c, nombre: nom, ven: venCod, producto: m === 'MALIBU' ? 'malibu' : 'beefeater_fam', botellas: b });
       }
       const okey = m + '|' + canal;
       if (!OBJ[okey]) continue;
@@ -245,7 +247,6 @@ exports.handler = async (event) => {
       const netas = Math.max(0, o.fact - o.dev);
       const promo = o.free_ok >= 1 && netas >= K * o.free_ok;
       const bot = netas + ((m === 'BUHERO' && promo) ? o.free_ok : 0);
-      const venCod = Object.keys(o.ven).length ? Object.keys(o.ven).reduce((a, b) => (o.ven[b] > o.ven[a] ? b : a)) : '';
       filas.push({ codigo: c, cliente: nom, objetivo: oid, vendedor: VE[venCod] || '', cod_vendedor: venCod, botellas: bot, sin_cargo: o.free, promo: promo ? (K === 3 ? '3+1' : '5+1') : null, cuenta: bot >= piso, estado: bot >= piso ? 'Cuenta' : (netas > 0 ? 'Cerca' : 'Sin botellas válidas'), faltan: Math.max(0, piso - bot) });
     }
 
@@ -269,21 +270,28 @@ exports.handler = async (event) => {
         }
       }
     }
+    // Como el cuadro de Juan Pablo Sepúlveda (30/12/2026): a cada vendedor le suman todos los clientes que
+    // cuentan, también los de otro canal (Franco Fernandez y Malibu ON), y están los que no son de ningún
+    // equipo (mayoristas). Los "cerca", como en su hoja de oportunidades, solo de las marcas del equipo.
+    for (const v of new Set(filas.map(x => x.vendedor).filter(Boolean))) {
+      const conEquipo = !!vmap[v];
+      const e = vmap[v] || (vmap[v] = { vendedor: v, equipos: [], objetivo_individual: null, por_objetivo: [], logrado_total: 0, clientes: [] });
+      for (const [oid] of Object.values(OBJ)) {
+        if (e.por_objetivo.some(x => x.id === oid)) continue;
+        const suyas = filas.filter(x => x.objetivo === oid && x.vendedor === v);
+        const cuentan = suyas.filter(x => x.cuenta);
+        if (cuentan.length) e.por_objetivo.push({ id: oid, logrados: cuentan.length });
+        e.clientes = e.clientes.concat(conEquipo ? cuentan : suyas);
+      }
+    }
     // codigos: para que cada vendedor encuentre SUS clientes en su panel (por nombre no coincidían todos).
     const vendedores = Object.values(vmap).map(e => ({ ...e, codigos: Object.keys(VE).filter(c => VE[c] === e.vendedor), logrado_total: e.por_objetivo.reduce((a, x) => a + x.logrados, 0) }));
-    // Los que no están en los equipos (mayoristas y demás): no llevan logros propios, pero ven a quién le vendieron.
-    const omap = {};
-    for (const x of filas) {
-      if (vmap[x.vendedor] || !x.cod_vendedor) continue;
-      (omap[x.cod_vendedor] || (omap[x.cod_vendedor] = { vendedor: x.vendedor, codigos: [x.cod_vendedor], clientes: [] })).clientes.push(x);
-    }
-    const otros_vendedores = Object.values(omap);
 
     // 9) Escribir el snapshot (incentivo = PR_Q4_2026, o ?incentivo=... para una validación aparte)
     log.paso = 'snapshot';
     const incentivoId = q.incentivo || 'PR_Q4_2026';
     const corte = HASTA.split('/').reverse().join('-');
-    const data = { corte, periodo: { desde: '2026-10-01', hasta: corte }, nombre: 'Q4 2026 · Clientes con compra', detalle: 'Clientes con compra (CCC) en 5 marcas y 3 canales. Premio trimestral de Pernod Ricard.', objetivos, vendedores, otros_vendedores, ontrade_facturadas: { corte, clientes: onFact }, comprobantes_sin_leer: sinLeer };
+    const data = { corte, periodo: { desde: '2026-10-01', hasta: corte }, nombre: 'Q4 2026 · Clientes con compra', detalle: 'Clientes con compra (CCC) en 5 marcas y 3 canales. Premio trimestral de Pernod Ricard.', objetivos, vendedores, ontrade_facturadas: { corte, clientes: onFact }, comprobantes_sin_leer: sinLeer };
     // Pasada la fecha límite: RESULTADO FINAL. Se congela también el plan ON Trade
     // (Malibu + Beefeater Familia): avance por vendedor y lista de clientes al cierre.
     if (incentivoId === 'PR_Q4_2026' && corte === LIMITE_ISO && hoyAR() > LIMITE_ISO) {

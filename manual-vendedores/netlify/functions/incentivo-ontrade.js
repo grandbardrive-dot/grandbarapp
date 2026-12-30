@@ -5,18 +5,16 @@
 //  de CLIENTES a los que cada vendedor le vendió Malibu / Beefeater (para el desplegable).
 //
 //  Fuentes: ontrade_objetivos + ontrade_config (HUB) + las botellas FACTURADAS por cliente que
-//  deja cada mañana incentivo-pernod-background (snapshot PR_Q4_2026 › ontrade_facturadas) + la
-//  cartera vigente (Manual).
+//  deja cada mañana incentivo-pernod-background (snapshot PR_Q4_2026 › ontrade_facturadas). Cada
+//  cliente es del vendedor que le vendió, como en el cuadro de Juan Pablo Sepúlveda.
 //  Regla (pedido del 30/12/2026): suma un cliente ON (bares, restaurantes, discos, hoteles,
 //  cafeterías, catering y eventos, según el rubro de CUBO) con 3 botellas FACTURADAS o más en el
 //  período, netas de notas de crédito. No suman las sin cargo (la del 5+1) ni los clientes del OFF.
 //  Antes: desde 1 botella y de cualquier canal (RPC ontrade_avance / ontrade_clientes, ya sin uso).
-//  GET (abierto). Env: HUB_SERVICE_ROLE, MANUAL_ANON_KEY.
+//  GET con sesión. Env: HUB_SERVICE_ROLE.
 // ============================================================
 
 const HUB_URL = 'https://xqhyemccbwmzxqzkrtwa.supabase.co';
-const MAN_URL = 'https://fzaxwuuodseyyinveknn.supabase.co';
-const MAN_KEY = () => process.env.MANUAL_ANON_KEY || 'sb_publishable_gvclIOm9A3vCXEDT38O0Ng_HuOGH-Rk';
 
 function hubHeaders() {
   const k = process.env.HUB_SERVICE_ROLE;
@@ -24,43 +22,16 @@ function hubHeaders() {
   return { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' };
 }
 const hub = (p, o = {}) => fetch(HUB_URL + '/rest/v1/' + p, Object.assign({}, o, { headers: Object.assign({}, hubHeaders(), o.headers || {}) }));
-const manKey = () => ({ apikey: MAN_KEY(), Authorization: 'Bearer ' + MAN_KEY(), 'Content-Type': 'application/json' });
 
 const PISO = 3;   // botellas facturadas para que el cliente sume
 
-// Cartera vigente (solo activos) de esos clientes: codigo_cliente -> { cod: vendedor, nombre }
-async function carteraDe(codigos) {
-  const man = async p => {
-    const r = await fetch(MAN_URL + '/rest/v1/' + p, { headers: manKey() });
-    const j = await r.json().catch(() => null);
-    if (!r.ok || !Array.isArray(j)) throw new Error('No se pudo leer la cartera de clientes.');
-    return j;
-  };
-  const vend = {}; (await man('vendedores?select=id,codigo')).forEach(v => { vend[v.id] = String(v.codigo); });
-  const out = {};
-  for (let i = 0; i < codigos.length; i += 150) {
-    const lista = codigos.slice(i, i + 150).map(c => '"' + String(c).replace(/[^0-9A-Za-z]/g, '') + '"').join(',');
-    const [cli, est] = await Promise.all([
-      man('clientes?codigo_cliente=in.(' + lista + ')&select=codigo_cliente,nombre,activo,vendedor_id'),
-      man('clientes_estado?codigo=in.(' + lista + ')&select=codigo,activo'),
-    ]);
-    const estado = {}; est.forEach(e => { estado[String(e.codigo)] = e.activo; });
-    cli.forEach(c => {
-      const k = String(c.codigo_cliente);
-      const activo = estado[k] != null ? estado[k] : (c.activo !== false);
-      if (activo && vend[c.vendedor_id]) out[k] = { cod: vend[c.vendedor_id], nombre: String(c.nombre || k).trim() };
-    });
-  }
-  return out;
-}
-
-// fact: { corte, clientes: [{ codigo, producto, botellas }] }. Sin eso, el último guardado.
+// fact: { corte, clientes: [{ codigo, nombre, ven, producto, botellas }] }. Sin eso, el último guardado.
 async function calcular(fact) {
   if (!fact) {
     const s = await hub('incentivos_snapshots?incentivo=eq.PR_Q4_2026&select=f:data->ontrade_facturadas').then(r => r.json()).catch(() => null);
     fact = Array.isArray(s) && s[0] && s[0].f;
   }
-  if (!fact || !Array.isArray(fact.clientes)) throw new Error('Todavía no están calculadas las botellas facturadas de Malibu y Beefeater.');
+  if (!fact || !Array.isArray(fact.clientes) || fact.clientes.some(c => c.ven == null)) throw new Error('Todavía no están calculadas las botellas facturadas de Malibu y Beefeater.');
   const [cfgRows, objRows] = await Promise.all([
     hub('ontrade_config?select=k,v').then(r => r.json()).catch(() => []),
     hub('ontrade_objetivos?select=vendedor_codigo,vendedor_nombre,producto,objetivo').then(r => r.json()).catch(() => []),
@@ -69,10 +40,8 @@ async function calcular(fact) {
   const desde = C.desde || '2026-10-01';
   const hasta = C.hasta || '2026-12-31';
 
-  // Todos los que compraron (los que suman y los que están cerca), con el vendedor que hoy tiene cada uno
-  const compraron = fact.clientes.filter(c => Number(c.botellas) > 0);
-  const cartera = await carteraDe([...new Set(compraron.map(c => String(c.codigo)))]);
-  const cli = compraron.filter(c => cartera[String(c.codigo)]).map(c => ({ cod: cartera[String(c.codigo)].cod, producto: c.producto, cliente_codigo: String(c.codigo), cliente_nombre: cartera[String(c.codigo)].nombre, botellas: Number(c.botellas) }));
+  // Todos los que compraron: los que suman y los que están cerca.
+  const cli = fact.clientes.filter(c => Number(c.botellas) > 0).map(c => ({ cod: String(c.ven), producto: c.producto, cliente_codigo: String(c.codigo), cliente_nombre: c.nombre, botellas: Number(c.botellas) }));
   if (!Array.isArray(objRows) || !objRows.length) throw new Error('No se pudieron leer los objetivos de ON Trade.');
 
   const V = {}; // codigo -> fila

@@ -383,7 +383,9 @@
   }
   function planObjetivosHTML(p){
     const obj=p.objetivos||[];
-    const idMap={}; obj.forEach(o=>{ idMap[o.id]=String(o.nombre||o.id).split('·')[0].trim(); });
+    // La marca sola, o con el canal si está en dos objetivos (Beefeater On Premise / Vinotecas).
+    const marca=o=>String(o.nombre||o.id).split('·')[0].trim();
+    const idMap={}; obj.forEach(o=>{ idMap[o.id]= obj.filter(x=>marca(x)===marca(o)).length>1 ? String(o.nombre).replace(/\s*·\s*/g,' ') : marca(o); });
     const bars=obj.map(o=>{
       const chips=[ o.cerca?`<span class="ochip cerca">${o.cerca} cerca</span>`:'', o.con_promo?`<span class="ochip promo">${o.con_promo} con promo</span>`:'' ].join('');
       const img=bottleImg(o.nombre);

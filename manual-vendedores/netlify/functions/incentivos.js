@@ -286,7 +286,7 @@ async function septima(hub, perfil) {
 }
 
 // Incentivo Malibu + Beefeater Familia (ON Trade): objetivo POR VENDEDOR (tabla ontrade_objetivos)
-// vs avance AUTOMÁTICO: clientes ON de su cartera con 3 botellas facturadas o más (30/12/2026; la
+// vs avance AUTOMÁTICO: clientes ON a los que les vendió, con 3 botellas facturadas o más (30/12/2026; la
 // cuenta es la de incentivo-ontrade.js, la misma para todos los paneles).
 const ONT_EQ  = { '029':'ON','039':'ON','025':'ON','007':'ON','031':'MAY','017':'SL','041':'SL','032':'MAY' };
 const ONT_SUP = { '005':'ON','011':'OFF','010':'SL' };
@@ -331,7 +331,7 @@ async function ontrade(hub, perfil, fin) {
   const malObj = sum('malibu'), malAv = suma('malibu'), beeObj = sum('beef'), beeAv = suma('beef');
   const plan = {
     id: 'ontrade', tipo: 'ontrade', nombre: C.nombre || 'Malibu + Beefeater · ON Trade',
-    detalle: fin ? 'Terminó el 31/12: resultado final de clientes con compra de Malibu y Beefeater Familia por vendedor vs objetivo.' : 'Clientes ON con 3 botellas facturadas o más de Malibu y de Beefeater Familia, por vendedor (su cartera) vs objetivo. Período Oct–Dic.',
+    detalle: fin ? 'Terminó el 31/12: resultado final de clientes con compra de Malibu y Beefeater Familia por vendedor vs objetivo.' : 'Clientes ON con 3 botellas facturadas o más de Malibu y de Beefeater Familia, por vendedor vs objetivo. Período Oct–Dic.',
     final: !!fin,
     desde, hasta, nivel, filas,
     malibu: { obj: malObj, av: malAv, pct: pct(malAv, malObj) },
@@ -434,8 +434,8 @@ exports.handler = async (event) => {
         let vendedores = (d.vendedores || []).slice().sort((a, b) => num(b.logrado_total) - num(a.logrado_total));
         let mis_clientes;
         if (esVendedor) {
-          const mio = vendedores.concat(d.otros_vendedores || []).find(v => (v.codigos || []).map(String).includes(String(perfil.codigo_vendedor)));
-          if (d.otros_vendedores) mis_clientes = mio ? (mio.clientes || []) : [];
+          const mio = vendedores.find(v => (v.codigos || []).map(String).includes(String(perfil.codigo_vendedor)));
+          if (vendedores.some(v => v.codigos)) mis_clientes = mio ? (mio.clientes || []) : [];
           vendedores = vendedores.map(({ clientes, ...v }) => v);
         }
         const pernodPlanes = [{
