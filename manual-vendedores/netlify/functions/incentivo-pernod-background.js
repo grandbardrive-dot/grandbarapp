@@ -182,6 +182,25 @@ exports.handler = async (event) => {
       nuevos.push({ k: key, d: cache[key] });
       await new Promise(r => setTimeout(r, 150));  // de a uno: en paralelo el servidor corta
     }
+    // Los que CUBO no devolvió quedan guardados vacíos y antes no se volvían a pedir (30/12/2026: 27
+    // facturas de octubre y noviembre afuera). Se reintentan en cada corrida, con un tope de tiempo
+    // aparte: nunca frenan el cálculo.
+    const vacios = [...claves].filter(k => cache[k] && !cache[k].cl);
+    const iniRe = Date.now();
+    for (const key of vacios) {
+      if (cortado || Date.now() - iniRe > 150000 || Date.now() - start > BUDGET) break;
+      const [cod, suc, numc, tip] = key.split('|');
+      const j = await post('ObtenerComprobante', { Codigo: cod, Sucursal: suc, Numero: numc, Tipo: tip }, 15000);
+      const C = (j && (j.Comprobante || j.comprobante)) || null;
+      if (C && str(C.ClienteCodigo)) {
+        const det = (C.Detalle || C.detalle || []).filter(d => AR[str(d.Articulo)]);
+        cache[key] = { cl: str(C.ClienteCodigo), ven: str(C.VendedorCodigo || C.vendedorCodigo), l: det.map(d => [str(d.Articulo), num(d.Cantidad), String(d.BonificacionPorcentaje == null ? '' : d.BonificacionPorcentaje)]) };
+        const ya = nuevos.findIndex(n => n.k === key); if (ya >= 0) nuevos.splice(ya, 1);
+        nuevos.push({ k: key, d: cache[key] });
+      }
+      await new Promise(r => setTimeout(r, 150));
+    }
+    const sinLeer = [...claves].filter(k => cache[k] && !cache[k].cl).length;
     // Persistir los nuevos en la caché (en tandas)
     for (let i = 0; i < nuevos.length; i += 200) {
       await hub('incentivo_comprobantes_cache?on_conflict=k', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(nuevos.slice(i, i + 200)) });
@@ -209,12 +228,17 @@ exports.handler = async (event) => {
 
     // 7) Filas por cliente×objetivo
     const filas = [];
+    const onFact = [];   // Malibu + Beefeater Familia: clientes ON con sus botellas facturadas (30/12/2026)
     for (const [ckey, o] of agg) {
       const [c, m] = ckey.split('|');
       const cli = CL[c] || {}; const tipo = str(cli.cl_tipocliente); const nom = str(cli.cl_nombre);
       if (/consumidor final/i.test(nom) || str(cli.ven_codigo) === '034' || c === '00718') continue;
       if (/distribuidor|mayorista/i.test(tipo)) continue;
       const canal = ON.has(tipo) ? 'ON' : (VIN.has(tipo) ? 'VIN' : ((tipo === 'Autoservicio' && o.sl) ? 'OSL' : null));
+      if (canal === 'ON' && (m === 'MALIBU' || m === 'BEEFEATER')) {
+        const b = Math.max(0, o.fact - o.dev);
+        if (b > 0) onFact.push({ codigo: c, producto: m === 'MALIBU' ? 'malibu' : 'beefeater_fam', botellas: b });
+      }
       const okey = m + '|' + canal;
       if (!OBJ[okey]) continue;
       const [oid, , meta, piso, K] = OBJ[okey];
@@ -222,7 +246,7 @@ exports.handler = async (event) => {
       const promo = o.free_ok >= 1 && netas >= K * o.free_ok;
       const bot = netas + ((m === 'BUHERO' && promo) ? o.free_ok : 0);
       const venCod = Object.keys(o.ven).length ? Object.keys(o.ven).reduce((a, b) => (o.ven[b] > o.ven[a] ? b : a)) : '';
-      filas.push({ codigo: c, cliente: nom, objetivo: oid, vendedor: VE[venCod] || '', botellas: bot, sin_cargo: o.free, promo: promo ? (K === 3 ? '3+1' : '5+1') : null, cuenta: bot >= piso, estado: bot >= piso ? 'Cuenta' : (netas > 0 ? 'Cerca' : 'Sin botellas válidas'), faltan: Math.max(0, piso - bot) });
+      filas.push({ codigo: c, cliente: nom, objetivo: oid, vendedor: VE[venCod] || '', cod_vendedor: venCod, botellas: bot, sin_cargo: o.free, promo: promo ? (K === 3 ? '3+1' : '5+1') : null, cuenta: bot >= piso, estado: bot >= piso ? 'Cuenta' : (netas > 0 ? 'Cerca' : 'Sin botellas válidas'), faltan: Math.max(0, piso - bot) });
     }
 
     // 8) Agregar por objetivo y por vendedor (equipo)
@@ -245,13 +269,21 @@ exports.handler = async (event) => {
         }
       }
     }
-    const vendedores = Object.values(vmap).map(e => ({ ...e, logrado_total: e.por_objetivo.reduce((a, x) => a + x.logrados, 0) }));
+    // codigos: para que cada vendedor encuentre SUS clientes en su panel (por nombre no coincidían todos).
+    const vendedores = Object.values(vmap).map(e => ({ ...e, codigos: Object.keys(VE).filter(c => VE[c] === e.vendedor), logrado_total: e.por_objetivo.reduce((a, x) => a + x.logrados, 0) }));
+    // Los que no están en los equipos (mayoristas y demás): no llevan logros propios, pero ven a quién le vendieron.
+    const omap = {};
+    for (const x of filas) {
+      if (vmap[x.vendedor] || !x.cod_vendedor) continue;
+      (omap[x.cod_vendedor] || (omap[x.cod_vendedor] = { vendedor: x.vendedor, codigos: [x.cod_vendedor], clientes: [] })).clientes.push(x);
+    }
+    const otros_vendedores = Object.values(omap);
 
     // 9) Escribir el snapshot (incentivo = PR_Q4_2026, o ?incentivo=... para una validación aparte)
     log.paso = 'snapshot';
     const incentivoId = q.incentivo || 'PR_Q4_2026';
     const corte = HASTA.split('/').reverse().join('-');
-    const data = { corte, periodo: { desde: '2026-10-01', hasta: corte }, nombre: 'Q4 2026 · Clientes con compra', detalle: 'Clientes con compra (CCC) en 5 marcas y 3 canales. Premio trimestral de Pernod Ricard.', objetivos, vendedores };
+    const data = { corte, periodo: { desde: '2026-10-01', hasta: corte }, nombre: 'Q4 2026 · Clientes con compra', detalle: 'Clientes con compra (CCC) en 5 marcas y 3 canales. Premio trimestral de Pernod Ricard.', objetivos, vendedores, otros_vendedores, ontrade_facturadas: { corte, clientes: onFact }, comprobantes_sin_leer: sinLeer };
     // Pasada la fecha límite: RESULTADO FINAL. Se congela también el plan ON Trade
     // (Malibu + Beefeater Familia): avance por vendedor y lista de clientes al cierre.
     if (incentivoId === 'PR_Q4_2026' && corte === LIMITE_ISO && hoyAR() > LIMITE_ISO) {
@@ -260,8 +292,8 @@ exports.handler = async (event) => {
       try {
         const ot = require('./incentivo-ontrade');
         const cfg = await ot.config();
-        const avance = await ot.avance(cfg.desde, cfg.hasta);
-        const clientes = await ot.calcular();
+        const clientes = await ot.calcular(data.ontrade_facturadas);
+        const avance = ot.avanceDe(clientes);
         data.ontrade_final = { desde: cfg.desde, hasta: cfg.hasta, avance, clientes };
       } catch (e) {   // sin el ON Trade congelado no es final: la próxima corrida lo vuelve a intentar
         log.ontrade = String((e && e.message) || e);

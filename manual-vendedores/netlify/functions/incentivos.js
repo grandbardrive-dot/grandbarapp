@@ -286,11 +286,11 @@ async function septima(hub, perfil) {
 }
 
 // Incentivo Malibu + Beefeater Familia (ON Trade): objetivo POR VENDEDOR (tabla ontrade_objetivos)
-// vs avance AUTOMÁTICO (clientes con compra de cada producto, por cartera vigente del vendedor).
+// vs avance AUTOMÁTICO: clientes ON de su cartera con 3 botellas facturadas o más (30/12/2026; la
+// cuenta es la de incentivo-ontrade.js, la misma para todos los paneles).
 const ONT_EQ  = { '029':'ON','039':'ON','025':'ON','007':'ON','031':'MAY','017':'SL','041':'SL','032':'MAY' };
 const ONT_SUP = { '005':'ON','011':'OFF','010':'SL' };
 async function ontrade(hub, perfil, fin) {
-  const man = (p, o) => fetch(MAN_URL + '/rest/v1/' + p, Object.assign({}, o, { headers: Object.assign({ apikey: MAN_ANON, Authorization: 'Bearer ' + MAN_ANON, 'Content-Type': 'application/json' }, (o && o.headers) || {}) }));
   let objRows, cfgRows;
   try {
     [objRows, cfgRows] = await Promise.all([
@@ -304,7 +304,7 @@ async function ontrade(hub, perfil, fin) {
   let av = [];
   // Terminado: el avance congelado al cierre (no se recalcula con la cartera de hoy).
   if (fin && Array.isArray(fin.avance)) av = fin.avance;
-  else { try { av = await (await man('rpc/ontrade_avance', { method: 'POST', body: JSON.stringify({ desde, hasta }) })).json(); } catch (e) { av = null; } }
+  else { try { av = await require('./incentivo-ontrade').avance(); } catch (e) { av = null; } }
   if (!Array.isArray(av)) throw new Error('No se pudo leer el avance de ON Trade.');
   const avMap = {}; (Array.isArray(av) ? av : []).forEach(r => { (avMap[r.cod] = avMap[r.cod] || {})[r.producto] = num(r.clientes); });
   const vmap = {};
@@ -331,7 +331,7 @@ async function ontrade(hub, perfil, fin) {
   const malObj = sum('malibu'), malAv = suma('malibu'), beeObj = sum('beef'), beeAv = suma('beef');
   const plan = {
     id: 'ontrade', tipo: 'ontrade', nombre: C.nombre || 'Malibu + Beefeater · ON Trade',
-    detalle: fin ? 'Terminó el 31/12: resultado final de clientes con compra de Malibu y Beefeater Familia por vendedor vs objetivo.' : 'Clientes con compra de Malibu y Beefeater Familia por vendedor (su cartera) vs objetivo. Avance automático, período Oct–Dic.',
+    detalle: fin ? 'Terminó el 31/12: resultado final de clientes con compra de Malibu y Beefeater Familia por vendedor vs objetivo.' : 'Clientes ON con 3 botellas facturadas o más de Malibu y de Beefeater Familia, por vendedor (su cartera) vs objetivo. Período Oct–Dic.',
     final: !!fin,
     desde, hasta, nivel, filas,
     malibu: { obj: malObj, av: malAv, pct: pct(malAv, malObj) },
@@ -430,12 +430,19 @@ exports.handler = async (event) => {
         }));
         const metaTotal = objetivos.reduce((a, o) => a + o.meta, 0);
         const logradoTotal = objetivos.reduce((a, o) => a + o.logrado, 0);
-        const vendedores = (d.vendedores || []).slice().sort((a, b) => num(b.logrado_total) - num(a.logrado_total));
+        // El vendedor recibe el detalle de SUS clientes (los que suman y los que están cerca), no el de los demás.
+        let vendedores = (d.vendedores || []).slice().sort((a, b) => num(b.logrado_total) - num(a.logrado_total));
+        let mis_clientes;
+        if (esVendedor) {
+          const mio = vendedores.concat(d.otros_vendedores || []).find(v => (v.codigos || []).map(String).includes(String(perfil.codigo_vendedor)));
+          if (d.otros_vendedores) mis_clientes = mio ? (mio.clientes || []) : [];
+          vendedores = vendedores.map(({ clientes, ...v }) => v);
+        }
         const pernodPlanes = [{
           id: 'pr_q4', nombre: d.nombre || 'Q4 2026', detalle: d.final ? 'Terminó el 31/12: resultado final. ' + (d.detalle || '') : (d.detalle || ''),
           final: !!d.final, desde: (d.periodo && d.periodo.desde) || '2026-10-01',
           corte: d.corte || snap.corte,
-          objetivos, vendedores,
+          objetivos, vendedores, mis_clientes,
           targetTotal: metaTotal, avanceTotal: logradoTotal, pct: pct(logradoTotal, metaTotal),
         }];
         // Plan 2 de Pernod: Malibu + Beefeater Familia ON Trade (objetivo POR VENDEDOR vs avance automático)

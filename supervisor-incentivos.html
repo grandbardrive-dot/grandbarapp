@@ -213,6 +213,10 @@
   .sepdet[hidden]{display:none!important}
   .sepdet2{max-height:none;overflow:visible;display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;align-items:start}
   @media(max-width:620px){ .sepdet2{grid-template-columns:1fr} }
+  .cbt{font-size:11.5px;font-weight:700;color:var(--muted);margin:8px 0 5px}
+  .cbt.cerca{margin-top:14px;color:var(--gold)}
+  .cbot{font-size:11.5px;color:var(--muted);margin-top:2px;padding-left:15px}
+  .cbv{font-size:12.5px;color:var(--muted);padding:2px 0 4px}
   .sepgt{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
   .sepgt b{color:var(--ink)}
   .sepc{display:flex;flex-direction:column;gap:5px;padding:6px 0;font-size:13.5px;color:var(--ink);border-bottom:1px solid var(--line-2)}
@@ -352,6 +356,31 @@
   function fFechaCorte(s){ const a=String(s).split('-'); return a.length===3?`${a[2]}/${a[1]}/${a[0]}`:s; }
 
   // Plan por OBJETIVOS (clientes con compra) — ej. Pernod Ricard Q4.
+  // Un cliente en las listas de incentivos: cuántas botellas lleva y, si no llega, cuántas le faltan.
+  const bots=n=>n+(Number(n)===1?' botella':' botellas');
+  function cliBot(c){
+    const falta=Number(c.faltan)||0;
+    return `<div class="sepc ${falta?'no':'si'}"><div class="sepcrow"><span class="sepdot"></span><span class="sepn">${esc(c.nombre||c.cliente)}</span><small>#${esc(c.codigo)}</small></div>
+      <div class="cbot">${c.botellas!=null?bots(Number(c.botellas)):''}${falta?' · '+(falta===1?'falta ':'faltan ')+falta:''}</div></div>`;
+  }
+  // Los que suman y, abajo, los que están cerca.
+  function cliGrupos(suman,cerca,final){
+    return `<div class="cbt">Suman <b>(${suman.length})</b></div>${suman.length?suman.map(cliBot).join(''):`<div class="cbv">${final?'Ninguno':'Todavía ninguno'}</div>`}
+      ${cerca.length?`<div class="cbt cerca">${final?'No llegaron':'Cerca'} <b>(${cerca.length})</b></div>${cerca.map(cliBot).join('')}`:''}`;
+  }
+  // El detalle propio del vendedor en Clientes con compra (30/12/2026).
+  function misClientesHTML(p){
+    if(!Array.isArray(p.mis_clientes)) return '';
+    const porNom=(a,b)=>String(a.cliente||'').localeCompare(String(b.cliente||''),'es');
+    const g=(p.objetivos||[]).map(o=>{
+      const m=p.mis_clientes.filter(c=>c.objetivo===o.id);
+      const suman=m.filter(c=>c.cuenta).sort(porNom), cerca=m.filter(c=>c.estado==='Cerca').sort(porNom);
+      if(!suman.length&&!cerca.length) return '';
+      return `<div class="sepgrp"><div class="sepgt">${esc(o.nombre)}</div>${cliGrupos(suman,cerca,p.final)}</div>`;
+    }).join('');
+    return `<div class="secT">Tus clientes <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)">· botellas facturadas, sin contar las sin cargo</span></div>`
+      +(g?`<div class="sepdet sepdet2">${g}</div>`:'<div class="cbv">Todavía no hay clientes tuyos con compra en estos objetivos.</div>');
+  }
   function planObjetivosHTML(p){
     const obj=p.objetivos||[];
     const idMap={}; obj.forEach(o=>{ idMap[o.id]=String(o.nombre||o.id).split('·')[0].trim(); });
@@ -374,6 +403,7 @@
             <div class="obj">🎯 <b>Objetivo global de la empresa.</b> Clientes con compra por marca y canal.</div>
         </div></div>
         <div class="secT">Por objetivo</div>${bars}
+        ${misClientesHTML(p)}
         <div class="secT">Por vendedor <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)">· clientes logrados</span></div>
         <div class="vlist">${vends}</div>
       </div></div>`;
@@ -605,31 +635,29 @@
 
   const fN = n => Math.round(Number(n)||0).toLocaleString('es-AR');
   function planOntradeHTML(p){
-    const cliLista=arr=> (arr&&arr.length)
-      ? arr.map(c=>`<div class="sepc si"><div class="sepcrow"><span class="sepdot"></span><span class="sepn">${esc(c.nombre)}</span><small>#${esc(c.codigo)}</small></div></div>`).join('')
-      : `<div class="sepc"><div class="sepcrow"><span class="sepn" style="color:var(--muted)">— ${p.final?'ninguno':'todavía ninguno'} —</span></div></div>`;
     const row=f=>{
-      const nM=(f.malibu.clientes||[]).length, nB=(f.beef.clientes||[]).length;
-      const det = (nM||nB);
-      const head=`<div class="otrow${det?' sephead':''}">
+      const cM=f.malibu.clientes||[], cB=f.beef.clientes||[], qM=f.malibu.cerca||[], qB=f.beef.cerca||[];
+      const det = (cM.length||cB.length||qM.length||qB.length);
+      const head=`<div class="otrow${det?' sephead':''}${det&&p.esVend?' abierto':''}">
         <div class="otn">${esc(f.nombre)}${det?' <span class="sepexp">ver ▾</span>':''}</div>
         <div class="otc ${f.malibu.av?'':'z'}"><b>${f.malibu.av}</b><span>/${f.malibu.obj}</span></div>
         <div class="otc ${f.beef.av?'':'z'}"><b>${f.beef.av}</b><span>/${f.beef.obj}</span></div>
         <div class="otp"><span class="otpill ${clasePct(f.pct)}">${f.pct}%</span></div></div>`;
-      const detalle = det?`<div class="sepdet sepdet2" hidden>`
-        +`<div class="sepgrp"><div class="sepgt">Malibu <b>(${nM})</b></div>${cliLista(f.malibu.clientes)}</div>`
-        +`<div class="sepgrp"><div class="sepgt">Beefeater Familia <b>(${nB})</b></div>${cliLista(f.beef.clientes)}</div>`
+      const detalle = det?`<div class="sepdet sepdet2"${p.esVend?'':' hidden'}>`
+        +`<div class="sepgrp"><div class="sepgt">Malibu</div>${cliGrupos(cM,qM,p.final)}</div>`
+        +`<div class="sepgrp"><div class="sepgt">Beefeater Familia</div>${cliGrupos(cB,qB,p.final)}</div>`
         +`</div>`:'';
       return head+detalle;
     };
     const rows=(p.filas||[]).map(row).join('');
     return `<div class="plan"><div class="body">
         ${p.final?`<div class="corte fin"><b>Terminado</b> · resultado final del ${esc(fFechaCorte(p.desde))} al ${esc(fFechaCorte(p.hasta))}</div>`:''}
+        ${!p.final&&p.corte?`<div class="corte">Actualizado al ${esc(fFechaCorte(p.corte))}</div>`:''}
         <div class="hero">${ring(p.pct)}<div class="heroR">
-            <div class="stat"><span class="n">${p.avanceTotal}</span><span class="l">de ${p.targetTotal} · clientes con compra${p.nivel?' · '+esc(p.nivel):''}</span></div>
-            <div class="obj">🎯 <b>Objetivo general vs avance.</b> Malibu <b>${p.malibu.av}/${p.malibu.obj}</b> · Beefeater Familia <b>${p.beef.av}/${p.beef.obj}</b>. ${p.final?'Resultado final al 31/12':'Avance automático (clientes con compra por cartera), Oct–Dic'}. Tocá un vendedor para ver sus clientes.</div>
+            <div class="stat"><span class="n">${p.avanceTotal}</span><span class="l">de ${p.targetTotal} · clientes que suman${p.nivel?' · '+esc(p.nivel):''}</span></div>
+            <div class="obj"><b>${p.esVend?'Tu objetivo y tu avance.':'Objetivo general vs avance.'}</b> Malibu <b>${p.malibu.av}/${p.malibu.obj}</b> · Beefeater Familia <b>${p.beef.av}/${p.beef.obj}</b>. Suma cada cliente ON (bares, restaurantes, discos, hoteles, cafeterías, catering y eventos) con 3 botellas facturadas o más en Oct–Dic; las sin cargo no cuentan. ${p.final?'Resultado final al 31/12. ':''}${p.esVend?'Abajo están tus clientes, uno por uno.':'Tocá un vendedor para ver sus clientes.'}</div>
         </div></div>
-        <div class="secT">Por vendedor</div>
+        <div class="secT">${p.esVend?'Tu avance y tus clientes':'Por vendedor'}</div>
         <div class="othead"><div>Vendedor</div><div>Malibu</div><div>Beefeater Fam.</div><div>Cumpl.</div></div>
         ${rows||'<div class="empty">Sin vendedores.</div>'}
       </div></div>`;
@@ -904,16 +932,19 @@
   // Reemplaza el plan ON Trade (Malibu+Beefeater) por la versión COMPLETA: TODOS los vendedores
   // + objetivo general + clientes por vendedor (desde incentivo-ontrade.js). No toca incentivos.js.
   async function sumarOntrade(d){
-    const r = await fetch('/.netlify/functions/incentivo-ontrade');
+    const r = await fetch('/.netlify/functions/incentivo-ontrade', { headers:{ Authorization:'Bearer '+TOKEN } });
     const rep = await r.json().catch(()=>null);
     if(!rep || !rep.ok || !(rep.vendedores||[]).length) return;
     let filas = rep.vendedores;
-    if(d.alcance==='vendedor'){ const me=stripA(d.nombre||''); filas=filas.filter(f=>{ const n=stripA(f.nombre); return n&&me&&(n.includes(me)||me.includes(n)); }); if(!filas.length) return; }
-    const t = rep.total||{malibu:{av:0,obj:0},beef:{av:0,obj:0}};
+    let t = rep.total||{malibu:{av:0,obj:0},beef:{av:0,obj:0}};
+    // El vendedor ve lo suyo, también arriba (30/12/2026: arriba le salía el total de la empresa). Se
+    // busca por código: por nombre no aparecían Coffano ni los mayoristas.
+    const esVend = d.alcance==='vendedor';
+    if(esVend){ filas=filas.filter(f=>String(f.codigo)===String(d.codigo)); if(!filas.length) return; t={ malibu:filas[0].malibu, beef:filas[0].beef }; }
     const avanceTotal=(t.malibu.av+t.beef.av), targetTotal=(t.malibu.obj+t.beef.obj);
     const plan = { id:'ontrade', tipo:'ontrade', nombre: rep.nombre||'Malibu + Beefeater · ON Trade',
-      detalle:'Clientes con compra de Malibu / Beefeater Familia por vendedor (Oct–Dic)',
-      final:!!rep.final, desde:rep.desde, hasta:rep.hasta,
+      detalle:'Clientes ON con '+(rep.piso||3)+' botellas facturadas o más de Malibu / Beefeater Familia, por vendedor (Oct–Dic)',
+      final:!!rep.final, desde:rep.desde, hasta:rep.hasta, corte:rep.corte, esVend,
       filas, malibu:{av:t.malibu.av,obj:t.malibu.obj}, beef:{av:t.beef.av,obj:t.beef.obj},
       avanceTotal, targetTotal, pct: targetTotal?Math.round(100*avanceTotal/targetTotal):0 };
     // Donde esté el ontrade actual (lo arma incentivos.js scopeado), o en Pernod.
