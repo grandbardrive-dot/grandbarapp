@@ -5655,13 +5655,24 @@ body { background:transparent !important; }
     // Y esas ofertas no se repiten en las grillas generales (VINOS, SPIRITS…): si el
     // manual tiene GRUPO PEÑAFLOR con ofertas, Peñaflor sale solo ahí (14/10/2026).
     const conSeccion = prov ? null : _provsConSeccion(cat);
-    return cat.filter(o => segVa(o, uuidSec) && (segMarcado(o) || (
+    // Diageo es la parte de spirits de Grupo Peñaflor (30/12/2026): sale en la sección
+    // GRUPO PEÑAFLOR y también sigue en SPIRITS.
+    return cat.filter(o => (prov && _esDelGrupo(o, prov, canal)) || segVa(o, uuidSec) && (segMarcado(o) || (
       (o.canal === canal || o.canal === 'ambos') &&
       (prov ? _nomProv(o.bodega) === prov : ((!quiere || o.categoria === quiere) && !conSeccion.has(_nomProv(o.bodega)))) &&
       (!soloEspumantes || ES_ESPUMANTE.test(o.producto + ' ' + (o.descripcion_larga || '')))
     )));
   }
   const _nomProv = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+  // Proveedores del catálogo que son parte de otro (nombres ya pasados por _nomProv).
+  const PARTE_DE = { 'diageo': 'grupo penaflor' };
+  // ¿La oferta es de un proveedor que forma parte del de esta sección? Si Luciana le marcó
+  // secciones, vale solo en los manuales donde la marcó (Gordon´s: bares y discos).
+  function _esDelGrupo(o, prov, canal) {
+    if (PARTE_DE[_nomProv(o.bodega)] !== prov || !segVa(o, null)) return false;
+    if (!segMarcado(o)) return o.canal === canal || o.canal === 'ambos';
+    return checklist.secciones.some(m => [m].concat(m.subsecciones || []).some(s => s._uuid && o.secciones.includes(s._uuid)));
+  }
   // Si la sección (o su madre) se llama igual que un proveedor del catálogo, ese proveedor.
   function _proveedorDeSeccion(secId, cat) {
     const provs = new Set(cat.map(o => _nomProv(o.bodega)));
