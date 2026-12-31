@@ -179,6 +179,8 @@
   .add svg{width:16px;height:16px}
   .msg{font-size:13px;color:var(--red);font-weight:700;min-height:1px;margin-top:8px}
   .mfoot{position:sticky;bottom:0;background:var(--paper);padding:12px 16px 16px;border-top:2px solid var(--ink)}
+  .repe{border:1.5px solid var(--amber);background:var(--amber-bg);color:var(--ink);font-size:13px;line-height:1.4;padding:9px 11px;margin-bottom:10px}
+  .repe[hidden]{display:none}
   .bigbtn{width:100%;background:var(--red);color:#fff;border:0;font-family:'Archivo';font-weight:900;font-size:14px;text-transform:uppercase;letter-spacing:.06em;padding:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
   .bigbtn svg{width:17px;height:17px}
   .bigbtn:disabled{opacity:.55;cursor:default}
@@ -214,7 +216,7 @@
     <textarea class="in" id="carCom" maxlength="500" placeholder="Qué se ve en la foto…"></textarea>
     <div class="msg" id="carMsg"></div>
   </div>
-  <div class="mfoot"><button class="bigbtn" id="carOk">Enviar ejecución</button></div>
+  <div class="mfoot"><div class="repe" id="carRep" role="status" hidden></div><button class="bigbtn" id="carOk">Enviar ejecución</button></div>
 </div></div>
 <!-- Lo que vendió con la acción: se carga después de la ejecución (16/12/2026) -->
 <div class="ov" id="ovRes" hidden><div class="md">
@@ -235,6 +237,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/assets/auth-persist.js?v=2"></script>
+<script src="_ejec-repetida.js?v=1"></script>
 <script>
 const FN='/.netlify/functions/ejecuciones';
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -500,7 +503,17 @@ function abrirCarga(id){
     if(DATA.pregunta_luego) html+='<div class="qnota">'+(ESKAF?'El resultado (lo que vendió durante la acción, el precio, las botellas, si la repetiría y el comentario del cliente) no se sabe hoy: lo cargás en la próxima visita a este punto de venta (o desde Mis ejecuciones).':'Lo que vendió con la acción no se sabe hoy: lo cargás en la próxima visita a este cliente (o desde Mis ejecuciones).')+'</div>';
     html+='</div>'; q.innerHTML=html;
   } else q.innerHTML='';
-  pintarFotos(); abrir('ovCar');
+  pintarFotos(); avisarRepetida(); abrir('ovCar');
+}
+// Aviso de repetida (31/12/2026): la misma ejecución en el mismo cliente en los últimos 7 días.
+// No frena: el botón pasa a decir "Es otra: enviar igual".
+function avisarRepetida(){
+  const box=document.getElementById('carRep'), cli=document.getElementById('carCli').value.trim();
+  const m=CARTERA.find(c=>c.label===cli||c.codigo===cli);
+  const r=ACTUAL&&window.EjecRepetida?EjecRepetida.buscar(DATA&&DATA.mias,{tipo_nombre:ACTUAL.nombre,proveedor:ACTUAL.proveedor,codigo:m?m.codigo:null,nombre:m?m.label:cli,cartera:CARTERA}):null;
+  box.textContent=r?EjecRepetida.texto(r):''; box.hidden=!r;
+  document.getElementById('carOk').textContent=r?'Es otra: enviar igual':'Enviar ejecución';
+  return r;
 }
 function comprimir(file){
   return new Promise((ok,ko)=>{ const url=URL.createObjectURL(file), img=new Image();
@@ -582,6 +595,8 @@ async function enviar(){
   if(!FOTOS.length){ msg.textContent='Sumá al menos una foto o un video.'; return; }
   const cli=document.getElementById('carCli').value.trim();
   if(ESKAF && !cli){ msg.textContent='Elegí el punto de venta.'; return; }
+  const yaAvisada=!document.getElementById('carRep').hidden;
+  if(avisarRepetida()&&!yaAvisada) return; // recién se entera: que lo lea antes de enviar
   let resultado=null;
   if((DATA.preguntas||[]).length){ resultado={}; DATA.preguntas.forEach(p=>{ const v=(document.getElementById('q_'+p.k)||{}).value; if(v!=null&&String(v).trim()!=='') resultado[p.k]=v; }); if(!Object.keys(resultado).length) resultado=null; }
   // Lo que se manda queda fijo acá: con un video la subida puede tardar.
@@ -697,6 +712,7 @@ async function cargarCartera(){
 }
 document.getElementById('carFile').addEventListener('change',e=>{ sumarFotos(e.target.files); e.target.value=''; });
 document.getElementById('carOk').addEventListener('click',enviar);
+document.getElementById('carCli').addEventListener('input',()=>{ if(!ENVIANDO) avisarRepetida(); });
 document.getElementById('resOk').addEventListener('click',guardarResultado);
 document.addEventListener('click',e=>{
   const lg=e.target.closest&&e.target.closest('[data-luego]'); if(lg){ if(!document.getElementById('ovSum').hidden) cerrar('ovSum'); abrirResultado(lg.dataset.luego); return; }

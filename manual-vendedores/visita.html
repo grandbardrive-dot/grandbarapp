@@ -1911,6 +1911,7 @@ body { background:transparent !important; }
 <script src="_checklist-data.js?v=11"></script>
 <script src="_acciones-render.js?v=9"></script>
 <script src="_evidencia-accion.js?v=4"></script>
+<script src="_ejec-repetida.js?v=1"></script>
 <script src="_celebracion.js"></script>
 <script src="_disco-tools.js?v=3"></script>
 <script>
@@ -6573,6 +6574,7 @@ body { background:transparent !important; }
         <div id="ejv-preg-${secId}"></div>
         <div class="fb-label">Comentario</div>
         <textarea class="fb-in" id="ejv-com-${secId}" rows="2" maxlength="500" placeholder="Qué se hizo, cómo quedó…" style="resize:vertical"></textarea>
+        <div class="herr-note" id="ejv-rep-${secId}" role="status" style="display:none;margin-top:8px;font-size:12.5px;color:var(--text,#1a1a1a);border:1.5px solid #b9892b"></div>
         <button type="button" class="herr-btn" id="ejv-ok-${secId}" onclick="ejvEnviar('${secId}')">Enviar evidencia</button>
         <div class="herr-note" id="ejv-msg-${secId}" style="display:none"></div>
       </div>`;
@@ -6598,6 +6600,7 @@ body { background:transparent !important; }
     const id = (document.getElementById('ejv-tipo-'+secId) || {}).value;
     const t = ((_ejv.data && _ejv.data.tipos) || []).find(x => x.id === id) || null;
     _ejv.tipo[secId] = t;
+    _ejvRepetida(secId);
     const det = document.getElementById('ejv-det-'+secId);
     if (det) det.innerHTML = t ? `<div class="herr-note">${t.descripcion ? esc(t.descripcion) : ''}${t.manual_objetivo ? (t.descripcion ? '<br>' : '') + '<b>Objetivo:</b> ' + esc(t.manual_objetivo) : ''}${t.puntos ? (t.descripcion || t.manual_objetivo ? '<br>' : '') + '<b>' + t.puntos + ' pts</b> si se aprueba' : ''}</div>` : '';
     const preg = (_ejv.data && _ejv.data.preguntas) || [];
@@ -6606,6 +6609,15 @@ body { background:transparent !important; }
       `<label style="display:block;font-size:12px;color:var(--text2);margin-top:7px" for="ejv-q-${secId}-${p.k}">${esc(_ejvTexto(p.t, t.canal))}</label>
        <input class="fb-in" id="ejv-q-${secId}-${p.k}" ${p.tipo === 'num' ? 'type="number" inputmode="decimal" min="0"' : 'maxlength="' + (p.max || 200) + '"'}>`).join('')
        + (_ejv.data.pregunta_luego ? '<div class="herr-note" style="margin-top:8px">Lo que vendió con la acción no se sabe hoy: se carga en la próxima visita a este cliente.</div>' : '') : '';
+  }
+  // Aviso de repetida (31/12/2026): esa misma ejecución ya cargada en este cliente en los últimos
+  // 7 días. No frena: puede haber dos exhibidores distintos.
+  function _ejvRepetida(secId){
+    const t = _ejv.tipo[secId], box = document.getElementById('ejv-rep-'+secId), btn = document.getElementById('ejv-ok-'+secId);
+    const r = t && window.EjecRepetida ? EjecRepetida.buscar(_ejv.data && _ejv.data.mias, { tipo_nombre: t.nombre, proveedor: t.proveedor, codigo: cliente && cliente.codigo_cliente, nombre: cliente && cliente.nombre }) : null;
+    if (box) { box.style.display = r ? '' : 'none'; box.textContent = r ? EjecRepetida.texto(r) : ''; }
+    if (btn) btn.textContent = r ? 'Es otra: enviar igual' : 'Enviar evidencia';
+    return r;
   }
   // Botón "📷 Evidencia" de un material entregado: abre el formulario con el material en el comentario.
   function evFoto(secId, material){
