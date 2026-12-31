@@ -34,6 +34,9 @@ const ADMIN = ['compras', 'admin', 'direccion', 'desarrollo', 'diseno', 'marketi
 // Catálogo de ejecuciones (crear/editar/borrar modelos): además del equipo admin, Juan Pablo (torneo).
 // El valor del punto ($) sigue siendo solo del equipo admin (config).
 const CATALOGO = ['compras', 'admin', 'direccion', 'desarrollo', 'diseno', 'marketing', 'torneo'];
+// Eliminada por Trade (31/12/2026): la fila y sus fotos quedan guardadas, pero no se muestra en ninguna
+// lista ni suma puntos. Todo lo que lista ejecuciones sin pedir un estado tiene que llevar este filtro.
+const SIN_ELIM = '&estado=neq.eliminada';
 const VEN_COLA = ['torneo', 'compras', 'admin', 'direccion', 'desarrollo', 'diseno', 'marketing'];
 
 // Cuestionario de resultado (fijo, Campari). Lo completan el KAF y el vendedor.
@@ -208,7 +211,7 @@ exports.handler = async (event) => {
         if (esKaf && provKaf && prov && !matchProv(prov)) return json(403, { error: 'Solo ves las ejecuciones de ' + provKaf + '.' });
         const fProv = prov ? '&proveedor=eq.' + encodeURIComponent(prov) : '';
         const tipos = await hub('ejecuciones_tipos?activo=eq.true' + fProv + fCanal + '&select=id,proveedor,marca,nombre,categoria,canal,descripcion,puntos,icono,manual_objetivo,manual_si,manual_no,foto_si,foto_no,orden&order=orden.asc,nombre.asc');
-        const mias0 = await hub('ejecuciones?usuario_id=eq.' + encodeURIComponent(user.id) + fProv + '&select=id,tipo_nombre,proveedor,puntos,cliente_nombre,cliente_codigo,fotos,estado,validacion_comentario,resultado,comentario,created_at,validado_at,proveedor_feedback,proveedor_feedback_por,proveedor_feedback_at&order=created_at.desc&limit=100');
+        const mias0 = await hub('ejecuciones?usuario_id=eq.' + encodeURIComponent(user.id) + fProv + SIN_ELIM + '&select=id,tipo_nombre,proveedor,puntos,cliente_nombre,cliente_codigo,fotos,estado,validacion_comentario,resultado,comentario,created_at,validado_at,proveedor_feedback,proveedor_feedback_por,proveedor_feedback_at&order=created_at.desc&limit=100');
         let tiposF = (esKaf && provKaf) ? (Array.isArray(tipos) ? tipos : []).filter(t => matchProv(t.proveedor)) : (Array.isArray(tipos) ? tipos : []);
         // Logo por marca (para dividir el catálogo por marca en el front).
         const marcasLogo = await hub('ejecuciones_marcas?select=marca,logo_url');
@@ -219,10 +222,10 @@ exports.handler = async (event) => {
 
       if (qp.vista === 'cola') {
         if (!verCola) return json(403, { error: 'No autorizado.' });
-        let q = 'ejecuciones?select=*&order=created_at.desc&limit=400';
+        let q = 'ejecuciones?select=*' + SIN_ELIM + '&order=created_at.desc&limit=400';
         if (qp.estado === 'pendiente' || qp.estado === 'aprobada' || qp.estado === 'rechazada' || qp.estado === 'rehacer') q = 'ejecuciones?estado=eq.' + qp.estado + '&select=*&order=created_at.desc&limit=400';
         // Las que comentó la marca desde su portal, la última arriba (28/12/2026).
-        if (qp.estado === 'comentadas') q = 'ejecuciones?proveedor_feedback=not.is.null&select=*&order=proveedor_feedback_at.desc.nullslast&limit=400';
+        if (qp.estado === 'comentadas') q = 'ejecuciones?proveedor_feedback=not.is.null' + SIN_ELIM + '&select=*&order=proveedor_feedback_at.desc.nullslast&limit=400';
         const filas = await hub(q);
         if (!Array.isArray(filas)) return json(502, { error: 'No se pudieron leer las ejecuciones.' });
         return json(200, { config: await config(), ejecuciones: await firmar(filas), puedeValidar: esValida });
@@ -381,6 +384,7 @@ exports.handler = async (event) => {
       if (!esUuid(b.id)) return json(400, { error: 'Falta la ejecución.' });
       const f = (await hub('ejecuciones?id=eq.' + b.id + '&select=id,usuario_id,estado,tipo_id,resultado'))[0];
       if (!f || f.usuario_id !== user.id) return json(403, { error: 'Solo quien cargó la ejecución puede completar lo que vendió.' });
+      if (f.estado === 'eliminada') return json(400, { error: 'Trade eliminó esa ejecución: no hace falta cargar lo que vendió.' });
       if (f.estado === 'rechazada') return json(400, { error: 'Esa ejecución no fue aprobada: no hace falta cargar lo que vendió.' });
       const vacio = v => v == null || String(v).trim() === '';
       const accion = Number(b.copas_accion);
@@ -421,7 +425,7 @@ exports.handler = async (event) => {
       const coment = texto(b.comentario, 500);
       if ((nuevo === 'rehacer' || nuevo === 'rechazada') && !coment) return json(400, { error: 'Escribí el motivo para que quien la cargó sepa qué corregir.' });
       const f = (await hub('ejecuciones?id=eq.' + b.id + '&select=*'))[0];
-      if (!f) return json(404, { error: 'No encontré la ejecución.' });
+      if (!f || f.estado === 'eliminada') return json(404, { error: 'Esa ejecución ya no está. Actualizá la lista.' });
       const patch = { estado: nuevo, validado_por: perfil.nombre || user.email, validado_at: new Date().toISOString(), validacion_comentario: coment };
       const r = await sb('ejecuciones?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patch) });
       if (!r.ok) return json(502, { error: 'No se pudo guardar.' });
@@ -434,12 +438,30 @@ exports.handler = async (event) => {
       return json(200, { ok: true });
     }
 
+    // ============ Eliminar una aprobada (Trade, 31/12/2026) ============
+    // Pedido de Juan Pablo: le cargan la misma dos o tres veces. No se borra la fila ni las fotos (una
+    // presentación ya generada las puede estar usando): pasa a 'eliminada', deja de verse y de sumar.
+    if (b.accion === 'eliminar') {
+      if (!esValida) return json(403, { error: 'Solo Trade puede eliminar ejecuciones aprobadas.' });
+      if (!esUuid(b.id)) return json(400, { error: 'Falta la ejecución.' });
+      const f = (await hub('ejecuciones?id=eq.' + b.id + '&select=*'))[0];
+      if (!f || f.estado === 'eliminada') return json(404, { error: 'Esa ejecución ya no está. Actualizá la lista.' });
+      if (f.estado !== 'aprobada') return json(400, { error: 'Esa ejecución ya no está aprobada. Actualizá la lista.' });
+      const antes = 'Estaba aprobada' + (f.validado_por ? ' por ' + f.validado_por : '') + (f.validado_at ? ' (' + String(f.validado_at).slice(0, 10) + ')' : '') + (f.validacion_comentario ? ': ' + f.validacion_comentario : '');
+      const r = await sb('ejecuciones?id=eq.' + b.id + '&estado=eq.aprobada', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ estado: 'eliminada', validado_por: perfil.nombre || user.email, validado_at: new Date().toISOString(), validacion_comentario: texto(antes, 500) }) });
+      if (!r.ok) return json(502, { error: 'No se pudo eliminar. Probá de nuevo.' });
+      if (!((await r.json()) || []).length) return json(409, { error: 'Esa ejecución cambió recién. Actualizá la lista.' });
+      if (f.usuario_id) await notificar(f.usuario_id, { icono: '📷', titulo: 'Trade eliminó una ejecución', detalle: (f.tipo_nombre || 'Ejecución') + (f.cliente_nombre ? ' · ' + f.cliente_nombre : '') + (f.puntos ? ' · se descuentan ' + f.puntos + ' pts' : ''), link: '/manual-vendedores/ejecuciones.html' });
+      return json(200, { ok: true });
+    }
+
     // ============ Borrar (quien la cargó, si sigue pendiente) ============
     if (b.accion === 'borrar') {
       if (!esUuid(b.id)) return json(400, { error: 'Falta la ejecución.' });
       const f = (await hub('ejecuciones?id=eq.' + b.id + '&select=*'))[0];
       if (!f || f.usuario_id !== user.id) return json(403, { error: 'Solo quien la cargó la puede borrar.' });
       if (f.estado === 'aprobada') return json(400, { error: 'Ya está aprobada: no se puede borrar.' });
+      if (f.estado === 'eliminada') return json(404, { error: 'Esa ejecución ya no está.' });
       await sb('ejecuciones?id=eq.' + b.id, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
       if ((f.fotos || []).length) await st('object/' + BUCKET, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: f.fotos }) }).catch(() => {});
       return json(200, { ok: true });

@@ -37,6 +37,7 @@
   .btn.ok{background:var(--green);color:#fff} .btn.claro{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
   .btn.dev{background:var(--gold);color:#2a2007} .btn.no{background:var(--danger);color:#fff}
   .btn.claro.no{background:#fff;color:var(--danger)}
+  .btn.chico{padding:7px 11px;font-size:12.5px}
   .btn:disabled{opacity:.55;cursor:default}
   .lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;align-items:start}
   .ac{background:var(--card);border:1px solid var(--line);border-radius:15px;overflow:hidden;display:flex;flex-direction:column}
@@ -73,7 +74,7 @@
   .marca .mt b{color:var(--amber);font-weight:700}
   .marca .tx{white-space:pre-wrap;overflow-wrap:anywhere}
   .pie{display:flex;gap:8px;align-items:center;padding:11px 15px;border-top:1px solid var(--line2);flex-wrap:wrap}
-  .pie .hist{font-size:12.5px;color:var(--muted);flex:1;min-width:140px}
+  .pie .hist{font-size:12.5px;color:var(--muted);flex:1;min-width:120px}
   .pie .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
   .pie .acts .btn.ok{grid-column:1/-1}
   .estado{font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px}
@@ -98,7 +99,7 @@
   <div class="head">
     <a class="volver" href="/trade-ejecuciones.html">‹ Panel de Trade</a>
     <h1>Validar ejecuciones</h1>
-    <p>Aprobá las ejecuciones que cumplen el estándar. Si no, pedí rehacerla con un motivo.</p>
+    <p>Aprobá las ejecuciones que cumplen el estándar. Si no, pedí rehacerla con un motivo. Si una aprobada está repetida, eliminala.</p>
   </div>
   <div class="barra"><div class="tabs" id="filtros"></div>
     <select id="fProv" aria-label="Proveedor"><option value="">Todos los proveedores</option></select>
@@ -230,7 +231,8 @@ function card(c,puede){
       '<button class="btn claro no" type="button" data-no="'+esc(c.id)+'">No aprobar</button></div>';
   } else {
     const hist=c.estado!=='pendiente'?(c.validado_por?(c.estado==='aprobada'?'Aprobó ':'Validó ')+esc(c.validado_por):'')+(c.validado_at?' el '+fFecha(c.validado_at):''):'';
-    pie='<span class="estado e-'+esc(c.estado)+'">'+esc(EST[c.estado]||c.estado)+'</span><span class="hist">'+hist+'</span>';
+    pie='<span class="estado e-'+esc(c.estado)+'">'+esc(EST[c.estado]||c.estado)+'</span><span class="hist">'+hist+'</span>'+
+      (c.estado==='aprobada'&&puede?'<button class="btn claro no chico" type="button" data-el="'+esc(c.id)+'">Eliminar</button>':'');
   }
   return '<div class="ac">'+
     '<div class="top"><div class="img">'+(f0?'<img src="'+esc(f0)+'" alt="">':CAM)+'</div>'+
@@ -251,6 +253,7 @@ $('list').addEventListener('click',ev=>{
   const ap=ev.target.closest('[data-ap]'); if(ap){ validar(ap.dataset.ap,'aprobada',null,ap); return; }
   const re=ev.target.closest('[data-re]'); if(re){ pedirMotivo(re.dataset.re,'rehacer'); return; }
   const no=ev.target.closest('[data-no]'); if(no){ pedirMotivo(no.dataset.no,'rechazada'); return; }
+  const el=ev.target.closest('[data-el]'); if(el){ pedirEliminar(el.dataset.el); return; }
 });
 let MOT=null;
 function pedirMotivo(id,estado){
@@ -259,14 +262,37 @@ function pedirMotivo(id,estado){
   $('ovSub').textContent=estado==='rehacer'?'Contale a quien la cargó qué corregir para rehacerla.':'Motivo por el que no se aprueba.';
   $('ovOk').textContent=estado==='rehacer'?'Pedir rehacer':'No aprobar';
   $('ovOk').className='btn '+(estado==='rehacer'?'dev':'no');
-  $('ovTxt').value=''; $('ovMsg').textContent='';
+  $('ovTxt').hidden=false; $('ovTxt').value=''; $('ovMsg').textContent='';
   $('ov').hidden=false; setTimeout(()=>$('ovTxt').focus(),30);
+}
+// Eliminar una aprobada (31/12/2026, pedido de Juan Pablo: se las cargan repetidas). Pide confirmar
+// mostrando cuál es, porque descuenta los puntos y la marca deja de verla.
+function pedirEliminar(id){
+  const c=LISTA.find(x=>x.id===id); if(!c) return;
+  MOT={id,estado:'eliminar'};
+  $('ovTit').textContent='¿Eliminar esta ejecución?';
+  const efecto=[c.fuente==='kaf'||!c.puntos?'':'Se le descuentan '+c.puntos+' pts a '+(c.vendedor_nombre||'quien la cargó')+'.',(c.proveedor||'La marca')+' deja de verla en su portal.','Le avisamos a '+(c.vendedor_nombre||'quien la cargó')+'.'].filter(Boolean).join(' ');
+  $('ovSub').innerHTML='<b>'+esc(c.tipo_nombre||'Ejecución')+'</b><br>'+esc(c.cliente_nombre||'Sin cliente')+' · '+esc(c.vendedor_nombre||'—')+' · cargada el '+fFecha(c.created_at)+' '+fHora(c.created_at)+'<br><br>'+esc(efecto);
+  $('ovOk').textContent='Eliminar'; $('ovOk').className='btn no';
+  $('ovTxt').hidden=true; $('ovMsg').textContent='';
+  $('ov').hidden=false; setTimeout(()=>$('ovNo').focus(),30);
 }
 function cerrar(){ $('ov').hidden=true; MOT=null; }
 $('ovNo').onclick=cerrar;
 $('ov').addEventListener('click',e=>{ if(e.target===$('ov')) cerrar(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('ov').hidden) cerrar(); });
-$('ovOk').onclick=()=>{ if(!MOT) return; const txt=$('ovTxt').value.trim(); if(!txt){ $('ovMsg').textContent='Escribí el motivo para que quien la cargó sepa qué corregir.'; $('ovTxt').focus(); return; } validar(MOT.id,MOT.estado,txt,$('ovOk')); };
+$('ovOk').onclick=()=>{ if(!MOT) return; if(MOT.estado==='eliminar'){ eliminar(MOT.id,$('ovOk')); return; } const txt=$('ovTxt').value.trim(); if(!txt){ $('ovMsg').textContent='Escribí el motivo para que quien la cargó sepa qué corregir.'; $('ovTxt').focus(); return; } validar(MOT.id,MOT.estado,txt,$('ovOk')); };
+async function eliminar(id,btn){
+  const tok=await token(); if(!tok){ $('ovMsg').textContent='Tu sesión venció. Entrá de nuevo.'; return; }
+  btn.disabled=true;
+  try{
+    const r=await fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({accion:'eliminar',id})});
+    const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'No se pudo eliminar.');
+    // Se saca de la lista sin volver a cargarla, para no perder el lugar al eliminar varias seguidas.
+    cerrar(); LISTA=LISTA.filter(c=>c.id!==id); pintarSelects(); pintarLista(); toast('Ejecución eliminada');
+  }catch(e){ $('ovMsg').textContent=e.message||String(e); }
+  finally{ btn.disabled=false; }
+}
 async function validar(id,estado,comentario,btn){
   const tok=await token(); if(!tok){ toast('Tu sesión venció. Entrá de nuevo.',true); return; }
   if(btn) btn.disabled=true;
